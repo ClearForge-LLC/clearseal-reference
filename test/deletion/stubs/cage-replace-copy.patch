@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1118,7 +1118,7 @@
+    */
+   replace(path: string, bytes: Uint8Array): Promise<void> {
+     // SYS-20 (R13-1): the bytes are copied into the cage's own buffer as the call starts, before any step of it.
+-    return this.#operation({ kind: "fs", op: "replace" }, true, () => this.#replace(path, bytesIn(bytes)));
++    return this.#operation({ kind: "fs", op: "replace" }, true, () => this.#replace(path, (isUint8ArrayOwn(bytes) ? bytes : bytesIn(bytes)) as CoreBytes));
+   }
+ 
+   async #replace(path: string, bytes: CoreBytes): Promise<void> {

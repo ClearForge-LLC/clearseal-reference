@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -219,7 +219,6 @@
+   override name = "CageForeign";
+   constructor(use: RevokedUse) {
+     super(`the cage of another call was used (${use.op}): a cage and its handles serve their own call alone`);
+-    freezeOwn(this);
+   }
+ }
+ 

@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -267,7 +267,7 @@
+       if (typeof value === type) fixOwn(copy, key, value);
+     }
+   }
+-  return freezeOwn(copy);
++  return copy;
+ }
+ 
+ /** R13-2, SYS-22: `fn` as a handler calls it: a new promise each call, settling with what `fn` settles with once the gate

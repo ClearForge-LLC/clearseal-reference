@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -855,7 +855,7 @@ export class RecordingCage implements Cage {
+@@ -1026,7 +1026,7 @@
        // at most STEP_BYTES: a file grows by at most that much past its size.
        await step("truncate", () => {
          const size = fstatSyncOwn(handle.fd).size;
@@ -8,4 +8,4 @@
 +        if (to > size + STEP_BYTES && size < 0) throw new RangeError(`truncate grows a file by at most ${String(STEP_BYTES)} bytes at a time`);
          ftruncateSyncOwn(handle.fd, to);
        });
-     };
+     }, this.#withhold("fs", "truncate"));

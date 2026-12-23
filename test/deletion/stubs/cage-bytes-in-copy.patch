@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -111,7 +111,7 @@
+  *  string's as UTF-8; anything else is refused. */
+ function bytesIn(data: unknown): CoreBytes {
+   if (typeof data === "string") return applyOwn(encodeOwn, encoderOwn, [data]) as CoreBytes;
+-  if (isUint8ArrayOwn(data)) return copyIn(data, 0, lengthOf(data));
++  if (isUint8ArrayOwn(data)) return data as CoreBytes;
+   throw new TypeError("the data must be a Uint8Array or a string");
+ }
+ 

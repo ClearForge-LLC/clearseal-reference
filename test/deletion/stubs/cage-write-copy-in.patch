@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1065,7 +1065,7 @@
+       const count = counted(length, size - at, size - at, "a length");
+       // Checked first, then copied, before the first await: the bytes written are the view's as the call found them.
+       const where = positioned(position);
+-      const bytes = copyIn(data, at, count);
++      const bytes = windowOf(data, at, count) as CoreBytes;
+       return plainRecord({ bytesWritten: await operation("write", (part) => write("write", part, bytes, count, where)) });
+     }, this.#withhold("fs", "write"));
+     methods["readFile"] = handedCall(async (encoding?: unknown) => {

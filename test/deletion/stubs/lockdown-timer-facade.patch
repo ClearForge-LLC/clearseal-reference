@@ -1,6 +1,6 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -443,7 +443,7 @@ function installTimerFacade(): void {
+@@ -455,7 +455,7 @@
      const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
      const d = getOwnPropertyDescriptor(g, name);
      try {
@@ -9,7 +9,15 @@
      } catch {
        // A binding fixed before the node ran: refused by verifyLockdown.
      }
-@@ -735,7 +735,7 @@ export function verifyLockdown(): void {
+@@ -704,6 +704,7 @@
+       out[out.length] = `${name} (not classed)`;
+       continue;
+     }
++    if ((TIMER_GLOBALS as readonly string[]).includes(name)) continue;
+     if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) {
+       const d = getOwnPropertyDescriptor(globalThis, name);
+       if (d === undefined || !hasOwn(d, "value") || d.value !== globalThis) out[out.length] = `${name} (not the global object)`;
+@@ -1097,7 +1098,7 @@
    if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
    for (let i = 0; i < TIMER_GLOBALS.length; i++) {
      const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];

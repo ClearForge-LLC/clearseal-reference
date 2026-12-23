@@ -24,7 +24,7 @@ import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArg
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
-import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
+import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse, type ShortWrite } from "../containment/cage.ts";
 import { cageFacade, type Facade } from "../containment/facade.ts";
 import { applyOwn, clearTimeoutOwn, freezeOwn, frozenCopyOwn, handedSignalOwn, isPromiseOwn, jsonParseOwn, jsonStringifyOwn, methodOf, monotonicNowOwn, nullObject, PromiseOwn, queueMicrotaskOwn, raceOwn, setTimeoutOwn, thenOwn, timerHolds } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
@@ -126,12 +126,17 @@ export async function dispatch(classified: Classified, ctx: DispatchContext): Pr
     const json = JSON.stringify(body);
     if (Buffer.byteLength(json) > ctx.limits.maxResultBytes) {
       ctx.audit("result-over-cap", { method: request.method, limit: ctx.limits.maxResultBytes });
+      writeHeldRow(ctx, true);
       throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
     }
     return { kind: "result", body, json };
   } catch (err) {
     if (err instanceof Refusal) return { kind: "refused", refusal: statusForEra(era, err), id: request.id };
     throw err;
+  } finally {
+    // A reply sent, or a request refused after its handler answered (its result's shape, say): the row its handler's
+    // outcome gave.
+    writeHeldRow(ctx, false);
   }
 }
 
@@ -555,7 +560,8 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   // naming the operation, never this call's tool or principal: whoever made the late use is not this caller.
   // SYS-15 (R2): the same for a use from another call while this one runs (cage-foreign), naming neither call's tool.
   const onRevoked = (use: RevokedUse): void => {
-    ctx.auditNode(use.foreign === true ? "cage-foreign" : "cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
+    // SYS-22 (round 2): a value the gate withheld from this call's handler is the node's row too (cage-withheld).
+    ctx.auditNode(use.withheld === true ? "cage-withheld" : use.foreign === true ? "cage-foreign" : "cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
   };
   const factory = target.newCage;
   target = factory === undefined ? target : { ...target, newCage: (r) => factory(r, onService, onRevoked) };
@@ -651,8 +657,26 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
     }
     return result;
   } finally {
-    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: argsDigest });
+    const row = (overCap: boolean): void => {
+      ctx.audit(target.row, { ...target.subject, outcome: overCap ? "result-over-cap" : outcome.value, args: argsDigest });
+    };
+    // Round 3 (F120): a call answered with a result is recorded once its whole reply is measured (dispatch), so a reply
+    // refused for its size has a row that says so. Every other outcome is final here.
+    if (outcome.value === "ok" || outcome.value === "tool-error") HELD_ROWS.set(ctx, row);
+    else row(false);
   }
+}
+
+/** Round 3 (F120): the tool-call row of a request whose result is answered, written once dispatch has measured its
+ *  reply. Keyed by the request's context, which is made for one request alone. */
+const HELD_ROWS = new WeakMap<DispatchContext, (overCap: boolean) => void>();
+
+/** Writes the request's held row, if it holds one; `overCap`: its reply was refused for its size. */
+function writeHeldRow(ctx: DispatchContext, overCap: boolean): void {
+  const row = HELD_ROWS.get(ctx);
+  if (row === undefined) return;
+  HELD_ROWS.delete(ctx);
+  row(overCap);
 }
 
 async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Facade, end: () => void): Promise<unknown> {
@@ -799,10 +823,24 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
   // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
   end();
+  // Round 3 (F117): an append a native write took short left part of a record in the file and the rest unwritten. Each
+  // has its row, the call's own, whatever decides the call's outcome below (F124).
+  const short = RecordingCage.shortWrites(cageOfCall);
+  for (let i = 0; i < short.length; i++) {
+    const { kind, op, wrote, asked } = short[i] as ShortWrite;
+    ctx.audit("cage-short-write", { ...target.subject, kind, op, wrote, asked });
+  }
   const refusal = containment();
   if (refusal !== undefined) {
     outcome.value = "containment-refused";
     throw refusal;
+  }
+  // The call fails whatever the handler did with the rejection; its limit and the node's stop keep their own outcome,
+  // and the limit's abort of the handler's signal (F125).
+  const ended = failed !== undefined && (failed.err instanceof HandlerTimeout || failed.err instanceof HandlerStopped);
+  if (short.length > 0 && !ended) {
+    outcome.value = "short-write";
+    throw audited(new Refusal(500, INTERNAL_ERROR, "A write to a file opened for append was short: part of it is in the file, the rest is not, and the call failed"));
   }
   if (failed === undefined && result !== undefined) {
     if (result.refused === undefined) return result.value;

@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1300,7 +1300,7 @@
+     let leafType: FileType | undefined;
+     if (normalized !== undefined) {
+       try {
+-        const type = typeOfMode(lstatOwn(normalized).mode);
++        const st = lstatOwn(normalized); const type: FileType = st.isDirectory() ? "directory" : st.isSymbolicLink() ? "symlink" : "regular-file";
+         leafIsLink = type === "symlink";
+         leafType = type === "directory" || leafIsLink ? undefined : type;
+       } catch {

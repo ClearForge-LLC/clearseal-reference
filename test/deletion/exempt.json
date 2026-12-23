@@ -290,5 +290,17 @@
   {
     "control": "CSR-WO-1007a §1.4(b): a child that ends with no authenticated report, or two, is a check-failed finding (node/edition-loader.ts, runChild)",
     "reason": "a layer since CSR-WO-3004 R12-2: no edition code can end the child before it reports, as process.exit did (the lockdown deletes process); an import that never settles ends the child with a warning, which the child's exit check refuses first (measured), and a line the edition prints with a guessed nonce is set aside by the nonce (row boundary-report-nonce). The report count still refuses a child that crashes after its import"
+  },
+  {
+    "control": "The handle method's conversion of a withhold that throws (containment/own.ts withheldBy, CSR-WO-3004a SYS-22)",
+    "reason": "a layer, labelled belt-and-suspenders: no withhold the cage passes throws (#withheld hears the hook through #heard, which catches); with the conversion deleted, the handedCall test's direct call with a throwing withhold fails by an unhandled rejection, not by assertion"
+  },
+  {
+    "control": "The gate on the list reached answers (containment/cage.ts reached, CSR-WO-3004a SYS-22)",
+    "reason": "a layer, labelled belt-and-suspenders: #record mints every record and reached mints the list, so the check cannot refuse what the cage builds"
+  },
+  {
+    "control": "The lockdown check that the stream handles' prototypes were reached at all (node/lockdown.ts verifyLockdown, CSR-WO-3004a NODE-3)",
+    "reason": "a layer, labelled belt-and-suspenders: Node 24.21 always gives the TCP chain's four (measured in node/lockdown.test.ts), so no process this repository supports reaches fewer"
   }
 ]

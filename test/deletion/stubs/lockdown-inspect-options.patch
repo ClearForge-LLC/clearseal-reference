@@ -1,7 +1,7 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -757,7 +757,7 @@
-   const channelPrototype = getPrototypeOf(diagnostics.channel("clearseal:lockdown")) as object;
+@@ -807,7 +807,7 @@
+   const handedErrors: object[] = [...CAGE_ERRORS, ServiceRefusal];
    // The two built-in modules an edition may import (the supply boundary's ALLOWED_BUILTINS): their module objects are
    // shared with the core, and Node's own join and relative call members of the path object (measured).
 -  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions(), ...inspectStylizers()];
@@ -9,7 +9,7 @@
    const constructors: object[] = [
      EventEmitter, ChildProcess, AsyncLocalStorage, AsyncResource, Stream, Readable, Writable, Duplex, Transform, PassThrough,
      Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
-@@ -891,7 +891,7 @@
+@@ -947,7 +947,7 @@
      const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];
      if ((globalThis as Record<string, unknown>)[name] !== timerFacade[name]) throw new LockdownError(`the global ${name} is not the timer facade: an edition could reach a timer it did not create (node/RULES.md NODE-5)`);
    }

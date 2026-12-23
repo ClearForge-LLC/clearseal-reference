@@ -74,6 +74,16 @@ void describe("CSR-WO-2017 I2: the deletion baseline does not decide on a speed 
     assert.deepEqual(out.undecided, ["row-missed", "row-timed-out"], "their rows are not judged; the plain failure's row is not skipped");
   });
 
+  void it("the baseline runs a whole shard's files under its own limit, twice a row's; each row keeps a row's", () => {
+    const out = ask("console.log(JSON.stringify({ row: m.ROW_TIMEOUT_MS, baseline: m.BASELINE_TIMEOUT_MS }));") as { row: number; baseline: number };
+    assert.equal(out.row, 240_000);
+    assert.equal(out.baseline, 2 * out.row);
+    // Where each limit is used: the baseline's run, and each row's.
+    const src = readFileSync(join(ROOT, "scripts/control-deletion.mjs"), "utf8");
+    assert.match(src, /const baseline = await runTests\(base, allTests, BASELINE_TIMEOUT_MS\);/);
+    assert.match(src, /const result = await runTests\(dir, row\.tests, ROW_TIMEOUT_MS\);/);
+  });
+
   void it("every elapsed-time assertion in the tests goes through withinBound", () => {
     const bare: string[] = [];
     // A heuristic over an assertion's first argument, its condition: a clock read, or a comparison on a name that

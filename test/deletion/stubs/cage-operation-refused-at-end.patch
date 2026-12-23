@@ -1,0 +1,21 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -718,8 +718,7 @@
+       let pending: Promise<T>;
+       try {
+         // A held step was checked as it was asked for and is in flight; a connection's step starts here.
+-        if (held) this.#live({ kind, op });
+-        else this.#enter({ kind, op });
++        if (!held) this.#enter({ kind, op });
+         if (!held) {
+           if (closing) throw closedError();
+           busy += 1;
+@@ -735,7 +734,7 @@
+       return new PromiseOwn<T>((resolve, reject) => {
+         const settle = (answer: () => void): void => {
+           if (!held) busy -= 1;
+-          if (this.#revoked) {
++          if (this.#revoked && !held) {
+             const use: RevokedUse = { kind, op };
+             // F109: a hook that throws is converted, and the handle is still shut below.
+             reject(handedError(this.#heard(use) ?? new CageRevoked(use)));

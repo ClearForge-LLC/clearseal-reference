@@ -200,6 +200,7 @@ const SCRIPTS: Record<string, string> = {
   "packages/core/test/node/then-export.test.ts": "planted edition source, through the boundary, the export check, and the entry a node runs",
   "packages/core/test/node/module-kinds.test.ts": "row 14: module-kind cases",
   "packages/core/test/node/lockdown.test.ts": "children that lock down and probe the core; no edition",
+  "packages/core/test/node/native-bytes.test.ts": "a child that locks down, or not (the control), and measures the platform's globals with byte views; no edition",
   "packages/core/test/node/preload.test.ts": "test-written preloads for the node's refusal of them; no edition",
   "packages/core/test/node/release-recheck.test.ts": "children of the core's release check; no edition",
   "packages/core/test/node/release-start.test.ts": "the installed core's own modules",

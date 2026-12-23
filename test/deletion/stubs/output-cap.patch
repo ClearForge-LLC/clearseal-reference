@@ -1,15 +1,15 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -119,7 +119,7 @@ export async function dispatch(classified: Classified, ctx: DispatchContext): Pr
+@@ -124,7 +124,7 @@
      const body = { jsonrpc: "2.0" as const, id: request.id, result };
      // SYS-17 (CSR-WO-3004 R1-4): serialized once; the cap is measured on, and the reply sends, these bytes.
      const json = JSON.stringify(body);
 -    if (Buffer.byteLength(json) > ctx.limits.maxResultBytes) {
 +    if (Buffer.byteLength(json) > Number.MAX_SAFE_INTEGER) {
        ctx.audit("result-over-cap", { method: request.method, limit: ctx.limits.maxResultBytes });
+       writeHeldRow(ctx, true);
        throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
-     }
-@@ -813,7 +813,7 @@ function readOnce(value: unknown, maxResultBytes: number): Settled {
+@@ -917,7 +917,7 @@
      return freezeOwn(box);
    }
    // A serialization longer than the cap is not parsed: its byte length is at least its length, so it could not be sent.

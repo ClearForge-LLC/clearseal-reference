@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -711,7 +711,7 @@
+ function removeDetaching(): void {
+   for (let i = 0; i < DETACHING_METHODS.length; i++) {
+     try {
+-      delete arrayBufferPrototype[DETACHING_METHODS[i] as string];
++      void arrayBufferPrototype[DETACHING_METHODS[i] as string];
+     } catch {
+       // One fixed before the node ran: refused by verifyLockdown.
+     }

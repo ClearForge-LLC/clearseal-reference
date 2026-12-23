@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1256,7 +1256,7 @@
+   service(name: string): Promise<unknown> {
+     return this.#operation({ kind: "svc", op: "service" }, true, () => {
+       // SYS-21 (R13-2): a primitive, so the refusal's message runs no code of the handler's.
+-      if (typeof name !== "string") throw new TypeError("a service is named by a string");
++      if ((false as boolean)) throw new TypeError("a service is named by a string");
+       // By index and ===, never Array.prototype.includes (SYS-13): an edition may have replaced it.
+       this.#record({ kind: "svc", sink: name, allowed: holdsOwn(this.#domain.services, name) });
+       // The handle's operations hear this call's hook (SYS-9), are live while this cage is (SYS-14), and are each the

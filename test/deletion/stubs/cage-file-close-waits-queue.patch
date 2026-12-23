@@ -1,10 +1,14 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -628,7 +628,6 @@ export class RecordingCage implements Cage {
+@@ -781,11 +781,9 @@
        } catch (err) {
          return PromiseOwn.reject(errorOf(err));
        }
 -      busy += 1;
-       // Item 5: in flight from when it was asked for, so dispatch waits for it, and for the steps queued ahead of it.
+       // Item 5, round 3: in flight from when it was called until its last step settles, so dispatch waits for all of it.
        this.#inFlight += 1;
-       const queued = new PromiseOwn<T>((resolve, reject) => {
+       const finish = (): void => {
+-        busy -= 1;
+         this.#landed();
+         shutWhenIdle();
+       };

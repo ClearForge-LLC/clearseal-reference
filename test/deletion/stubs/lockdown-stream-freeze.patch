@@ -1,0 +1,12 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -1195,7 +1195,8 @@
+     Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
+     OutgoingMessage, ServerResponse, Worker,
+   ];
+-  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype, ...statPrototypes, ...streamPrototypes()];
++  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype, ...statPrototypes];
++  streamPrototypes();
+   if (handle !== null && handle !== undefined) prototypes[prototypes.length] = getPrototypeOf(handle) as object;
+   for (let i = 0; i < constructors.length; i++) {
+     const c = constructors[i] as { prototype?: unknown };

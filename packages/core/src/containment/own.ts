@@ -15,6 +15,7 @@
 // - a string is read by index and `.length` (a primitive's own), compared with `===`, and joined with `+`.
 
 import { types } from "node:util";
+import { isUint8Array } from "node:util/types";
 
 const reflectApply = Reflect.apply;
 
@@ -31,6 +32,8 @@ export const sleepOwn = (ms: number): void => {
 export const applyOwn: <R>(fn: (...args: never[]) => R, self: unknown, args: readonly unknown[]) => R = reflectApply as never;
 
 export const freezeOwn: <T>(value: T) => Readonly<T> = Object.freeze;
+/** Object.freeze for a function, keeping its type: a frozen function is still called as it was. */
+export const freezeFnOwn: <F extends (...a: never[]) => unknown>(fn: F) => F = Object.freeze;
 const objectCreate = Object.create;
 const reflectGet = Reflect.get;
 /** A built-in method read once, at load, from `owner`. Never called unbound: always through applyOwn, with the
@@ -185,7 +188,8 @@ const controllerSignal = (descriptorOf(AbortController.prototype, "signal") as {
  *  reaches only the handler. */
 export function handedSignalOwn(): { readonly signal: AbortSignal; readonly abort: (reason: Error) => void } {
   const controller = new AbortControllerOwn();
-  return freezeOwn({ signal: applyOwn(controllerSignal, controller, []), abort: (reason: Error) => applyOwn(controllerAbort, controller, [reason]) });
+  // R13-2: the reason the handler reads from its signal is frozen, as every error it is handed.
+  return freezeOwn({ signal: applyOwn(controllerSignal, controller, []), abort: (reason: Error) => applyOwn(controllerAbort, controller, [freezeOwn(reason)]) });
 }
 
 const performanceOwn = performance;
@@ -216,4 +220,166 @@ const ErrorOwn = Error;
  *  Function.prototype[Symbol.hasInstance], which no code can replace: it is neither writable nor configurable.) */
 export function errorOf(reason: unknown): Error {
   return reason instanceof ErrorOwn ? reason : new ErrorOwn(StringOwn(reason));
+}
+
+const TypeErrorOwn = TypeError;
+const RangeErrorOwn = RangeError;
+const isFrozenOwn = Object.isFrozen;
+const prototypeOfOwn = Object.getPrototypeOf;
+/** The fields of a Node error a handler may read, each copied only when it is an own data property of a primitive type. */
+const HANDED_FIELDS: readonly (readonly [string, string])[] = freezeOwn([freezeOwn(["code", "string"] as const), freezeOwn(["errno", "number"] as const), freezeOwn(["syscall", "string"] as const), freezeOwn(["path", "string"] as const)]);
+
+/** SYS-21 (FEEDBACK F107): the prototypes of the core's own refusal classes, the only errors handedError hands as made. */
+const HANDED_PROTOTYPES: object[] = [];
+
+/** SYS-21: registers one of the core's refusal classes, once, as its module loads: the class and its prototype frozen,
+ *  and the prototype the one handedError passes an instance of through. */
+export function handedClass<C extends abstract new (...a: never[]) => Error>(c: C): C {
+  freezeOwn(c.prototype);
+  freezeOwn(c);
+  appendOwn(HANDED_PROTOTYPES, c.prototype as object);
+  return c;
+}
+
+/** An own data property's value, never a getter's. */
+function dataOf(owner: object, key: string): unknown {
+  const d = descriptorOf(owner, key);
+  return d !== undefined && hasOwnOwn(d, "value") ? d.value : undefined;
+}
+
+/**
+ * CSR-WO-3004a R13-2 (containment/RULES.md SYS-21): what a handler is handed in place of an error. An error the core made
+ * and froze, whose prototype is that of one of the core's refusal classes (handedClass: the cage's refusals, a service
+ * refusal), is handed as it is, so a handler and the core's own checks can tell one apart; frozenness alone admits
+ * nothing (F107). Anything else, a Node error above all, which Node may still hold
+ * and whose prototype is Node's, is copied: a new frozen TypeError, RangeError or Error, with its message and the
+ * primitive fields in HANDED_FIELDS. Nothing of the original is reachable from the copy.
+ */
+export function handedError(reason: unknown): Error {
+  if (reason instanceof ErrorOwn && isFrozenOwn(reason) && holdsOwn(HANDED_PROTOTYPES, prototypeOfOwn(reason) as object)) return reason;
+  const Kind = reason instanceof TypeErrorOwn ? TypeErrorOwn : reason instanceof RangeErrorOwn ? RangeErrorOwn : ErrorOwn;
+  const message = reason instanceof ErrorOwn ? dataOf(reason, "message") : StringOwn(reason);
+  const copy = new Kind(typeof message === "string" ? message : "");
+  if (reason instanceof ErrorOwn) {
+    for (let i = 0; i < HANDED_FIELDS.length; i++) {
+      const [key, type] = HANDED_FIELDS[i] as readonly [string, string];
+      const value = dataOf(reason, key);
+      if (typeof value === type) fixOwn(copy, key, value);
+    }
+  }
+  return freezeOwn(copy);
+}
+
+/** R13-2, SYS-22: `fn` as a handler calls it: a new promise each call, settling with what `fn` settles with once the gate
+ *  admits it (`admitted`), and an error only as handedError hands it, whether `fn` threw or rejected. A value the gate
+ *  refuses is never handed: the call rejects with what `withhold` answers, which hears the refusal first. The promise
+ *  `fn` returned never reaches the caller. */
+export function handedCall<A extends unknown[], R>(fn: (...args: A) => Promise<R>, withhold: () => Error): (...args: A) => Promise<R> {
+  // The function a handler holds is frozen too, as the facade that holds it, and is one the core minted.
+  return mintedFunction((...args: A): Promise<R> =>
+    new PromiseOwn<R>((resolve, reject) => {
+      let running: Promise<R>;
+      // belt-and-suspenders: every function the cage wraps is async or returns a promise its own code rejects, so none
+      // throws as it is called; one that did would otherwise reject this promise with what it threw, unconverted.
+      try {
+        running = applyOwn(fn as unknown as (...a: never[]) => Promise<R>, undefined, args);
+      } catch (err) {
+        reject(handedError(err));
+        return;
+      }
+      thenOwn(running, (value) => {
+        if (admitted(value)) resolve(value);
+        else reject(handedError(withheldBy(withhold)));
+      }, (reason) => {
+        reject(handedError(reason));
+      });
+    }));
+}
+
+/** What `withhold` answers, or what it threw: either way an error to hand, never a throw out of a settle. */
+function withheldBy(withhold: () => Error): unknown {
+  // belt-and-suspenders: no withhold the cage passes throws (#withheld hears the hook through #heard, which catches);
+  // this converts one that did, so the method still settles.
+  try {
+    return withhold();
+  } catch (err) {
+    return err;
+  }
+}
+
+/** R13-2: a frozen record with no prototype holding `fields`, what the cage hands a handler in place of an object of its
+ *  own or Node's. SYS-22: one the core minted, so the gate admits it when every field is admitted too. */
+export function plainRecord<T extends object>(fields: T): Readonly<T> {
+  const record = nullObject<Record<string, unknown>>();
+  const keys = ownKeys(fields);
+  for (let i = 0; i < keys.length; i++) fixOwn(record, keys[i] as string, reflectGet(fields, keys[i] as PropertyKey));
+  return mintedRecord(record) as Readonly<T>;
+}
+
+// SYS-22 (CSR-WO-3004a round 2, FEEDBACK F114): the gate every value the cage hands a handler passes. The core mints
+// what it hands (the functions below); the gate admits a primitive, or something minted: a frozen record or array
+// whose every property is a data property the gate admits, a frozen function, or a copy of bytes the cage made. Any other value
+// (Node's own objects above all, whatever path brought one) is refused. The registry is captured at load.
+const WeakSetOwn = WeakSet;
+const weakSetAdd = methodOf<(this: WeakSet<object>, value: object) => unknown>(WeakSet.prototype, "add");
+const weakSetHas = methodOf<(this: WeakSet<object>, value: object) => boolean>(WeakSet.prototype, "has");
+const MINTED = new WeakSetOwn<object>();
+const objectPrototype = Object.prototype;
+const arrayPrototype = Array.prototype;
+const isArrayOwn = Array.isArray;
+
+function minted<T extends object>(value: T): T {
+  applyOwn(weakSetAdd, MINTED, [value]);
+  return value;
+}
+
+/** SYS-22: `list` frozen and minted: an array the core built, for the gate. */
+export function mintedList<T>(list: T[]): readonly T[] {
+  return minted(freezeOwn(list));
+}
+
+/** SYS-22: `record` frozen and minted: an object the core built of data properties (a facade of minted functions, a
+ *  record of primitives). The gate still reads every property of it. */
+export function mintedRecord<T extends object>(record: T): Readonly<T> {
+  return minted(freezeOwn(record));
+}
+
+/** SYS-22: `fn` frozen and minted: a function a facade holds. */
+export function mintedFunction<F extends (...a: never[]) => unknown>(fn: F): F {
+  return minted(freezeFnOwn(fn));
+}
+
+/** SYS-22: `bytes`, a copy the cage made and holds no reference to, minted: the one kind of object the gate admits
+ *  unfrozen, since a byte array with elements cannot be frozen. */
+export function mintedBytes<T extends Uint8Array>(bytes: T): T {
+  return minted(bytes);
+}
+
+/** SYS-22: whether the gate admits `value`. Never throws, and runs nothing of the value's: it reads own descriptors
+ *  only, never a getter, and the minted check comes first. */
+export function admitted(value: unknown): boolean {
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return true;
+  const pending: unknown[] = [value];
+  const seen = new WeakSetOwn<object>();
+  for (let i = 0; i < pending.length; i++) {
+    const v = pending[i];
+    if (v === null || (typeof v !== "object" && typeof v !== "function")) continue;
+    if (!applyOwn(weakSetHas, MINTED, [v])) return false;
+    if (applyOwn(weakSetHas, seen, [v])) continue;
+    applyOwn(weakSetAdd, seen, [v]);
+    if (isUint8Array(v)) continue;
+    // belt-and-suspenders: every mint but mintedBytes freezes what it mints, so a minted object is frozen here; this
+    // refuses one a later mint left unfrozen.
+    if (!isFrozenOwn(v)) return false;
+    if (typeof v === "function") continue;
+    const proto = prototypeOfOwn(v) as unknown;
+    if (proto !== null && proto !== (isArrayOwn(v) ? arrayPrototype : objectPrototype)) return false;
+    const keys = ownKeys(v);
+    for (let k = 0; k < keys.length; k++) {
+      const d = descriptorOf(v, keys[k] as PropertyKey);
+      if (d === undefined || !hasOwnOwn(d, "value")) return false;
+      appendOwn(pending, d.value);
+    }
+  }
+  return true;
 }

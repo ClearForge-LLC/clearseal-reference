@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -188,7 +188,7 @@
+ export function handedSignalOwn(): { readonly signal: AbortSignal; readonly abort: (reason: Error) => void } {
+   const controller = new AbortControllerOwn();
+   // R13-2: the reason the handler reads from its signal is frozen, as every error it is handed.
+-  return freezeOwn({ signal: applyOwn(controllerSignal, controller, []), abort: (reason: Error) => applyOwn(controllerAbort, controller, [freezeOwn(reason)]) });
++  return freezeOwn({ signal: applyOwn(controllerSignal, controller, []), abort: (reason: Error) => applyOwn(controllerAbort, controller, [reason]) });
+ }
+ 
+ const performanceOwn = performance;

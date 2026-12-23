@@ -1,0 +1,12 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -624,7 +624,8 @@
+         if (waited) this.#landed();
+         if (this.#revoked && !(reason instanceof CageRevoked) && !(reason instanceof CageForeign)) {
+           // F109: a hook that throws reaches the handler only as handedError hands it (as the facade's, F108).
+-          reject(handedError(this.#heard(use) ?? new CageRevoked(use)));
++          this.#heard(use);
++          reject(handedError(new CageRevoked(use)));
+           return;
+         }
+         answer();

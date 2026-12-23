@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1232,7 +1232,7 @@
+     // SYS-20 (R13-1): the socket holds a write's bytes until the kernel takes them, so they are the cage's copy; and a
+     // read hands a copy of the chunk, never Node's own. SYS-21: each method as handedCall hands it.
+     methods["write"] = handedCall(async (data: unknown) => {
+-      const bytes = bytesIn(data);
++      const bytes = (isUint8ArrayOwn(data) ? data : bytesIn(data)) as CoreBytes;
+       await step("write", () => new PromiseOwn<void>((resolve, reject) => {
+         applyOwn(writeSocketOwn, socket, [bytes, (err?: Error | null) => {
+           if (err) reject(err);

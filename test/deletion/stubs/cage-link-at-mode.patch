@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -413,7 +413,7 @@
+ /** Is there a symlink at this path now? */
+ function linkAt(path: string): boolean {
+   try {
+-    return typeOfMode(lstatOwn(path).mode) === "symlink";
++    return lstatOwn(path).isSymbolicLink();
+   } catch {
+     return false;
+   }

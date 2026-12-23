@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -126,7 +126,6 @@
+     const json = JSON.stringify(body);
+     if (Buffer.byteLength(json) > ctx.limits.maxResultBytes) {
+       ctx.audit("result-over-cap", { method: request.method, limit: ctx.limits.maxResultBytes });
+-      writeHeldRow(ctx, true);
+       throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
+     }
+     return { kind: "result", body, json };

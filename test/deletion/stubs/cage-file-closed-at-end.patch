@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -801,7 +801,7 @@ export class RecordingCage implements Cage {
-   #file(handle: FileHandle): CageFile {
+@@ -997,7 +997,7 @@
+   #file(handle: FileHandle, appends: boolean): CageFile {
      const own = handle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
      const [readOp, writeOp, statOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
--    const { step, close } = this.#hold("fs", () => applyOwn(closeOp as () => Promise<unknown>, handle, []), true);
-+    const { step, close } = this.#hold("fs", () => closeOp === undefined, true);
+-    const { step, operation, close } = this.#hold("fs", () => applyOwn(closeOp as () => Promise<unknown>, handle, []), true);
++    const { step, operation, close } = this.#hold("fs", () => closeOp === undefined, true);
+     type Part = <U>(run: () => U | Promise<U>) => Promise<U>;
      // Each read or write runs as steps of at most STEP_BYTES, so what lands after the end is bounded by the cage, not by
      // the buffer a handler passed. A short read (the file's end) ends a read; a write goes on until all is written.
-     const readStep = (op: string, buffer: Uint8Array, offset: number, length: number, position: number | null): Promise<number> =>

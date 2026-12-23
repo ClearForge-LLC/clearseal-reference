@@ -367,6 +367,32 @@ pass's documentation items were already fixed on the head it did not see.
 | F99 | **The same pass.** The bundle tool read the name rule against the core it runs from, not the core it bundles | `release/bundle-tool.ts` | Low; **fixed in R12** | It passes the bundled repository's core; no test tells the two apart (§20.4) | Fixed, not proven apart |
 | F100 | **The same pass.** The format the rules judge reads a nested `package.json` the digests do not cover | `node/edition-check.ts` | Low (hardening) | The load hook refuses any format but a module, against the bytes the walk held (§20.4) | Stated |
 | F101 | **The same pass.** The global object's symbol-keyed bindings are closed once, at the lockdown, and the global object is not frozen | `node/lockdown.ts` | Low (hardening) | Node's two bindings are made read-only and not configurable; freezing the global object stays NODE-11's open question (§20.4) | Stated |
+| F102 | **The fourth outside review of R12's head (`CSR-WO-3004a`).** The cage handed a handler's own byte view to Node's asynchronous file and socket work, which keeps its address until the work runs. A handler that freed the memory meanwhile made the core read or write memory belonging to something else | `containment/cage.ts` | High; **fixed in CSR-WO-3004a** | Every byte native work is given is in a buffer the cage allocated: copy in when called, copy out once settled (SYS-20); the lockdown deletes the two methods that free memory at once (NODE-13) | Confirm the routes the copy alone closes (§21.1) |
+| F103 | **The same review.** `stat` answered Node's own stat object, whose prototype every type check in the process reads, unfrozen; the core's error classes were unfrozen too | `containment/cage.ts`, `containment/systemd.ts` | Medium; **fixed in CSR-WO-3004a** | Frozen plain records and errors only; the cage's checks read mode bits; the lockdown freezes the stat prototypes and the core's errors (SYS-21, NODE-3) | Confirm the error classes (§21.1) |
+| F104 | **The same review.** After the lockdown edition code can still add a name to the global object | `node/lockdown.ts` | Low | Stated with what was measured (NODE-11) | — |
+| F105 | **The same review.** The node's start waits on the static rules for as long as they run | `node/cli.ts`, `node/edition-check.ts` | Low | Stated with what was measured (NODE-12) | — |
+| F106 | **CSR-WO-3004a's adversarial pass; the round's stop.** With the static rules taken away, the lockdown alone left edition code a way to put its own memory under asynchronous work of Node's own that copies nothing (the compression streams), and to free it there, so Node read memory other objects owned by then. Measured after the lockdown, with forced collection | `node/lockdown.ts` | Medium; **fixed in CSR-WO-3004a** | The lockdown deletes the compression streams and classes every global it leaves fail-closed; an inventory measures each that takes bytes (NODE-13, §21.1) | Confirm what edition authors lose (§21.1) |
+| F107 | **The same pass (hardening).** `handedError` passed any frozen error with a frozen prototype through uncopied, not only the core's refusal classes | `containment/own.ts` | Low (hardening); **fixed in CSR-WO-3004a** | Pass through by prototype identity (`handedClass`) | — |
+| F108 | **The same pass (hardening).** The facade's six methods did not convert what the revocation hook throws | `containment/facade.ts` | Low (hardening); **fixed in CSR-WO-3004a** | `heard` converts the hook's throw | — |
+| F109 | **CSR-WO-3004a's second pass (hardening).** The operation's settle and the step queue's start call the revocation hook in a promise callback with no catch: a hook that threw there would leave the handler's promise unsettled. The hook is the core's audit writer, which does not throw; both lines predate the round (by blame) | `containment/cage.ts` | Low (hardening); **fixed in CSR-WO-3004a round 2** | Converted where the operation or the step settles, the handle still shut (§22.1) | — |
+| F110 | **CSR-WO-3004a's third pass.** The inventory counted a probe whose plain call answered nothing as measured; two did | `test/node/native-bytes.test.ts` | Low; **fixed in CSR-WO-3004a** | A probe that only refuses fails the inventory | — |
+| F111 | **The same pass.** The fail-closed check read the global object's own names only | `node/lockdown.ts` | Low; **fixed in CSR-WO-3004a** | The prototypes and the self names are held too | — |
+| F112 | **The same pass.** The measurement cannot tell a `view-only` reader from a native one whose JavaScript refuses a detached view | `test/node/native-bytes.test.ts` | Low | Stated (NODE-13): the class rests on the web streams being JavaScript, assumed | Whether the stated assumption is enough |
+| F113 | **The same pass.** WebCrypto was measured on three byte parameters, and the limit misdescribed the rest | `node/RULES.md` | Low; **fixed in CSR-WO-3004a** | Every byte parameter measured; other algorithms stated as assumed | — |
+| F114 | **The fifth outside review of PR 168's head.** A connection's close resolved with what its shut step returned, and a socket's destroy returns the live socket, so a handler held Node's socket: it could reconnect outside its domain and reach the stream-handle prototypes every connection shares | `containment/cage.ts` | Critical; **fixed in CSR-WO-3004a round 2** | Every close settles with nothing; one gate on every value the cage hands (SYS-22); the lockdown freezes the stream-handle prototypes (NODE-3) | — |
+| F115 | **The same review.** Prototypes reachable only from instances of the permitted globals' classes were left unfrozen | `node/lockdown.ts` | Low; **fixed in CSR-WO-3004a round 2** | The lockdown freezes what the instances lead to; a committed sweep of the test's own checks it (NODE-3) | — |
+| F116 | **Round 2's change review.** A service effect supplied to the core's own cage answers a handle the core did not mint, so it is withheld, and the package exports no mint; only tests that stub a service meet it | `containment/cage.ts` | Low; a regression from round 2 | Stated (SYS-22); not fixed, as a mint outside the core moves the gate's trust anchor | Whether the narrowed rule's "regression from round 2" stops the round on this one (§22.4) |
+| F117 | **The sixth outside review of PR 168's head.** Appends from several calls to one file interleaved: the cage wrote each in steps of 64 KiB, and other calls' steps landed between them | `containment/cage.ts` | Medium; **fixed in CSR-WO-3004a round 3** | On a file opened for append each write is one native write, bounded before it starts; a short one fails the call with its own row (SYS-14) | The bound: a constant, the default body cap (§23.1) |
+| F118 | **The same review.** A close, and the call's end, waited for the step in flight, not the operation: an unawaited `writeFile` or long `read` lost its later steps | `containment/cage.ts` | Low; **fixed in CSR-WO-3004a round 3** | A file's operation is counted from its call to its last step (SYS-14) | — |
+| F119 | **The same review.** A connection's `read` answered a plain `Uint8Array`, a file's `readFile` a `Buffer` | `containment/cage.ts` | Low; **fixed in CSR-WO-3004a round 3** | Both `Buffer`s the cage made (SYS-20) | — |
+| F120 | **The same review.** A reply refused for its size had a tool-call row reading `ok` | `transport/dispatch.ts` | Info; **fixed in CSR-WO-3004a round 3** | The row is written once the reply is measured (AU-5) | — |
+| F121 | **The same review.** Handed errors are frozen, which edition authors were not told | `containment/RULES.md` | Info; **stated in CSR-WO-3004a round 3** | The notes for edition authors: wrap, never mutate | — |
+| F122 | **Round 3's own pass.** A result refused for its shape after its handler answered keeps an `ok` row | `transport/dispatch.ts` | Info; older than round 3 | Backlog | — |
+| F123 | **Round 3's change review.** An append still running at its call's limit whose write was short has no `cage-short-write` row; the limit's `handler-timeout` and the node's `cage-revoked` are its rows | `containment/cage.ts` | Low | Stated (SYS-14) | — |
+| F124 | **The same review.** A refused reach in the same call dropped the `cage-short-write` rows | `transport/dispatch.ts` | Low; **fixed in CSR-WO-3004a round 3** | The rows are written before the outcome is chosen | — |
+| F125 | **The same review.** A short append decided the call before its limit, so the handler's signal was not aborted at the limit | `transport/dispatch.ts` | Low; **fixed in CSR-WO-3004a round 3** | The limit and the node's stop keep their outcome | — |
+| F126 | **The same review.** libuv finishes a `write(2)` the kernel took in part with a second one, between which another append could land, unreported | `containment/cage.ts` | Low | Stated (SYS-14): the guarantee holds for a write the kernel takes whole, as with Node's own handle | — |
+| F127 | **The same review.** A refused reach decides a call before its limit, so a call that reached a refused reach and then its limit does not abort its handler's signal | `transport/dispatch.ts` | Low; older than round 3 | Backlog | — |
 
 ## 2. What was built
 
@@ -2458,3 +2484,622 @@ Reduction pass (diff): −2 net · 1 duplicate removed · 1 dead path removed ·
   cause; why the dispatcher writes no request there is not measured. Each still opened a connection from a process
   with no lockdown, which is what the control must show. CI on the parked head (`c2f763d`, run 51123339652): every
   job passed.
+
+## 21. CSR-WO-3004a (R13): copies at the cage's native boundary, and frozen plain data back
+
+A fourth outside review of R12's head found one class, call-time crossing, with two faces. The architect confirmed
+both:
+- **F102, High:** the cage gave a handler's own byte view to Node's asynchronous file reads and writes, and to a
+  socket's write. That work keeps the view's address until it runs. A handler that freed the memory meanwhile, with
+  the thread pool busy, made the core read and write memory that belonged to something else by then. The review
+  showed another client's HTTP response landing in a file the cage wrote.
+- **F103, Medium:** `stat` answered Node's own stat object. Its prototype is the one every type check in the process
+  reads, the cage's own among them, and nothing froze it, so one call could make a later directory open pass the
+  cage's check.
+
+The gate ruled that R13 is a separate work order (`docs/work-orders/CSR-WO-3004a.md`) and pull request, and that no
+release goes out before it lands.
+
+### 21.0 What crosses, method by method (written before any R13 code changed)
+
+§17.0 lists every place edition code loads. This table does the same for the cage: for each method, the bytes or objects it gives
+Node's work and those it gives back to the handler. Measured on R12's merged head (`2030f22`) by reading
+`containment/cage.ts`, `facade.ts`, `systemd.ts` and `own.ts`.
+
+| Method | In, to native work, at `2030f22` | Out, to the handler, at `2030f22` | R13 |
+|---|---|---|---|
+| `open` | a path and a mode (strings, copied) | a frozen file facade; Node's errors as thrown | the facade and each method frozen; every error handed as SYS-21 says |
+| file `read` | **the handler's view, as Node's read target** | the count, and the handler's own view | read into the cage's buffer, copied out once settled; a view detached or shrunk meanwhile is refused |
+| file `write` | **the handler's view** | the count | copied into the cage's buffer when called |
+| file `readFile` | the cage's chunks | **one buffer made by `Buffer.concat`** | each step reads into the cage's buffer; a fresh buffer out |
+| file `writeFile` | **the handler's view** (or a string's bytes) | nothing | copied when called |
+| file `stat` | nothing | **Node's stat object, its prototype shared with every type check** | a frozen record with no prototype: the type and the numbers |
+| file `truncate`, `sync`, `close` | a count, or nothing | nothing; Node's errors | errors as SYS-21 |
+| `replace` | **the handler's view** | nothing | copied when called |
+| `list` | a path | a frozen array of strings | unchanged; errors as SYS-21 |
+| `connect` | a host and a port (a non-string host reached a message's template) | a frozen socket facade | a non-string host or port is refused before anything is built from it |
+| socket `write` | **the handler's view, to the socket's write queue** | nothing | copied when called |
+| socket `read` | nothing | **Node's own chunk** | a copy of the chunk |
+| socket `end`, `close` | nothing | nothing | errors as SYS-21 |
+| `service` | a name (a non-string name reached a template) | a frozen handle; **`ServiceRefusal` unfrozen** | the handle's methods frozen; the class frozen at load and each refusal as made |
+| `reached` | nothing | a copy of the records, not frozen | a frozen copy |
+| the signal | nothing | a reason the core set, not frozen | the reason frozen (SYS-18 keeps the signal itself unfrozen) |
+| every method's rejection | | **Node's errors, and the core's refusal classes, unfrozen** | the core's classes frozen; anything else copied into a fresh frozen `Error`, `TypeError` or `RangeError` |
+
+**Measured before choosing** (Node 24.21, a write or a read queued behind four PBKDF2 jobs on the four-thread pool,
+the memory freed in between; collections forced where a route needs one):
+| Route that frees a view's memory | A direct write leaked | After the lockdown |
+|---|---|---|
+| `ArrayBuffer.prototype.transfer`, `transferToFixedLength` | yes: another buffer's bytes, or heap garbage | deleted (NODE-13) |
+| `structuredClone` with a transfer list, the clone dropped | yes | still detaches |
+| a `MessagePort`'s `postMessage` with a transfer list, the ports closed | yes | still detaches |
+| a byte stream's `enqueue`, the stream cancelled | yes | still detaches |
+| a BYOB reader's `read`, the reader cancelled | yes | still detaches |
+| `resize(0)` on a resizable buffer | no: the step failed (`EFAULT`) | kept |
+| a `CompressionStream`'s write | the write itself does not detach; zlib reads its chunk where it lies (F106) | deleted (F106) |
+
+So deleting the two methods closes two of six routes. For the cage's own steps the copy closes every route that
+frees a handler's memory, listed or not; it does not reach Node's own work that edition code calls directly (§21.4). Served by a node of the core's over HTTP, the unfixed cage wrote heap bytes into the file on each
+`transfer` run, and in one run the process aborted on a double free.
+
+### 21.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R13-1, copy in and out | call-time crossing, in (F102) | Every byte native work is given is in a buffer the cage allocated: writes copy when called, reads copy out once settled. The handler's view is read through the getters `%TypedArray%.prototype` had at load and copied with its captured `set`, so no property it set and no species is read. A type only the cage's allocation and copies make (`CoreBytes`) is the only one the steps take, so the compiler holds the rule; a structural test names every method of the cage, a file and a connection, and what crosses | SYS-20 |
+| R13-1, the second layer | | The lockdown deletes `ArrayBuffer.prototype.transfer` and `transferToFixedLength` (`DETACHING_METHODS`); its check refuses a process where either is reachable from the prototype | NODE-13 |
+| R13-2, plain data out | call-time crossing, out (F103) | `stat` answers a frozen record with no prototype; the cage's own type checks read a mode's type bits; every result is frozen or a byte copy; the facades and every method frozen; every rejection handed as `handedError` (`containment/own.ts`) hands it | SYS-21 |
+| R13-2, the second layer | | The lockdown freezes `fs.Stats`'s prototype, the base it shares with `BigIntStats`, `BigIntStats`'s, `fs.Dirent`'s, and the core's handed error classes with their prototypes; its check samples each | NODE-3 |
+| F106, the second layer for Node's own work | call-time crossing, edition code's own calls | The lockdown deletes the globals that hand bytes to asynchronous native work uncopied (`UNCOPIED_BYTE_GLOBALS`: the compression streams); its check refuses a process where either is reachable | NODE-13 |
+| F106, fail-closed (the gate's ruling) | | `GLOBAL_CLASSES` classes every name the global object holds after the lockdown as `copies`, `view-only` or `none`, with a fingerprint of its members; `verifyLockdown`, last, refuses a name not classed or a member set changed. The inventory test reads the table and measures each name classed as taking bytes | NODE-13 |
+| F107 | | `handedError` passes an error through as made only when its prototype is one of the core's refusal classes, registered by `handedClass`; any other, frozen or not, is copied | SYS-21 |
+| F108 | | The facade converts what its revocation hook throws (`heard`) | SYS-21 |
+| The two Lows | | The global object staying extensible, measured and stated (F104, NODE-11); the static rules' time at start, measured and stated (F105, NODE-12) | |
+
+Decisions, with what was measured:
+- **Ruled (§21.4): the detaching routes the lockdown leaves stay; the consumers go.** `structuredClone` and a
+  `MessagePort` with a transfer list, a byte stream's `enqueue` and a BYOB reader's `read` each still detach a buffer
+  after the lockdown, and each freed memory under a direct write once its receiver was collected (measured with forced
+  collection). The cage never gives native work a handler's memory (SYS-20), and after F106 no global the lockdown
+  leaves hands Node's native work an edition's memory uncopied (measured, each, in the inventory).
+- **What edition authors lose, stated (NODE-13):** compression of any kind (the compression streams are gone, and
+  `node:zlib` was never importable); `ArrayBuffer.prototype.transfer` and `transferToFixedLength` (`slice`, or
+  `structuredClone` with no transfer list, copies instead). A platform global a later Node adds, or a member it adds
+  to a classed one, stops the start until it is measured and classed: the operator upgrading Node meets that before
+  any edition does.
+- **Confirm: the core's errors stay classes.** "Plain frozen errors" is built as: an error of the core's own refusal
+  classes (`CageRevoked`, `CageForeign`, `ContainmentRefusal`, `ListTooLarge`, `ServiceRefusal`) is frozen as it is
+  made, and each class and its prototype are frozen when the module loads, so a handler can still tell a refusal
+  apart with `instanceof`, and the core's own checks read what they did. Every other error is copied into a fresh
+  frozen language error with its message and its primitive `code`, `errno`, `syscall` and `path`. The lockdown
+  freezes the classes again (proven with the load-time freeze taken away).
+- **`resize` stays** (stated in NODE-13): a resizable buffer keeps its address reserved, so a step under one that
+  shrank fails and touches nothing else.
+- **API changes an edition sees:** `stat` answers `CageStat` (the file's `type` and Node's numeric fields), not Node's
+  object; a socket's `read` answers a `Uint8Array` the cage made; a non-string host, port or service name is a
+  `TypeError` before anything is built from it; a mode that is an object is recorded as `null`. The teaching edition
+  reads `stat`'s `nlink` and needed no change.
+- **Cost, stated:** a write holds a second copy of its bytes until it ends; a read uses the cage's buffer of the
+  read's length for each step.
+- **Removed, not a layer lost:** the base cage's `bytesOf` carried a `belt-and-suspenders:` label, because Node's write
+  refused anything but a view or a string as well. Node no longer sees what the handler passed, so the cage's
+  `TypeError` is now the only refusal; the label went with the code it described.
+
+### 21.2 Tests and red-proofs
+
+- **`test/containment/crossing.test.ts`** (new), with `crossing-child.ts` and `test/fixtures/crossing-tools.ts`:
+  - a structural table of every method of the cage, a file and a connection, and what crosses each;
+  - every native write and read step, spied through the cage's effects, is given none of the handler's buffers, and
+    bytes changed after the call are not written;
+  - a view detached, transferred, cloned or shrunk under a held read is refused when the step settles;
+  - a connection's write is a copy (an 8 MiB write, the view changed after the call, against a loopback peer) and its
+    read a copy;
+  - the two reproductions, served by a node of the core's over HTTP in a child: on every detaching route the tools
+    write and read only their own bytes; the stat taint reaches no prototype, and the cage still refuses a directory open;
+  - the stat record; the type checks under a forged stat prototype, both ways; every error frozen (Node's copied,
+    each core class frozen as it is made, a throwing revocation hook's error copied); a host, a port, a name or a mode
+    that is no primitive runs nothing; a frozen error of a class not the core's, and a revocation hook's throw, handed
+    as frozen copies (F107, F108); each read step at most 64 KiB; and a walk of everything the cage, its facades,
+    results and errors give a handler.
+- **`test/node/native-bytes.test.ts`** (new, F106): the inventory. In a locked-down child with no static rule, the
+  libuv pool kept busy, each probe of a global the table classes as taking bytes is called, then after 0, 1, 5, 20 and
+  60 turns its view is filled with other bytes (did it read later?) or detached by a transfer whose receiver is kept
+  (did it hold the memory?). Every `copies` name answers as called at every delay; no `view-only` name answers the
+  original bytes once the view is gone; every WebCrypto method is measured or named as taking no bytes. The control,
+  with no lockdown, finds the compression stream reading later and holding the memory, so the measurement finds what
+  it exists to find.
+- **`test/node/lockdown.test.ts`:** NODE-13's deletion and its check; the compression streams' deletion and its check;
+  the fail-closed check refusing a global no class names and a classed one with a member more; the stat prototypes and the core's errors frozen
+  by the lockdown, the error classes with their own load-time freeze taken away, and the check refusing an unfrozen
+  stat base or error class.
+- **`test/containment/systemd.test.ts`:** the unit handle and its methods frozen, and every rejection of a call frozen.
+- Against R12's head (a scratch worktree) the reproductions behaved as the outside review reported: heap bytes in the
+  written file on each `transfer` run, one abort on a double free, file bytes in zeroed buffers on reads, and the
+  directory open passing after the taint.
+
+### 21.3 Deletion rows
+
+Fifty-eight new rows, one per guard this round adds or changes: the copy in at each call that takes bytes (a write,
+`writeFile`, `replace`, a connection's write, `bytesIn` itself), the read into the cage's own buffer, the copy out and
+its refusal, `readFile`'s own buffer, a connection's read copy; each handed conversion (`handedError`'s identity, its
+frozenness check and its frozen copy, `handedCall`'s rejection and freeze, the operation's entry and settle, the
+facade's hook, the service handle's four sites); each class frozen as made and registered (`handedClass` for the cage's
+and `ServiceRefusal`); `plainRecord`'s freeze and null prototype; the stat record; each type check by mode bits (the
+open, the link check, the admission, the list); the facades' and the handle's freezes; the signal reason; `reached`;
+the type guards (host, port, service name, mode); and the lockdown's deletions (the detaching methods, the compression
+streams), its roots (the stat prototypes, the handed errors), its checks (detaching, compression, the stat and error
+samples) and the fail-closed classification (a name not classed, members changed, a name on the global object's
+prototypes, a self name, and the check itself). The step bound has a row per half (a read's and a write's loop).
+Thirty stubs whose context moved were regenerated on the committed tree and read against their old ones; the
+timer-facade row's stub now also takes the classification's fingerprint of the timer names, a later layer that
+refuses the same start. Three rows found no assertion at first, each closed by a test: the link check on an exclusive
+create, a directory refusal's reach frozen when made directly, and an unfrozen instance of a core class copied.
+Assertions carrying a child's output now take its file URLs out, so a row reads the test's assertion, not the child's
+stack. Run locally in six capped streams over every row whose stub touches a changed source file: 207 rows, every one
+red by assertion, counted by id; then the 29 rows whose tests this branch changed though their stubs touch other files,
+and the inventory's row again: 30, red; and after the reduction pass, the 98 rows over the lockdown and the three test
+files it changed: red. The coverage gate passes.
+
+### 21.4 Adversarial: the stop, the ruling, and two more passes
+
+A fresh read-only reviewer took the source diff against R12's head, with the attacker a pinned edition after the
+lockdown. It found no defect in the cage's copy or its plain data: every native step in `containment/` is given the
+cage's bytes alone, and the copy runs before the first await with no handler code between the check and the set. Its
+lead, measured, stopped the round (F106). The gate ruled option 1, made fail-closed, with F107 and F108 built, and
+added that this is the last patch at this class: another route from edition memory into native asynchronous work is a
+stop with a redesign question, not a further deletion.
+
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| F106 | The copy closes the class for the cage's steps only. Node's own asynchronous work that edition code calls directly could still be handed the edition's own memory, and one such API copied nothing: queued behind a busy thread pool, then freed through a route NODE-13 leaves (§21.0), its output carried other objects' bytes in two of three runs on two routes, and a few bytes in one of three on a third (forced collection; after the lockdown). The static rules refused every name it needs; the lockdown alone did not | Medium | **Fixed**: the compression streams deleted, every global classed fail-closed, every one classed as taking bytes measured (§21.1, NODE-13) |
+| F107 | `handedError` decided what passes uncopied by frozenness, not by class identity | Low (hardening) | **Fixed**: by prototype identity, registered with `handedClass` |
+| F108 | The facade's methods threw what the revocation hook threw, unconverted | Low (hardening) | **Fixed**: `heard` converts it |
+| F109 | The operation's settle and the step queue's start call the revocation hook in a promise callback with no catch: a hook that threw there would leave the handler's promise unsettled and end as an unhandled rejection. The hook is the core's own audit writer, which does not throw; the lines predate this round | Low (hardening, pre-existing) | Backlog: outside this round's class (the scope test); **fixed in round 2** (§22.1) |
+| F110 | The inventory's first form passed a probe whose plain call answered nothing, as measured; two probes did exactly that (HKDF's info over its 1024-byte cap, a BYOB read sized after its view was taken) | Low | **Fixed**: a probe whose plain call refuses fails the inventory; both probes measure now |
+| F111 | The fail-closed check read the global object's own names only: a name a later Node put on its prototype would pass | Low | **Fixed**: each prototype before `Object.prototype` may hold only its constructor; `global` and `globalThis` must be the global object |
+| F112 | The `view-only` class cannot be told apart, by this measurement, from a native reader whose JavaScript refuses a detached view (the decompressing stream's pattern) | Low | Stated (NODE-13): it rests on the web streams being JavaScript in Node 24.21 |
+| F113 | WebCrypto was measured on one algorithm per method and three byte parameters; the first statement of the limit called the unmeasured ones fixed in size, which an IV, a label and a signature are not | Low | **Fixed**: the IV, the counter, RSA-OAEP's label and `verify`'s signature measured, each copied at the call; other algorithms stated as assumed (NODE-13) |
+| — | A connection's read hands the handler a value typed `CoreBytes`: harmless, since every inbound path copies again, but it weakens the type's claim | note | Kept as a note |
+
+**The second pass (on the built fix, with the static rules taken away).** The reviewer went over every global the
+lockdown leaves for a route from edition memory into asynchronous native work, including Blob and File parts and
+`blob.stream()`, the fetch bodies, every WebCrypto method and algorithm parameter, `Buffer`, the decoders, the ports
+and `structuredClone`, and any way back to zlib without the global name. It found none. Its hardening items: the
+measurement's hazard rule could miss a native reader whose JavaScript refuses after a detach (built: each global
+classed as copying must answer as called at every delay); WebCrypto's parameters (measured since, F113); F109.
+
+**The third pass (on the fail-closed delta).** Symbol-keyed globals are held by NODE-11's check, accessors
+fingerprint as such and are refused, and the fingerprint's inputs are captured or frozen. No `none` or `view-only`
+entry hands a byte view to asynchronous native work. No new route: the stop in the ruling does not trigger. Its four
+Lows are F110 to F113 above.
+
+**The deletion runner's own find.** The runner builds the core before it runs a row; the loader's child runs that
+build under the permission model, which disables the inspector, so the console facade holds fewer methods there and
+the first table refused the child. A classed name may carry each fingerprint measured where the node runs, and the
+console's carries two. The real tree's stale build had hidden it.
+
+### 21.5 Reduction
+
+The step queue's rejections went back to `errorOf`: every function a handler holds converts through `handedCall`, so
+the queue's own conversion was a second copy of one mechanism. `handedCall`'s catch of a synchronous throw is labelled
+`belt-and-suspenders:`. The base cage's labelled refusal in `bytesOf` went with the code it backed (§21.1). The
+inventory's five class lists went: the test reads the lockdown's table, so the classification has one home. The
+classification's own capture of `Object.hasOwn` went for the file's existing one, and the helper that takes a child's
+file URLs out of an assertion's message is one fixture (`test/fixtures/child-output.ts`), not three copies.
+
+The compression check in `verifyLockdown` is now a second copy of what the fail-closed check also refuses; the ruling
+asks for it, so it stays, labelled `belt-and-suspenders:`.
+
+Reduction pass (diff): −5 net in its own commit (the earlier two went in with the build, not counted apart) · 4
+duplicates removed · 0 dead paths removed · 2 protected kept · 0 findings below
+
+### 21.6 Gates
+
+- tsc and eslint over every changed file: clean. `scripts/check.mjs` on the final source (node, typecheck, lint,
+  build, the coverage gate and every suite, capped): 22 steps, each exited 0; 147 test files, 2235 tests passed, 7
+  skipped as declared.
+- The inventory and its control passed three times in parallel.
+- Deletion rows: §21.3. The leak gate, `--tree` and `--history`: clean.
+- CI: on the pull request.
+
+## 22. CSR-WO-3004a round 2: a single check on each value a handler receives from the cage
+
+A fifth outside review of PR 168's head (`e35de59`) found one Critical and one Low. The architect confirmed both:
+- **F114, Critical:** a connection's `close` resolved with what its shut step returned, and a socket's destroy
+  returns the live socket. A handler that awaited `close()` held Node's socket. It could reconnect it outside its
+  domain, keep using it after its call ended, and reach the stream-handle prototypes every connection in the process
+  shares. Through them another principal's traffic could be read and the audit stream's writes dropped. Neither the
+  static rules nor the export check refuse such an edition, and the lockdown left those prototypes unfrozen. The defect
+  is older than R13, and it is in the class SYS-21 was written to close: something live crossing back to a handler. The class
+  has now recurred (a stat object in R13, a socket here), so the fix is one gate every value passes, not care in each
+  method.
+- **F115, Low:** prototypes reachable only from instances of the permitted globals' classes (a key's internals, a
+  segmenter's iterators, a blob's handle, the web streams' readers and controllers) were left unfrozen.
+
+The gate approved the round on PR 168, with its own stopping rule: a live connection, or any other live object, that
+still reaches an edition after this round stops it with a redesign question, not another patch.
+
+### 22.0 Every path a value takes to a handler (written before any round 2 code changed)
+
+Read on `e35de59` in `containment/cage.ts`, `facade.ts`, `systemd.ts`, `own.ts` and `transport/dispatch.ts`. "Live"
+means an object the core or Node still uses, or whose prototype others share.
+
+| Path | Values handed | Live at `e35de59` |
+|---|---|---|
+| `#operation` (`open`, `replace`, `list`, `connect`, `service`) | a file or connection facade; nothing; a frozen array of names; the service effect's answer | **`service` hands whatever the effect answers, unchecked**; the rest are the core's |
+| `handedCall` (the file's and the connection's methods) | records of counts; a copy of the bytes; a fresh buffer; a stat record; nothing | **`close` resolves with what the shut step settles with: a socket's destroy returns the socket (F114), and a file close that fails resolves with Node's error**; file `read` hands back the handler's own view as `buffer` |
+| `#hold`'s close (`closed`) | what `shut()` settled with, on both arms | **yes, as above** |
+| the service handle's `call` (`show`, `restart`, `journal`) | a frozen status; nothing; a frozen array of lines | no, but nothing checks it |
+| `reached` (synchronous, through the facade) | a frozen copy of frozen records | no, but it passes none of the three paths above |
+| the facades (file, connection, service handle, the cage itself) | frozen objects of frozen functions | no; the brief's admitted list does not name them |
+| the facade over a cage the core did not build (an operator's cage factory, the reach harness's `makeCage`) | what that cage answers | that cage's own code; not the core's to vouch for |
+| dispatch's context: the principal, the capabilities, the input responses, the request state, the signal | frozen copies; parsed JSON; the call's own `AbortSignal` | the signal is live by design (SYS-18: its controller is the core's, no handler holds it); timer handles come from the lockdown's timer facade (NODE-5) |
+
+So the live crossings are two: `close` (both kinds of handle, both arms) and the service effect's answer. Every
+other path hands core-built values, but none of them is checked as it is handed, so a later change could hand a live
+one unseen. That is the gap the gate closes.
+
+### 22.1 What was built
+
+| Item | Class | Built | Rule |
+|---|---|---|---|
+| R2-1, the gate | something live crossing back to a handler (F114) | The core mints what it hands (`plainRecord`, `mintedRecord`, `mintedList`, `mintedFunction`, `mintedBytes` in `containment/own.ts`, registered in a `WeakSet` whose methods were captured at load). One check, `admitted`, passes only a primitive or a minted value: a byte copy the cage made, a frozen function, or a frozen record or array with no prototype but `null`, `Object.prototype` or `Array.prototype`, every own property a data property that passes in turn. It reads own descriptors only, so it runs nothing of the value's. It stands at `#operation`, in `handedCall` (every method of a file and a connection), at `reached`, and in the service handle's `call`. A refused value is never handed: the handler gets a frozen `CageWithheld` naming the operation, the node writes `cage-withheld`, and a service call's own row is refused with reason `withheld` | SYS-22 |
+| R2-1, the close | F114 | Every close settles with nothing, on both arms of its shut step | SYS-22 |
+| R2-1, the second layer | | The lockdown freezes the stream handles' prototypes: the TCP chain (the TCP handle, the stream wrap, the handle wrap, the async wrap), reached by a connection asked for and destroyed in one turn, so nothing is dialled; the pipe handle's own, from a connection to a path that is no string, refused before any socket is made; and a terminal's own where a standard stream is one; its check refuses a start where fewer than the TCP chain's four were reached or one is unfrozen | NODE-3 |
+| R2-2 | F115 | `permittedInstances` builds instances of every class `GLOBAL_CLASSES` names (or `NO_INSTANCE` says why it makes none), and `instancePrototypes` walks from them (chains, own data values, getter answers, depth four); the lockdown freezes each prototype met, with its override accessors first | NODE-3 |
+| F109 | | Where an operation or a handle's step settles after the end, what the revocation hook throws is converted (`#heard`, then `handedError`), and the handle is still shut | SYS-21 |
+
+Decisions, with what was measured:
+- **The facades are minted, not a fourth class.** The brief's admitted list is primitives, the core's frozen records
+  and arrays, and byte copies; a facade is a frozen record of frozen functions the core built, so it is minted as a
+  record, and its functions as functions. A frozen function is admitted only when minted: Node's own frozen functions
+  are not.
+- **Minted, not only frozen and plain.** Frozenness and a plain prototype are what a live object can also have (a
+  frozen plain record holding a socket, §22.2), so the gate asks first whether the core made the value at all.
+- **The stream handles, without `process.binding`.** The permission model refuses `process.binding`, and a test of
+  the node's own connection would dial. A `net.Socket` asked to connect and destroyed in the same turn has its TCP
+  handle at once and dials on the next tick, which never comes: measured with a counting loopback listener, zero
+  connections, with and without the permission model. A connection to a path that is no string makes the pipe handle
+  and is refused before any socket call (measured with strace), so the pipe's own prototype is frozen whatever the
+  standard streams are; the test runs its child with them in files.
+- **Where the sweep stops, stated (NODE-3).** It calls getters but not methods beyond the recipes, so a prototype
+  only some other method's answer leads to is not reached; a prototype a fresh result makes for itself (a
+  `URLPattern` match's groups) is that result's alone, met by no second build, and is not counted; the walk stops at
+  depth four. A terminal's own prototype is reached only where a standard stream is a terminal, since no terminal
+  handle can be made without one; its bases are always reached.
+- **What edition authors lose, stated (SYS-22):** `CageFile.read` answers `{ bytesRead }` only; the `buffer` echo is
+  gone (the handler holds its view already, and a view the handler passed in is no value the core built). The
+  teaching edition does not read it. A `CageEffects.service` supplied to the core's own cage must answer a handle the
+  core minted, or it is withheld; the package exports no mint (F116, §22.4).
+- **Not gated, by design (SYS-22):** the cage facade's own methods forward what the cage behind it answers. For the
+  core's cage that is gated already; a cage the core did not build is its own code. The signal (SYS-18) and the timer
+  handles (NODE-5) are unchanged.
+- **Observed, not this round's (backlog):** after the lockdown `Request.prototype.clone` and `Response.prototype.clone`
+  throw, because Node's fetch uses `WeakRef`, a process-wide global the lockdown has deleted since R12-2
+  (`PROCESS_GLOBALS`, on `main`). An honest edition that clones a request or a response breaks. It is older than this
+  round and outside its class.
+
+### 22.2 Tests and red-proofs
+
+- **`test/containment/escape.test.ts`** (new), with `escape-child.ts` and `test/fixtures/escape-tools.ts`:
+  - **the red-proof (F114):** a locked-down node of the core's serves two tools over HTTP in a child; a handler's
+    `close` answers nothing, so nothing is reconnected outside the domain (an outside listener counts zero); a stream
+    handle of the process's own cannot have its shared prototype replaced; and the refused reaches' rows still reach
+    the audit stream;
+  - a connection's and a file's close settle with nothing, a failing file close too, and nothing is withheld;
+  - `#operation`: a service effect answering Node's socket, a stat object, a frozen plain object or a minted record
+    holding a socket is withheld, with a frozen `CageWithheld` whose message names no value, heard as withheld; a
+    minted handle passes;
+  - `handedCall`: an answer the gate refuses is never handed; a withhold that throws is converted; a minted record
+    passes as it is;
+  - `admitted`, both ways: primitives and every mint pass; Node's objects, unminted frozen ones, an unminted byte view
+    or function, a minted record holding an unminted value or a getter, one with another prototype, and an unfrozen
+    minted one do not;
+  - the systemd handle's call, given a track answering a socket: refused, reason `withheld`, nothing handed;
+  - dispatch: a withheld value is the node's `cage-withheld` row, and the call goes on with the refusal;
+  - the reach harness reports a withheld value as a red result naming the operation;
+  - F109, at `#operation` and at a handle's step (the file still closed);
+  - **the walk:** every method's answer, and every value it resolves with, passes the gate;
+  - **the structural test:** every value the cage, its handles and the service handle answer passes the gate as it
+    leaves.
+- **`test/node/lockdown.test.ts`:** the stream chain frozen after the lockdown (TCP, the stream wrap, the handle wrap,
+  the async wrap, and a pipe's own, in a child whose standard streams are files), and the check refusing an unfrozen
+  shared stream prototype; the two
+  tables cover `GLOBAL_CLASSES` exactly, disjoint; **the committed sweep** (`test/fixtures/instance-sweep.ts`, a walk
+  of its own, not the lockdown's): over two separate builds of the instances, no prototype both reach is unfrozen
+  after the lockdown, and in a process not locked down the same sweep finds 121, among them the blob's, the key's,
+  the segmenter's, the byte stream's and the headers'.
+- **`test/containment/crossing.test.ts`:** a file read answers its count alone. `corrections.test.ts` and
+  `reach.test.ts`: their fake service effects now mint their handles, as the core's systemd binding does.
+- The red-proof is the outside review's reproductions in committed form. With the close put back as it was at
+  `e35de59` (the `cage-close-nothing` row's stub), it goes red by assertion.
+
+### 22.3 Deletion rows
+
+Eighteen new rows, one per guard this round adds: the close (both arms), the gate at `#operation`, in `handedCall`
+and in the service handle's call, the service row's `withheld` reason, each of the gate's four refusals (unminted,
+unfrozen, another prototype, an accessor), F109 at `#operation` and at a handle's step, the node's `cage-withheld`
+row, the harness's withheld result, the stream prototypes' freeze, the pipe's reach and their check, the instance
+prototypes' freeze, and the recipe table's coverage. Each went red by assertion with its stub applied, counted by id. Four missed at
+first: the close's and `handedCall`'s first assertions printed a stack of the core's (the runner read its origin as
+the core's) or a live socket, and now compare what settled, in words; the gate's frozenness refusal had no unfrozen
+minted value to refuse, and now has one; the conversion of a withhold that throws can fail only by an unhandled
+rejection, since no withhold the cage passes throws, so it is labelled `belt-and-suspenders:` and exempt with that
+reason. Two more labelled layers are exempt with theirs: the gate on `reached`'s list, which the cage always mints,
+and the lockdown's check that the TCP chain's four were reached at all.
+
+Then every row whose stub touches a changed source file or whose tests this round changed: 298 rows, run in six
+capped streams and counted by id. 261 went red as they stood. Thirty-five stubs no longer applied, since the code
+under them moved; each was regenerated on the committed tree, 19 making the same change as before and 16 the same
+deletion in the code's new form (a freeze now inside a mint, for instance), each read against its old one. Two rows
+stayed green: the hidden intrinsics' freeze and the frozen globals' list. The instance freeze (F115) now also
+reaches what each stub left unfrozen, so, as the timer-facade row did in §21.3, each stub also takes that later layer.
+Six of the regenerated rows then missed, because the gate refused what each stub left unminted or unfrozen, so the
+gate is now a second layer under them: four failed by a thrown `CageWithheld`, not an assertion, one stayed green and
+one hung. Each of those stubs also takes the gate on its value's path (`#operation`, `handedCall` or `reached`), and
+then goes red by assertion: the file facade not handed as Node's handle, `handedCall`'s frozen function, the stat
+record, `plainRecord`'s freeze, `reached`'s freeze and the service handle's frozen methods. After the pipe's reach and the reduction, the 58 rows over the
+lockdown and its tests and the 74 over `own.ts` and `lockdown.ts` ran again: red, every one. Every stub that touches a
+changed source file (313) applies and typechecks in a scratch worktree. The coverage gate passes.
+
+### 22.4 Adversarial: one pass of my own, one independent change review
+
+**The stopping rule, as narrowed by the gate during this round.** A finding that needs a deliberately hostile
+edition (code the operator installed acting against the core) no longer stops the round, whatever its severity, a
+live object still crossing back included: it is a stated limit for a backlog work order (editions in their own
+process). What still stops it: a High or Medium that a remote caller or an honestly written edition can trigger, or a
+regression from round 2.
+
+**My own pass, with the static rules taken away.** Every way a value leaves the cage was traced again on the built
+code: the five operations, the twelve handle methods, `reached`, and the service handle's three calls. Each answer is
+minted where it is made, and the gate reads own descriptors only, after the minted check, so it runs nothing of the
+value's. A remote caller's arguments reach the new code only as the primitive strings of a reach record. The
+lockdown's recipes dial nothing, read no file and leave nothing open (both ports closed, the pending read settled),
+and add about 27 ms to a cold start, measured (18 ms building the instances, 9 ms walking them, 131 prototypes
+reached). Request and response cloning is broken under the lockdown, but by R12-2's deletion of `WeakRef`, not by this round (§22.1).
+
+**The change review.** A fresh read-only reviewer took the source diff against `e35de59`, with the attacker a remote
+caller or a handler's code. It found no path that hands a live object back. Its one finding, and its hardening items:
+
+| ID | Finding | Who can trigger it | Severity | Status |
+|---|---|---|---|---|
+| F116 | An answer from a `CageEffects.service` supplied to the core's own cage (`recordingCageFactory`, `RecordingCage`, the reach harness's `effects` option) is withheld unless the core minted it, and nothing the package exports mints. Every such call is refused, and the node's `cage-withheld` row names what is the operator's configuration. It fails closed; nothing leaks. The core's own effect, the systemd binding, mints its handle, so no shipped path is affected; only tests that stub a service | an honest edition author, in a harness test with a stubbed service | Low; a regression from round 2 | **Stated** (SYS-22: a supplied effect's service answer must be one the core minted). Not fixed: a mint exported to effect authors, or a step that rewraps a supplied handle, would move the gate's trust anchor (the mint registry) beyond the core and add scope. **For the gate:** the narrowed rule stops the round on a round 2 regression and names no severity; this is that one call |
+| — | `verifyLockdown` checks the stream prototypes but none of those the instance sweep reaches: a recipe that stopped reaching one, or a freeze that did not take, would pass start; the committed sweep is the only check | — | hardening | Backlog |
+| — | The pipe's and the terminal's own prototypes were reached only where a standard stream was one, and the systemd binding's children use pipes whatever those are | — | hardening | **Built for the pipe** (a connection to a path that is no string, no socket call; row `lockdown-pipe-prototype`); the terminal's stays stated, as no terminal handle can be made without one |
+| — | The handler-facing facade forwards what the cage behind it answers, with no check of its own; over the core's cage a check there would be independent of the cage's | — | hardening | Stated by design (SYS-22) |
+| — | If the audit hook throws inside the withheld path, the handler gets a frozen copy of that error, not `CageWithheld`, and a service call's row reads `spawn-failed`, as on the older revoked path | — | note | Kept as a note: only when the audit writer is failing |
+
+**Split as the gate asked.**
+- **(a) A remote caller or an honestly written edition:** no High or Medium. One Low, F116, which is a regression from
+  round 2, stated and not fixed (above). Request and response cloning, older than this round, goes to the backlog.
+- **(b) A deliberately hostile edition, stated limits for the backlog work order (editions in their own process):**
+  - the instance sweep calls getters but not methods beyond its recipes and stops at depth four, so a shared prototype
+    only another method's answer leads to may be left unfrozen and tainted by one edition against the core and the others;
+  - a terminal handle's own prototype is not frozen where no standard stream is a terminal (its bases are);
+  - a prototype a fresh result makes for itself (a `URLPattern` match's groups) is unfrozen, though no other object shares it;
+  - every edition shares the core's heap, so any live object of the core's or Node's that a later change leaves
+    reachable is reachable by all of them, and the gate holds only the cage's own paths;
+  - the mint registry is the gate's trust anchor: the core must never mint a live or handler-mutable object other than
+    a byte copy; an edition that could mint its own objects would gain nothing, since the gate stands
+    only between the core and a handler.
+
+  No live connection or other live object reaches an edition through the cage after this round (the red-proof, the
+  walk and the structural test), so the gate's first stopping rule does not trigger.
+
+### 22.5 Reduction
+
+`plainRecord` froze and minted with its own copy of `mintedRecord`'s line; it now calls `mintedRecord`, so the
+freeze-and-mint has one home. `streamHandlePrototypes` and `instancePrototypes` were exported with no user outside
+the lockdown; they are module functions now. Protected and kept: the gate's frozenness refusal, `reached`'s gate,
+`withheldBy`'s conversion and the lockdown's count of the TCP chain, each labelled `belt-and-suspenders:`; and the
+test's own instance walk (`test/fixtures/instance-sweep.ts`), a second copy of the lockdown's on purpose, so that a
+walk the lockdown shortened is not the one that checks it.
+
+Reduction pass (diff): 0 net (3 lines changed, 2 exports dropped) · 1 duplicate removed · 2 unused exports removed ·
+5 protected kept · 0 findings below
+
+### 22.6 Gates
+
+- tsc and eslint over every changed file: clean. `scripts/check.mjs` on the source before the reduction (node,
+  typecheck, lint, build, the coverage gate and every suite, capped): 22 steps, each exited 0; 148 test files, 2250
+  tests passed, 7 skipped as declared. After the reduction, which changed three lines: the 74 rows over the two files
+  it touched, each with its baseline run first, and CI.
+- Deletion rows: §22.3. The leak gate, `--tree` and `--history`: clean.
+- CI: the first push failed one test on the Windows runner, the structural test, whose source path was a POSIX join
+  of the directory's Windows path; it now reads the source by its module URL. Run 51254018829 on `212e7b2`: 33 jobs,
+  each passed.
+
+## 23. CSR-WO-3004a round 3: the cage's step split, as an honest edition meets it
+
+A sixth outside review of PR 168's head (`11741e3`), on the narrowed brief, found one Medium within reach of an
+honest edition, two Lows and two notes. The architect confirmed the Medium. The gate approved round 3 on PR 168 for
+these five alone; the merge is the operator's. The cause is older than this work order: since R8 the cage splits every
+file read and write into native steps of at most 64 KiB (`STEP_BYTES`), so that what lands after a call's end is
+bounded by the cage. An honest edition meets that split in two places.
+
+- **F117, Medium:** appends interleave. Several principals appending records larger than one step to one file
+  through handles opened for append each had their record written as several native writes, and the steps of the
+  different calls landed between one another: records mixed in every round the review ran, every call answered and
+  audited `ok`. Node's own handle writes each record with one native write, and none mixed.
+- **F118, Low:** a close waits for the step in flight, not the operation. A `writeFile` or a long `read` that a
+  handler had not yet awaited when it closed the file, or when its call ended, lost every step after the one running,
+  as a refusal the handler may never see.
+- **F119, Low:** two byte types. A connection's `read` answered a plain `Uint8Array`, a file's `readFile` a `Buffer`,
+  so ordinary code that decodes one with `toString` read the other's bytes as numbers.
+- **F120, note:** a result refused for the size of its whole reply, though the result itself was under the cap, kept a
+  tool-call row reading `ok`: the row was written before the reply was measured.
+- **F121, note:** the errors a handler is handed are frozen, so code that adds a field to one throws.
+
+The stopping rule stands as narrowed in §22.4: a High or Medium that a remote caller or an honestly written edition
+can trigger stops the round; a finding that needs a deliberately hostile edition is a stated limit for the backlog
+work order.
+
+### 23.0 The plan (written before any round 3 code changed)
+
+| Item | Finding | Built as | Red-proof |
+|---|---|---|---|
+| R3-1 | F117 | A file opened for append (any mode with `O_APPEND`) writes each `write` and `writeFile` as one native write of the cage's copy, after the step's check that the call is live; writes at a position on any other handle keep their steps, since each lands in its own range. An append is bounded before it is written, not by splitting: one longer than `APPEND_BYTES` (1 MiB, the default request body cap) is refused before anything is written. A short native write is never finished by a second one: the handler's call rejects, the cage records it, and dispatch fails the call with its own row (`cage-short-write`, naming the operation and both counts), whatever the handler did with the rejection | Six principals append records of 200,000 bytes to one file at once through the core's node, five rounds: every line is one caller's (fails on `212e7b2`, passes after); Node's own handle as the control. A native write that comes back short: the call fails, its row says so, and nothing more is appended. An append over the bound: refused, nothing written |
+| R3-2 | F118 | The cage counts operations, not steps: a file's operation is in flight from its call until its last step settles. The handler's `close` lets every operation started on that file finish first, and the call's end (dispatch's wait, within the call's limit) for every operation of the cage; a step after the cage's revocation (the limit) is still refused, heard as now. SYS-14's text says what holds | A `writeFile` not awaited, then `close`: the whole file is written and the write resolves; a read in flight at `close`: it resolves with every byte; a `writeFile` not awaited when the handler returns: the whole file, the row `ok` |
+| R3-3 | F119 | A connection's `read` answers a `Buffer` the cage made, as `readFile` does | Each answers a `Buffer`, and `toString("utf8")` reads the text |
+| R3-4 | F120 | The tool-call row of a call that reaches its handler is written once the reply is measured, so a reply refused for its size has a row that says `result-over-cap` | A result under the cap whose reply is over it: answered 500, its row `result-over-cap`, never `ok` |
+| F121 | F121 | Stated in the notes for edition authors (`containment/RULES.md`): wrap a handed error, do not mutate it | — |
+
+Stated with R3-1: the guarantee is the kernel's on a local file system, which takes a write to a file opened for
+append whole; on a network file system the cage cannot give it, and says so. An append's single write can land after the call's end
+by up to its bound, not one step. **Decision for the architect:** the bound is a constant, the default body cap,
+because the cage does not see the node's configured limits; an operator who raises the body cap does not raise it.
+
+Passes: each item's red-proof as a committed test, run against `212e7b2` before it is built; deletion rows for every
+guard added or changed; an adversarial pass, split as §22.4 is; a reduction pass; §23.1 onwards in §22's shape.
+
+### 23.1 What was built
+
+| Item | Finding | Built | Rule |
+|---|---|---|---|
+| R3-1 | F117 | `#openChecked` answers the flags its open was admitted with, and `#file` is told whether they carry `O_APPEND`. On such a file, `write` and `writeFile` are one native write of the cage's copy; one longer than `APPEND_BYTES` (1 MiB) is refused (`RangeError`) before anything is written. A native write that takes less is never followed by a second: the call rejects (`ESHORTWRITE`), the cage records it (`RecordingCage.shortWrites`), and dispatch, after the reaches, fails the call with a `cage-short-write` row naming the operation and both counts, then the call's own row (`short-write`), whatever the handler did with the rejection. Writes at a position on any other file keep their steps | SYS-14 |
+| R3-2 | F118 | `#hold` counts a file's operations, not its steps: `operation` checks the call and the handler's close when it is called, counts itself busy and in flight until its last step settles, and its steps (`part`) check only that the call is live as each starts. The handler's close and dispatch's wait at the call's end therefore let an operation finish; at the limit the cage ends, and the operation's next step is refused as the node's `cage-revoked` | SYS-14 |
+| R3-3 | F119 | A connection's `read` answers a `Buffer` the cage allocated (zeroed, never pooled), holding a copy of the chunk | SYS-20 |
+| R3-4 | F120 | `runHandler` holds the tool-call row of a call answered with a result (`ok`, `tool-error`) in a map keyed by the request's own context; `dispatch` writes it once the reply is measured (`result-over-cap` when over the cap, after that row), and in its `finally` on every other exit. Every other outcome is written at once, as before | AUD |
+| F121 | F121 | The notes for edition authors (`containment/RULES.md`, the new last section): appends, closes, byte types, frozen errors | — |
+
+Decisions, with what was measured:
+- **The append bound is a constant (decision for the architect).** The brief bounds an append by what the pinned
+  schema admits, not by splitting. The cage sees neither the tool's schema nor the node's configured limits, so the
+  bound is the default request body cap, 1 MiB: what one request can carry by default. Before this round an append of
+  any length was written (in steps); an honest edition that appends more than 1 MiB at once is now refused, and the
+  notes say to write such a record in appends of at most 1 MiB or as a positioned write. No test or example in the
+  repository appends more than 1 MiB. The alternative is to pass the configured body cap into the cage factory.
+- **On a file opened for append every write is an append.** Linux ignores the position of a write to such a file, and
+  Node's own handle writes it at the end, so the one-write path is taken for every write on it, positioned or not.
+- **What lands after a call's end.** An append's one write can land after the end by up to its bound, where a step
+  could land by 64 KiB (SYS-14's limits say so).
+- **The short write as a failed call, not a refusal of the cage.** It is recorded on the cage and read by dispatch
+  after the reaches, as a refused reach is, so a handler that catches the rejection cannot answer `ok`.
+- **The row after the reply.** A result refused for its shape after the handler answered (an unknown result type,
+  say) keeps the row its handler's outcome gave, `ok`, as before this round: the same class as F120, outside this
+  round's scope, a backlog item (F122). The new test holds that such a call still has exactly one row.
+
+### 23.2 Tests and red-proofs
+
+`packages/core/test/containment/steps.test.ts`, ten tests (two of them added for the change review, §23.4). Each red-proof was run against `212e7b2` before the
+build and failed there by assertion:
+
+| Test | On `212e7b2` | After |
+|---|---|---|
+| F117: six calls append records of 200,000 bytes to one file at once, five rounds, through a node of the core's; Node's own handle as the control | records mixed per round: 5, 1, 1, 1, 1 (control 0 in each) | 0 in each round |
+| F117: a native write that comes back short (an effect taking half) | the call answered 200 | 500; one native write; the file holds what it took; rows `cage-short-write`, then `short-write` |
+| F117: an append over the bound, and a positioned write of 3 MiB on a file not opened for append | the append was written | refused before writing; the positioned write runs in steps |
+| F118: a `writeFile` not awaited, then `close`; a read in progress at `close` | the write rejected (`EBADF`) | both whole |
+| F118: a `writeFile` not awaited when the handler returns | refused as `CageRevoked` | whole, the row `ok` |
+| F119: a connection's `read` and a file's `readFile` | a plain `Uint8Array` | both `Buffer`s, `toString` reads the text |
+| F120: a result under the cap whose reply is over it | the row `ok` | the row `result-over-cap` |
+| F120: a result refused for its type after the handler | (new) | exactly one row |
+| F124: a short append, caught, then a refused reach | (on `b3e88d1`) no `cage-short-write` row | the row, then `containment-refused` |
+| F125: a short append, caught, then a wait on the signal past the limit | (on `b3e88d1`) the signal never aborted | aborted; `handler-timeout`; the short append's row |
+
+Changed elsewhere:
+- `call-bounds.test.ts`: R8's long read in progress when its handler returned now ends whole within the call (it was
+  refused, the old behaviour this round corrects); a new test holds that a `writeFile` still running at the call's
+  limit (native writes paced at 60 ms) starts no step after the call is answered, is refused as `cage-revoked`, and
+  its file is closed. Measured: three native writes started by the answer, none after.
+- `crossing.test.ts`: the socket read test tells a copy from Node's chunk by holding the chunk itself (put back on the
+  socket with `unshift`, then overwritten after the read), since Node's chunks are `Buffer`s too.
+
+### 23.3 Deletion rows
+
+Thirteen new rows, one per guard this round adds:
+- F117: `cage-append-one-write`, `cage-append-bound`, `cage-append-short`, `cage-short-recorded`,
+  `dispatch-short-write`, `dispatch-short-write-row` (F124), `dispatch-short-write-limit` (F125).
+- F118: `cage-operation-refused-at-end`.
+- F119: `cage-socket-read-buffer`.
+- F120: `dispatch-row-held`, `dispatch-row-over-cap`, `dispatch-row-flushed`.
+- The job itself (§23.6): `deletion-baseline-own-limit`.
+
+`cage-operation-refused-at-end` takes two layers: a step after the end is refused as it starts and, if it was in
+flight, as it settles, and either alone stops the operation, so a stub deleting one leaves the limit test green
+(measured: the row first written as `cage-step-checks-call`'s missed).
+
+Rows regenerated:
+- Two rows guard the operation's own counts and take its tests: `cage-file-close-waits-queue` (busy) and
+  `cage-file-steps-waited` (in flight).
+- Twenty-five stubs over moved code were regenerated from the committed tree, the two above among them.
+
+Every row over `cage.ts`, `dispatch.ts` and `policy.ts`, and every row whose tests include a changed test file, was
+rerun, 213 rows in all over three runs, six streams each, every row's baseline first: each went red by assertion,
+compared by id. The rows over `dispatch.ts` and `steps.test.ts` ran again after the review's fixes and the reduction
+(102 rows); a stream whose baseline met `reach.test.ts`'s fixed temporary path in another stream was rerun with every
+such row in one stream.
+
+### 23.4 Adversarial: one pass of my own, one independent change review
+
+**My own pass.** Before the rows I checked:
+- every path to the held row: `runHandler` is reached only through `dispatch`, and a request's context is its own;
+- the new row's fields against the policy, which now declare a resource's, a template's and a prompt's subject as
+  `containment-refused`'s do;
+- that no test or example appends more than 1 MiB;
+- that the limit tests drive a multi-step operation across the limit; none did, so one was added (§23.2), and its row
+  showed the two layers (§23.3).
+
+It found F122, older than this round: a backlog item.
+
+**The change review.** A fresh read-only reviewer took the source diff against `212e7b2` (attackers: a remote caller,
+an honest edition, a hostile edition). It found the held-row keying sound, the operation counts settling once on every
+path, and the socket read's copy aliasing nothing. Its four findings, each Low:
+
+| ID | Finding | Who can trigger it | Severity | Status |
+|---|---|---|---|---|
+| F123 | An append still running at its call's limit whose write was short is refused as `cage-revoked` with no `cage-short-write` row | an honest edition at its limit, with a full disk | Low | Stated (SYS-14) |
+| F124 | A refused reach in the same call dropped the `cage-short-write` rows | an honest edition that catches both | Low | **Fixed**: the rows are written before the outcome is chosen, with a test |
+| F125 | The short-write outcome was chosen before the limit's, so a handler waiting on its signal was never aborted and held its principal's slot | an honest edition at its limit, with a full disk | Low | **Fixed**: the limit and the node's stop keep their outcome, with a test |
+| F126 | One native write is one libuv request, and libuv finishes a partial `write(2)` with a second | honest editions appending at once while the kernel takes part of a write | Low | Stated (SYS-14), as with Node's own handle |
+
+The reviewer also confirmed F127, older than this round: a refused reach is chosen before the limit, so a call that
+made one and then reached its limit does not abort its handler's signal. It is a backlog item.
+
+**Split as the gate asked.**
+- **(a) A remote caller or an honestly written edition:** no High or Medium, so nothing stops the round. Two Lows are
+  fixed (F124, F125) and two stated (F123, F126). The bound on what lands after a call's end grows on files opened for
+  append: one append of up to 1 MiB per file, where it was one step of 64 KiB. The bound itself (§23.1) refuses an
+  honest edition's append over 1 MiB that the previous head wrote.
+- **(b) A deliberately hostile edition, stated limits for the backlog work order:**
+  - code in the node's process that replaces the `FileHandle` methods the cage calls is the in-process class SYS-14
+    already states;
+  - a short write can be hidden behind a refused reach no longer (F124), but an edition can still append short at its
+    limit, where F123 applies.
+
+### 23.5 Reduction
+
+- `APPEND_BYTES` restated the default body cap; it now reads `DEFAULT_LIMITS.maxBodyBytes`.
+- `dispatch` wrote the held row in two places on a reply sent; its `finally` is the one place now.
+- The two rows planned for the operation's counts were the existing `cage-file-close-waits-queue` and
+  `cage-file-steps-waited` over the moved guard; those were regenerated and the new pair dropped.
+- Protected and kept: the closing check on entry, labelled `belt-and-suspenders:` (SYS-14).
+
+Reduction pass (diff): −2 lines · 2 duplicates removed · 0 dead paths removed · 2 planned rows folded into existing
+ones · 1 protected kept · 0 findings below
+
+### 23.6 Gates
+
+- tsc and eslint over every changed file: clean. Every package suite before the review's fixes: 149 files, 2259
+  tests passed, 7 skipped as declared. After the fixes and the reduction: the containment, transport, audit and node
+  suites; `scripts/check.mjs` (node, typecheck, lint, build, the coverage gate and every suite, capped): 22 steps, each
+  exited 0; 149 test files, 2261 tests passed, 7 skipped as declared.
+- Deletion rows: §23.3. The leak gate, `--tree` and `--history`: clean.
+- CI on `f874fa2`, run 51272891851: 31 of 33 jobs passed. `control-deletion shard 1/22` timed out in its baseline
+  (`BASELINE timed out after 240000 ms`), on the run and on the architect's re-run of that job; the aggregate job
+  failed with it.
+- **The shard's baseline, measured.** The cause was the runner, not a test:
+  - Run as CI runs it, the shard's baseline is green in 99 s on both `f874fa2` and `212e7b2`, and the three files the
+    round changed take 13.8, 1.9 and 2.6 s against 13.3, 1.9 and 2.6 s on `212e7b2`. That run is
+    `control-deletion.mjs --shard 1/22` in clean checkouts with `npm ci --ignore-scripts`, the build,
+    `NODE_DISABLE_COMPILE_CACHE=1`, and four cores.
+  - On the hosted runners, between round 2's run and this one, every shard's baseline moved 0.68x to 1.50x, both ways.
+  - The shard's 49 files slowed 1.40x to 1.67x each in the `test` job (252.5 s to 376.3 s), untouched files as much as
+    the changed one.
+  - The round's own test files passed in the other 21 shards' baselines.
+  - The heaviest shard's baseline, 166 s in round 2, crossed the 240 s that a single row's tests run under.
+- **The gate, as the architect ruled.** A shard's baseline runs every test file of its rows in one process, so it has
+  a limit of its own, `BASELINE_TIMEOUT_MS`, twice a row's, which stays 240 s. A hang still ends the shard. The change
+  comes with a test, which fails on the old runner by assertion, and the row `deletion-baseline-own-limit`, which goes
+  red with the other four rows over the runner.
+- CI on the head: on the pull request, reported with the park.

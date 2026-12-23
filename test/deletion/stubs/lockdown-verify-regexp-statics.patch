@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -820,7 +820,7 @@
-     if (!isLocked(obj)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
+@@ -1335,7 +1335,7 @@
+     if (!isLocked(p)) throw new LockdownError(`a stream handle's prototype (${String((p as { constructor?: { name?: unknown } }).constructor?.name)}) is not frozen: a live handle could replace every connection's reads and writes (node/RULES.md NODE-3)`);
    }
    const statics = legacyStatics();
 -  if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
 +  if (statics.length < 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
+   for (let i = 0; i < UNCOPIED_BYTE_GLOBALS.length; i++) if ((UNCOPIED_BYTE_GLOBALS[i] as string) in globalThis) throw new LockdownError(`the global ${UNCOPIED_BYTE_GLOBALS[i] as string} is still defined: edition code could free memory under native work it handed bytes to (node/RULES.md NODE-13)`);
+   for (let i = 0; i < DETACHING_METHODS.length; i++) if ((DETACHING_METHODS[i] as string) in arrayBufferPrototype) throw new LockdownError(`ArrayBuffer.prototype.${DETACHING_METHODS[i] as string} is still defined: edition code could free memory under work the core handed Node (node/RULES.md NODE-13)`);
    if (!bufferReuseClosed()) throw new LockdownError("a built-in can still hand out memory an earlier call used: the buffer pool is on or an unsafe allocation is not cleared (node/RULES.md NODE-4)");
-   for (let i = 0; i < TIMER_GLOBALS.length; i++) {
-     const name = TIMER_GLOBALS[i] as (typeof TIMER_GLOBALS)[number];

@@ -298,6 +298,31 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     }
   });
 
+  void it("SYS-21 (CSR-WO-3004a R13-2): a unit handle and each of its methods are frozen, and so are what show answers, a refusal, and every other rejection of a call", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const h = (await cageOver(open(s.programs), ["svc:web.service"], []).service("web.service")) as UnitHandle;
+    const status = await h.show();
+    const refused = await h.journal({ lines: 0, sinceSeconds: 1 }).catch((e: unknown) => e as Error);
+    assert.ok(Object.isFrozen(h), "the handle");
+    for (const name of ["show", "restart", "journal"]) assert.ok(Object.isFrozen(Reflect.get(h, name)), name);
+    assert.ok(Object.isFrozen(status), "show's answer");
+    assert.ok(refused instanceof ServiceRefusal && Object.isFrozen(refused), "a refusal");
+    // Each other rejection of a handle's call, from whatever threw: a frozen copy, never the object thrown.
+    const binding = open(s.programs);
+    const thrower = (): never => {
+      throw new Error("thrown");
+    };
+    const rejected = {
+      live: await binding.unit("web.service", policy, undefined, thrower).show().catch((e: unknown) => e),
+      track: await binding.unit("web.service", policy, undefined, undefined, thrower).show().catch((e: unknown) => e),
+      hookOnRefusal: await binding.unit("web.service", readOnly, thrower).restart().catch((e: unknown) => e),
+      hookOnSuccess: await binding.unit("web.service", policy, thrower).show().catch((e: unknown) => e),
+    };
+    const unfrozen = Object.entries(rejected).filter(([, e]) => !(e instanceof Error && Object.isFrozen(e)));
+    assert.deepEqual(unfrozen.map(([k]) => k), [], "every rejection is frozen");
+  });
+
   void it("SYS-1: an unpinned unit, an option-spelled one and an out-of-grammar one are refused with nothing spawned", async () => {
     if (!SERVES) return refusedHere();
     const s = stubs();

@@ -1,0 +1,9 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -1097,5 +1097,5 @@
+   }
+   // Last, so each check above refuses with its own reason first (F106, the gate's ruling): fail-closed on every name.
+   const unclassed = unclassedGlobals();
+-  if (unclassed.length > 0) throw new LockdownError(`a global the lockdown does not class: ${unclassed.join(", ")}: measure what it does with a byte view and class it (node/RULES.md NODE-13)`);
++  if (unclassed.length < 0) throw new LockdownError(`a global the lockdown does not class: ${unclassed.join(", ")}: measure what it does with a byte view and class it (node/RULES.md NODE-13)`);
+ }

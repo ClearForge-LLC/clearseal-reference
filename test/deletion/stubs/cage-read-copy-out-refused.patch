@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -103,7 +103,7 @@
+  *  settled; refused when the view has been detached or shrunk under the read. */
+ function copyOut(source: CoreBytes, count: number, view: Uint8Array, at: number): void {
+   if (count === 0) return;
+-  if (lengthOf(view) < at + count) throw new RangeError("the buffer read into was detached or shrunk while the read ran");
++  if (lengthOf(view) < 0) throw new RangeError("the buffer read into was detached or shrunk while the read ran");
+   applyOwn(typedSetOwn, windowOf(view, at, count), [windowOf(source, 0, count)]);
+ }
+ 

@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -310,7 +310,7 @@
+ /** R13-2: a frozen record with no prototype holding `fields`, what the cage hands a handler in place of an object of its
+  *  own or Node's. SYS-22: one the core minted, so the gate admits it when every field is admitted too. */
+ export function plainRecord<T extends object>(fields: T): Readonly<T> {
+-  const record = nullObject<Record<string, unknown>>();
++  const record = {} as Record<string, unknown>;
+   const keys = ownKeys(fields);
+   for (let i = 0; i < keys.length; i++) fixOwn(record, keys[i] as string, reflectGet(fields, keys[i] as PropertyKey));
+   return mintedRecord(record) as Readonly<T>;

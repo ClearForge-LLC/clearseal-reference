@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 76c7e7c..2ea5905 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -686,7 +686,7 @@ export class RecordingCage implements Cage {
-     const stepped = async (each: typeof readStep, op: string, bytes: Uint8Array, offset: number, length: number, position: number | null): Promise<number> => {
+@@ -1033,7 +1033,7 @@
+       }
        let done = 0;
        for (;;) {
 -        const size = length - done < STEP_BYTES ? length - done : STEP_BYTES;
 +        const size = length - done;
-         const n = await each(op, bytes, offset + done, size, position === null ? null : position + done);
+         const n = await writeStep(part, bytes, done, size, position === null ? null : position + done);
          done += n;
-         if (n === 0 || done >= length || (each === readStep && n < size)) return done;
+         if (n === 0 || done >= length) return done;

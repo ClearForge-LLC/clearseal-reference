@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -233,7 +233,6 @@
+     const type = reach.fileType === undefined ? "" : `: it is a ${reach.fileType}, not a ${reach.list === true ? "directory" : "regular file"}`;
+     super(`containment refused a ${reach.kind} reach to ${reach.sink}${mode}${type}`);
+     this.reach = freezeOwn(reach);
+-    freezeOwn(this);
+   }
+ }
+ 

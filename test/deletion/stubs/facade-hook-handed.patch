@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/facade.ts
++++ b/packages/core/src/containment/facade.ts
+@@ -16,7 +16,7 @@
+     try {
+       onRevoked(use);
+     } catch (err) {
+-      throw handedError(err);
++      throw err;
+     }
+   };
+   const live = (kind: RevokedUse["kind"], op: string): void => {

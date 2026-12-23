@@ -32,9 +32,9 @@ import { posix } from "node:path";
 import { Readable } from "node:stream";
 import process from "node:process";
 
-import { type CagePolicy, CageRevoked } from "./cage.ts";
+import { type CagePolicy, CageRevoked, CageWithheld } from "./cage.ts";
 import { isUnitName } from "../pinning/canonical.ts";
-import { appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, fixOwn, floorOwn, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, writeOnceOwn, timerHolds } from "./own.ts";
+import { admitted, appendOwn, applyOwn, clearTimeoutOwn, dateNowOwn, errorOf, fixAllOwn, fixOwn, floorOwn, freezeOwn, handedClass, handedError, holdsOwn, isSafeIntegerOwn, methodOf, mintedFunction, mintedList, mintedRecord, nullObject, NumberOwn, OwnWeakMap, PromiseOwn, sealOwn, setTimeoutOwn, sliceOwn, StringOwn, thenOwn, timerHolds, writeOnceOwn } from "./own.ts";
 
 // Captured at load (SYS-13). The spawn itself is ChildProcess.prototype.spawn, looked up on the child at call time:
 // the reach harness replaces it to judge every spawn, and an edition cannot reach ChildProcess (it may not reference
@@ -97,7 +97,7 @@ export const SERVICE_OUTPUT_CAP: Readonly<Record<ServiceOperation, number>> = Ob
 export const CHILD_ENV_PAIR = "LANG=C";
 
 /** Why a call was refused, as the audit row records it. */
-export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "timer-not-held" | "output-cap" | "unit-differs" | "malformed-output" | "spawn-observed";
+export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "timer-not-held" | "output-cap" | "unit-differs" | "malformed-output" | "spawn-observed" | "withheld";
 
 /** A call the binding refused, or one whose program failed. The message is the caller's; the reason is the
  *  audit row's. A restart refused for `timeout` once systemctl ran has an unknown outcome: systemctl was stopped at
@@ -113,8 +113,11 @@ export class ServiceRefusal extends Error {
     this.operation = operation;
     this.unit = unit;
     this.reason = reason;
+    // SYS-21 (R13-2): frozen as it is made; the class and its prototype are frozen below, as the cage's are.
+    freezeOwn(this);
   }
 }
+handedClass(ServiceRefusal);
 
 /** A start the binding refuses: no service manager, or a program that fails its checks (SYS-2, SYS-3). */
 export class SystemdUnavailable extends Error {
@@ -379,22 +382,23 @@ export class SystemdBinding {
     // throws on a success never records it as refused (SYS-9, R1).
     const call = <T>(op: ServiceOperation, work: () => Promise<T>): Promise<T> =>
       new PromiseOwn<T>((resolve, reject) => {
+        // SYS-21 (R13-2): each rejection as the handler is handed it, after the outcome row's own check of it.
         try {
           live?.(op);
         } catch (err) {
-          reject(errorOf(err));
+          reject(handedError(err));
           return;
         }
         // A hook that cannot write the refused row fails the call with its own error: an unrecorded refusal is not
         // reported as a recorded one, and nothing escapes as an unhandled rejection.
         const refused = (err: unknown): void => {
           try {
-            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : "spawn-failed" });
+            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed" });
           } catch (hookErr) {
-            reject(errorOf(hookErr));
+            reject(handedError(hookErr));
             return;
           }
-          reject(errorOf(err));
+          reject(handedError(err));
         };
         let running: Promise<T>;
         try {
@@ -406,10 +410,15 @@ export class SystemdBinding {
         thenOwn(
           running,
           (value) => {
+            // SYS-22 (round 2): the gate, as the answer is handed; a value it refuses is the call's refusal, recorded.
+            if (!admitted(value)) {
+              refused(new CageWithheld({ kind: "svc", op, unit }));
+              return;
+            }
             try {
               onCall?.({ op, unit, phase: "ended", outcome: "ok" });
             } catch (err) {
-              reject(errorOf(err));
+              reject(handedError(err));
               return;
             }
             resolve(value);
@@ -417,10 +426,11 @@ export class SystemdBinding {
           refused,
         );
       });
-    return freezeOwn({
+    // SYS-21 (R13-2): the handle and each of its methods frozen. SYS-22: each minted, for the gate.
+    return mintedRecord({
       unit,
-      show: () => call("show", () => this.#show(unit)),
-      restart: () =>
+      show: mintedFunction(() => call("show", () => this.#show(unit))),
+      restart: mintedFunction(() =>
         call(
           "restart",
           () =>
@@ -449,16 +459,16 @@ export class SystemdBinding {
                 reject,
               );
             }),
-        ),
-      journal: (request: { lines: number; sinceSeconds: number }) =>
+        )),
+      journal: mintedFunction((request: { lines: number; sinceSeconds: number }) =>
         call("journal", () => {
           const lines = bounded("journal", unit, "lines", (request as { lines?: unknown } | null)?.lines, JOURNAL_MAX_LINES);
           const seconds = bounded("journal", unit, "sinceSeconds", (request as { sinceSeconds?: unknown } | null)?.sinceSeconds, JOURNAL_MAX_SINCE_SECONDS);
           const since = floorOwn(this.#now() / 1000) - seconds;
           return new PromiseOwn<readonly string[]>((resolve, reject) => {
-            thenOwn(this.#run("journal", unit, this.#journalctl, { lines, since }), (out) => resolve(freezeOwn(linesOf(out))), reject);
+            thenOwn(this.#run("journal", unit, this.#journalctl, { lines, since }), (out) => resolve(mintedList(linesOf(out))), reject);
           });
-        }),
+        })),
     });
   }
 
@@ -690,7 +700,7 @@ function parseShow(op: ServiceOperation, unit: string, out: string): UnitStatus 
   if (id !== unit) throw new ServiceRefusal(op, unit, "unit-differs", `systemd names this unit ${JSON.stringify(sliceOwn(id, 0, 300))}: the pinned name is an alias, or was rewritten`);
   const pid = values["MainPID"] as string;
   if (!isPid(pid)) throw new ServiceRefusal(op, unit, "malformed-output", "MainPID is not a process id");
-  return freezeOwn({ id, loadState: values["LoadState"] as string, activeState: values["ActiveState"] as string, subState: values["SubState"] as string, mainPid: pid === "0" ? null : NumberOwn(pid) });
+  return mintedRecord({ id, loadState: values["LoadState"] as string, activeState: values["ActiveState"] as string, subState: values["SubState"] as string, mainPid: pid === "0" ? null : NumberOwn(pid) });
 }
 
 /** "0", or 1 to 10 digits without a leading zero. */

@@ -1,0 +1,12 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -632,8 +632,7 @@
+       thenOwn(running, (value) => {
+         settle(() => {
+           // SYS-22 (round 2): the gate, as the operation's answer is handed.
+-          if (admitted(value)) resolve(value);
+-          else reject(handedError(this.#withheld(use)));
++          resolve(value);
+         });
+       }, (reason) => {
+         settle(() => {

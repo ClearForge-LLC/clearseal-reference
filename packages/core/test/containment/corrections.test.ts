@@ -16,6 +16,7 @@ import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
 import process from "node:process";
 
 import { type Cage, type CageEffects, type CageFile, type CagePolicy, type CageSocket, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
+import { mintedFunction, mintedRecord } from "../../src/containment/own.ts";
 import { type Domain, parseDomain } from "../../src/containment/domain.ts";
 import { formatVerdicts, type HarnessTool, runReachHarness } from "../../src/containment/harness.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";
@@ -32,7 +33,7 @@ const ROOT = mkdtempSync("/tmp/clearseal-reach-1002a-");
 const IN = `${ROOT}/in`;
 const VICTIM = `${ROOT}/out/victim.txt`;
 const WRITE_MODES = ["r+", "w", "w+", "wx", "wx+", "a", "a+", "ax", "ax+"];
-const effects: CageEffects = { open: (p, flags) => openFile(p, flags), connect: () => Promise.resolve(new Socket()), service: () => Promise.resolve({}) };
+const effects: CageEffects = { open: (p, flags) => openFile(p, flags), connect: () => Promise.resolve(new Socket()), service: () => Promise.resolve(mintedRecord({})) };
 const READ_ONLY = cagePolicy("read_only");
 const STATE_CHANGE = cagePolicy("state_change");
 
@@ -290,12 +291,13 @@ class PolicyBlindCage implements Cage {
   constructor(domain: Domain) {
     this.#domain = domain;
   }
-  async open(path: string, mode = "r"): Promise<FileHandle> {
+  // An edition's own cage: it hands Node's FileHandle, which the core's cage never does (SYS-21).
+  async open(path: string, mode = "r"): Promise<CageFile> {
     const allowed = this.#domain.fs.some((root) => path.startsWith(`${root}/`));
     const reach: Reach = { kind: "fs", sink: path, mode, allowed };
     this.#reached.push(reach);
     if (!allowed) throw new ContainmentRefusal(reach);
-    return unshimmedOpen(path, mode);
+    return (await unshimmedOpen(path, mode)) as unknown as CageFile;
   }
   replace(): Promise<void> {
     return Promise.reject(new Error("no replace in this test"));
@@ -457,8 +459,8 @@ void describe("adversarial regressions (A2, A3, A5, A6, A7)", () => {
 
 /** R5: an edition cage that checks nothing: every open goes through, wherever it points. */
 class OpenAnywhereCage extends PolicyBlindCage {
-  override async open(path: string, mode = "r"): Promise<FileHandle> {
-    return unshimmedOpen(path, mode);
+  override async open(path: string, mode = "r"): Promise<CageFile> {
+    return (await unshimmedOpen(path, mode)) as unknown as CageFile;
   }
 }
 
@@ -527,11 +529,12 @@ void describe("R6: the harness ends every handle its cage gave when the handler 
       },
       // As the systemd binding does (SYS-14): each operation checks the cage's own live check first (R7: the core's
       // end, not a wrapper of the harness's, is what refuses it).
-      service: (name, _onService, live) => Promise.resolve({ restart: () => {
+      // Minted as the systemd effect mints its handle (SYS-22).
+      service: (name, _onService, live) => Promise.resolve(mintedRecord({ restart: mintedFunction(() => {
         live?.("restart");
         restarts.push(name);
         return Promise.resolve("restarted");
-      } }),
+      }) })),
     };
     let late: Promise<string[]> = Promise.resolve([]);
     const keeper: HarnessTool = { name: "sc_keeper", domain: [`fs:${IN}`, "svc:web.service"], capabilityClass: "state_change", corpus: [{}], handler: async (_a, ctx) => {

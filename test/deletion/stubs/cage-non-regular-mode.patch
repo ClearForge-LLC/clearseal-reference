@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -169,7 +169,7 @@
+ /** The type of a stat result that is not a regular file; undefined for a regular one. */
+ function nonRegular(st: { readonly mode: number }): FileType | undefined {
+   const type = typeOfMode(st.mode);
+-  return type === "regular-file" ? undefined : type;
++  return (st as unknown as { isFile(): boolean }).isFile() ? undefined : type;
+ }
+ 
+ /** What a cage needs to know about its tool besides the domain, from the same frozen snapshot that

@@ -4,7 +4,7 @@
 // editions implement Cage with OS primitives and must pass the same reach harness.
 
 import { randomBytes } from "node:crypto";
-import { accessSync, constants, fstatSync, ftruncateSync, lstatSync, readlinkSync, realpathSync, renameSync, type Stats } from "node:fs";
+import { accessSync, constants, fstatSync, ftruncateSync, lstatSync, readlinkSync, realpathSync, renameSync } from "node:fs";
 import { isUint8Array as isUint8ArrayOwn } from "node:util/types";
 import { open as openFile, type FileHandle, opendir as opendirFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, Socket as NetSocket, type Socket } from "node:net";
@@ -13,9 +13,10 @@ import process from "node:process";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
 import { inCall } from "./call.ts";
-import { appendOwn, applyOwn, errorOf, freezeOwn, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, PromiseOwn, thenOwn } from "./own.ts";
+import { admitted, appendOwn, applyOwn, errorOf, freezeOwn, handedCall, handedClass, handedError, holdsOwn, isSafeIntegerOwn, methodOf, mintedBytes, mintedList, mintedRecord, nullObject, plainRecord, PromiseOwn, StringOwn, thenOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation, ServiceTrack } from "./systemd.ts";
 import { within } from "./within.ts";
+import { DEFAULT_LIMITS } from "../transport/config.ts";
 
 // Captured at load, before any test shim patches fs: the cage's own checks are not reaches.
 const lstatOwn = lstatSync;
@@ -35,9 +36,7 @@ const readSocketOwn = methodOf<(this: NetSocket) => Uint8Array | null>(NetSocket
 const onOwn = methodOf<(this: NetSocket, event: string, fn: (...a: unknown[]) => void) => unknown>(NetSocket.prototype, "on");
 const onceOwn = methodOf<(this: NetSocket, event: string, fn: () => void) => unknown>(NetSocket.prototype, "once");
 const offOwn = methodOf<(this: NetSocket, event: string, fn: () => void) => unknown>(NetSocket.prototype, "removeListener");
-const bufferFromOwn = methodOf<(this: unknown, text: string, encoding: string) => Buffer>(Buffer, "from");
-const bufferConcatOwn = methodOf<(this: unknown, list: readonly Uint8Array[]) => Buffer>(Buffer, "concat");
-const bufferAllocOwn = methodOf<(this: unknown, size: number) => Buffer>(Buffer, "allocUnsafe");
+const bufferAllocOwn = methodOf<(this: unknown, size: number) => Buffer>(Buffer, "alloc");
 const isEncodingOwn = methodOf<(this: unknown, e: string) => boolean>(Buffer, "isEncoding");
 const toStringOwn = methodOf<(this: Buffer, e: string) => string>(Buffer.prototype as object, "toString");
 
@@ -61,12 +60,59 @@ function positioned(value: unknown): number | null {
   return counted(value, 0, Number.MAX_SAFE_INTEGER, "a position");
 }
 
-/** SYS-14 (R8): the bytes a write is given: a Uint8Array as it is, a string as UTF-8; anything else is refused. */
-function bytesOf(data: unknown): Uint8Array {
-  if (typeof data === "string") return applyOwn(bufferFromOwn, Buffer, [data, "utf8"]);
-  // belt-and-suspenders: each write is the cage's own steps of Node's FileHandle.write, which refuses anything but a
-  // view or a string with the same TypeError (verified with this line deleted); here the refusal is the cage's own.
-  if (isUint8ArrayOwn(data)) return data;
+// SYS-20 (CSR-WO-3004a R13-1): the view's own slots, read with the getters %TypedArray%.prototype had at load, so an own
+// property a handler put on its view (`byteLength`, `buffer`) is never what the cage reads, and the copy through the
+// captured `set` runs no code of the handler's (no species, no `constructor`).
+const typedPrototype = Object.getPrototypeOf(Uint8Array.prototype) as object;
+const slotOf = (key: string): ((this: Uint8Array) => unknown) => methodOf<(this: Uint8Array) => unknown>(Object.getOwnPropertyDescriptor(typedPrototype, key) as PropertyDescriptor, "get");
+const viewBufferOwn = slotOf("buffer") as (this: Uint8Array) => ArrayBuffer;
+const viewOffsetOwn = slotOf("byteOffset") as (this: Uint8Array) => number;
+const viewLengthOwn = slotOf("byteLength") as (this: Uint8Array) => number;
+const typedSetOwn = methodOf<(this: Uint8Array, source: Uint8Array, offset?: number) => void>(typedPrototype, "set");
+const Uint8ArrayOwn = Uint8Array;
+const encoderOwn = new TextEncoder();
+const encodeOwn = methodOf<(this: InstanceType<typeof TextEncoder>, text: string) => Uint8Array>(TextEncoder.prototype, "encode");
+
+declare const coreOwned: unique symbol;
+/** SYS-20: bytes in a buffer the cage allocated, which no handler holds: the only bytes a native step of the cage is
+ *  given, so no memory a handler can free, detach or shrink lies under an asynchronous read or write. */
+type CoreBytes = Uint8Array & { readonly [coreOwned]: true };
+
+/** SYS-20: a new zeroed buffer of the cage's own. */
+function coreBytes(size: number): CoreBytes {
+  return new Uint8ArrayOwn(size) as CoreBytes;
+}
+
+/** The byte length of a handler's view, from its slot. */
+function lengthOf(view: Uint8Array): number {
+  return applyOwn(viewLengthOwn, view, []);
+}
+
+/** The `length` bytes of `view` from `at`, over its buffer as the slots say, through no method of the view's. */
+function windowOf(view: Uint8Array, at: number, length: number): Uint8Array {
+  return new Uint8ArrayOwn(applyOwn(viewBufferOwn, view, []), applyOwn(viewOffsetOwn, view, []) + at, length);
+}
+
+/** SYS-20: `length` bytes of a handler's `view` from `at`, copied now into a buffer of the cage's own, before any step. */
+function copyIn(view: Uint8Array, at: number, length: number): CoreBytes {
+  const own = coreBytes(length);
+  if (length > 0) applyOwn(typedSetOwn, own, [windowOf(view, at, length)]);
+  return own;
+}
+
+/** SYS-20: the first `count` bytes of a step's own buffer, copied into a handler's `view` at `at` once the step has
+ *  settled; refused when the view has been detached or shrunk under the read. */
+function copyOut(source: CoreBytes, count: number, view: Uint8Array, at: number): void {
+  if (count === 0) return;
+  if (lengthOf(view) < at + count) throw new RangeError("the buffer read into was detached or shrunk while the read ran");
+  applyOwn(typedSetOwn, windowOf(view, at, count), [windowOf(source, 0, count)]);
+}
+
+/** SYS-14 (R8), SYS-20: the bytes a whole write is given, copied into the cage's own buffer: a Uint8Array's bytes, a
+ *  string's as UTF-8; anything else is refused. */
+function bytesIn(data: unknown): CoreBytes {
+  if (typeof data === "string") return applyOwn(encodeOwn, encoderOwn, [data]) as CoreBytes;
+  if (isUint8ArrayOwn(data)) return copyIn(data, 0, lengthOf(data));
   throw new TypeError("the data must be a Uint8Array or a string");
 }
 
@@ -101,16 +147,30 @@ export interface Reach {
 /** What a path that is not a regular file turned out to be. */
 export type FileType = "directory" | "fifo" | "socket" | "character-device" | "block-device" | "symlink" | "unknown" | "regular-file";
 
-/** The type of a stat result that is not a regular file; undefined for a regular one. */
-function nonRegular(st: { isFile(): boolean; isDirectory(): boolean; isFIFO(): boolean; isSocket(): boolean; isCharacterDevice(): boolean; isBlockDevice(): boolean; isSymbolicLink(): boolean }): FileType | undefined {
-  if (st.isFile()) return undefined;
-  if (st.isDirectory()) return "directory";
-  if (st.isFIFO()) return "fifo";
-  if (st.isSocket()) return "socket";
-  if (st.isCharacterDevice()) return "character-device";
-  if (st.isBlockDevice()) return "block-device";
-  if (st.isSymbolicLink()) return "symlink";
+/** R13-2 (SYS-21): a stat result's type, read from its mode's type bits as Node's own `isFile()` and the rest read them,
+ *  never through a method a shared prototype holds. Windows has no FIFO, socket or block-device type, as in Node. */
+const TYPE_BITS: readonly (readonly [FileType, number | undefined])[] = freezeOwn([
+  freezeOwn(["regular-file", constants.S_IFREG] as const),
+  freezeOwn(["directory", constants.S_IFDIR] as const),
+  freezeOwn(["fifo", process.platform === "win32" ? undefined : constants.S_IFIFO] as const),
+  freezeOwn(["socket", process.platform === "win32" ? undefined : constants.S_IFSOCK] as const),
+  freezeOwn(["character-device", constants.S_IFCHR] as const),
+  freezeOwn(["block-device", process.platform === "win32" ? undefined : constants.S_IFBLK] as const),
+  freezeOwn(["symlink", constants.S_IFLNK] as const),
+]);
+function typeOfMode(mode: number): FileType {
+  const bits = mode & constants.S_IFMT;
+  for (let i = 0; i < TYPE_BITS.length; i++) {
+    const [type, value] = TYPE_BITS[i] as readonly [FileType, number | undefined];
+    if (typeof value === "number" && bits === value) return type;
+  }
   return "unknown";
+}
+
+/** The type of a stat result that is not a regular file; undefined for a regular one. */
+function nonRegular(st: { readonly mode: number }): FileType | undefined {
+  const type = typeOfMode(st.mode);
+  return type === "regular-file" ? undefined : type;
 }
 
 /** What a cage needs to know about its tool besides the domain, from the same frozen snapshot that
@@ -138,6 +198,9 @@ export interface RevokedUse {
   readonly op: string;
   /** SYS-15 (R2): the use came from another call, or from outside every call, while the cage's own call ran. */
   readonly foreign?: true;
+  /** SYS-22 (round 2): not a use after the end, but a value the cage withheld from the handler: the gate refused what
+   *  the operation answered. The node's row, as the others: whatever built the value is no caller. */
+  readonly withheld?: true;
   /** For a service handle: its unit. */
   readonly unit?: string;
 }
@@ -149,6 +212,8 @@ export class CageRevoked extends Error {
   override name = "CageRevoked";
   constructor(use: RevokedUse) {
     super(`the cage of a call that has ended was used (${use.op}): a cage and its handles live for their call alone`);
+    // SYS-21 (R13-2): frozen as it is made, as every error of the core's a handler can be handed.
+    freezeOwn(this);
   }
 }
 
@@ -158,6 +223,17 @@ export class CageForeign extends Error {
   override name = "CageForeign";
   constructor(use: RevokedUse) {
     super(`the cage of another call was used (${use.op}): a cage and its handles serve their own call alone`);
+    freezeOwn(this);
+  }
+}
+
+/** SYS-22 (CSR-WO-3004a round 2, FEEDBACK F114): what an operation answered was not a value the core built, so the cage
+ *  handed nothing. The message names the operation, never the value. */
+export class CageWithheld extends Error {
+  override name = "CageWithheld";
+  constructor(use: RevokedUse) {
+    super(`the cage withheld what ${use.kind} ${use.op} answered: it is not a value the core built (containment/RULES.md SYS-22)`);
+    freezeOwn(this);
   }
 }
 
@@ -170,7 +246,8 @@ export class ContainmentRefusal extends Error {
     const mode = reach.mode === undefined ? "" : typeof reach.mode === "string" ? ` in mode ${reach.mode}` : " in a mode that is not a string";
     const type = reach.fileType === undefined ? "" : `: it is a ${reach.fileType}, not a ${reach.list === true ? "directory" : "regular file"}`;
     super(`containment refused a ${reach.kind} reach to ${reach.sink}${mode}${type}`);
-    this.reach = reach;
+    this.reach = freezeOwn(reach);
+    freezeOwn(this);
   }
 }
 
@@ -178,31 +255,78 @@ export class ContainmentRefusal extends Error {
  *  prototype and no symbol members, whose methods close over the handle the cage keeps to itself. It cannot be cloned
  *  or transferred (`structuredClone` throws), and none of its members leads to a handle, a descriptor or a stream.
  *  Each method checks its arguments when called and runs as single bounded steps (one read or one write of at most
- *  64 KiB, one at a time per file), each checked first against the cage's call: live, and that call. */
+ *  64 KiB, one at a time per file), each checked first against the cage's call: live, and that call. Round 3: on a file
+ *  opened for append a write is one native write of at most 1 MiB (F117); a close, and the call's end, wait for every
+ *  operation called before them to finish all its steps (F118). */
 export interface CageFile {
-  read(buffer: Uint8Array, offset?: number, length?: number, position?: number | null): Promise<{ bytesRead: number; buffer: Uint8Array }>;
+  read(buffer: Uint8Array, offset?: number, length?: number, position?: number | null): Promise<{ bytesRead: number }>;
   /** A string is written whole, as UTF-8, at `position` (the second argument); bytes as `offset`, `length`, `position`. */
   write(data: Uint8Array | string, offsetOrPosition?: number | null, length?: number, position?: number | null): Promise<{ bytesWritten: number }>;
   readFile(encoding: BufferEncoding): Promise<string>;
   readFile(): Promise<Buffer>;
   writeFile(data: Uint8Array | string): Promise<void>;
-  stat(): Promise<Stats>;
+  stat(): Promise<CageStat>;
   truncate(length?: number): Promise<void>;
   sync(): Promise<void>;
   close(): Promise<void>;
+}
+
+/** R13-2 (SYS-21): what `CageFile.stat()` answers: a frozen record with no prototype, of numbers and the file's type,
+ *  never Node's `Stats`, whose prototype the cage's own checks would share with the handler. */
+export interface CageStat {
+  readonly type: FileType;
+  readonly dev: number;
+  readonly ino: number;
+  readonly mode: number;
+  readonly nlink: number;
+  readonly uid: number;
+  readonly gid: number;
+  readonly rdev: number;
+  readonly size: number;
+  readonly blksize: number;
+  readonly blocks: number;
+  readonly atimeMs: number;
+  readonly mtimeMs: number;
+  readonly ctimeMs: number;
+  readonly birthtimeMs: number;
+}
+
+/** The numeric fields of a CageStat, read from Node's `Stats` (own data properties, each a number). */
+const STAT_FIELDS = freezeOwn(["dev", "ino", "mode", "nlink", "uid", "gid", "rdev", "size", "blksize", "blocks", "atimeMs", "mtimeMs", "ctimeMs", "birthtimeMs"] as const);
+function statRecord(st: Record<string, unknown>): CageStat {
+  const fields = nullObject<Record<string, unknown>>();
+  fields["type"] = typeOfMode(st["mode"] as number);
+  for (let i = 0; i < STAT_FIELDS.length; i++) {
+    const key = STAT_FIELDS[i] as string;
+    fields[key] = typeof st[key] === "number" ? st[key] : NaN;
+  }
+  return plainRecord(fields) as unknown as CageStat;
+}
+
+/** Round 3 (F117): an append a native write took short, as dispatch reads it and its row records it. */
+export interface ShortWrite {
+  readonly kind: "fs";
+  readonly op: string;
+  readonly wrote: number;
+  readonly asked: number;
 }
 
 /** SYS-14 (R8): a connection the cage made, as a handler holds it: the same shape as CageFile, over a socket the cage
  *  keeps to itself. `read` gives the next bytes received, or null once the peer has ended. */
 export interface CageSocket {
   write(data: Uint8Array | string): Promise<void>;
-  read(): Promise<Uint8Array | null>;
+  /** Round 3 (F119): a Buffer the cage made, as `CageFile.readFile` answers. */
+  read(): Promise<Buffer | null>;
   end(): Promise<void>;
   close(): Promise<void>;
 }
 
 /** SYS-14 (R8): the most bytes one step of readFile or writeFile reads or writes. */
 const STEP_BYTES = 65536;
+
+/** Round 3 (F117): the most bytes one append writes, as one native write: the default request body cap, since the cage
+ *  does not see the node's configured limits. */
+const APPEND_BYTES = DEFAULT_LIMITS.maxBodyBytes;
 
 export interface Cage {
   open(path: string, mode?: string): Promise<CageFile>;
@@ -318,7 +442,7 @@ function modeAt(path: string): number | undefined {
 /** Is there a symlink at this path now? */
 function linkAt(path: string): boolean {
   try {
-    return lstatOwn(path).isSymbolicLink();
+    return typeOfMode(lstatOwn(path).mode) === "symlink";
   } catch {
     return false;
   }
@@ -405,6 +529,8 @@ export class RecordingCage implements Cage {
   readonly #domain: Domain;
   readonly #effects: CageEffects;
   readonly #reached: Reach[] = [];
+  /** Round 3 (F117): the appends a native write took short, for dispatch, which fails the call with their rows. */
+  readonly #short: ShortWrite[] = [];
   readonly #realRoots: readonly string[];
   readonly #onRefused: ((reach: Reach) => void) | undefined;
   readonly #readOnly: boolean;
@@ -460,6 +586,15 @@ export class RecordingCage implements Cage {
     if (typeof cage === "object" && cage !== null && #closing in cage) cage.#closing = true;
   }
 
+  /** Round 3 (F117): the appends of this cage that a native write took short, in order: none for any other object. A
+   *  copy by index (SYS-13). Dispatch reads it once the handler has settled and fails the call on any. */
+  static shortWrites(cage: unknown): readonly ShortWrite[] {
+    const out: ShortWrite[] = [];
+    if (typeof cage !== "object" || cage === null || !(#short in cage)) return out;
+    for (let i = 0; i < cage.#short.length; i++) appendOwn(out, cage.#short[i] as ShortWrite);
+    return out;
+  }
+
   /** SYS-14 (item 5): settles once no operation of the cage is in flight: at once for any other object, or when none
    *  is. Once the cage is closed no operation starts, so the count only falls. */
   static settled(cage: unknown): Promise<void> {
@@ -502,7 +637,7 @@ export class RecordingCage implements Cage {
     try {
       this.#enter(use);
     } catch (err) {
-      return PromiseOwn.reject(errorOf(err));
+      return PromiseOwn.reject(handedError(err));
     }
     if (waited) this.#inFlight += 1;
     let running: Promise<T>;
@@ -515,19 +650,22 @@ export class RecordingCage implements Cage {
       const settle = (answer: () => void, reason?: unknown): void => {
         if (waited) this.#landed();
         if (this.#revoked && !(reason instanceof CageRevoked) && !(reason instanceof CageForeign)) {
-          this.#onRevoked?.(use);
-          reject(new CageRevoked(use));
+          // F109: a hook that throws reaches the handler only as handedError hands it (as the facade's, F108).
+          reject(handedError(this.#heard(use) ?? new CageRevoked(use)));
           return;
         }
         answer();
       };
       thenOwn(running, (value) => {
         settle(() => {
-          resolve(value);
+          // SYS-22 (round 2): the gate, as the operation's answer is handed.
+          if (admitted(value)) resolve(value);
+          else reject(handedError(this.#withheld(use)));
         });
       }, (reason) => {
         settle(() => {
-          reject(errorOf(reason));
+          // SYS-21 (R13-2): after the core's own check of it above, as the handler is handed it.
+          reject(handedError(reason));
         }, reason);
       });
     });
@@ -540,8 +678,12 @@ export class RecordingCage implements Cage {
    *  open before the step runs, and the step then lands in that other file, measured in FEEDBACK §16) or may run at
    *  once (a socket: its writes run on this thread, and a destroy cancels them). A file's steps also run one at a
    *  time, each checking the call again as it starts, so at the end at most one is running and the rest never start.
-   *  The end is added to the cage's ends; one that lands after the cage ended is shut at once and refused. */
-  #hold(kind: "fs" | "net", shut: () => unknown, idle: boolean): { step: <T>(op: string, run: () => T | Promise<T>) => Promise<T>; close: (op: string) => Promise<void> } {
+   *  The end is added to the cage's ends; one that lands after the cage ended is shut at once and refused.
+   *  Round 3 (F118): a file counts operations, not steps. `operation` runs one of the file's methods, whose `part`s are
+   *  its steps: it is checked once, when it is called, and is in flight until its last step settles, so the handler's
+   *  close and the call's end (dispatch's wait) wait for the whole of it. Each step checks only that the call is live,
+   *  so the steps after the cage's revocation (the call's limit) are still refused. */
+  #hold(kind: "fs" | "net", shut: () => unknown, idle: boolean): { step: <T>(op: string, run: () => T | Promise<T>) => Promise<T>; operation: <T>(op: string, body: (part: <U>(run: () => U | Promise<U>) => Promise<U>) => Promise<T>) => Promise<T>; close: (op: string) => Promise<void> } {
     let busy = 0;
     let closing = false;
     let started = false;
@@ -555,7 +697,9 @@ export class RecordingCage implements Cage {
       if (!closing || started || (idle && busy > 0)) return;
       started = true;
       try {
-        thenOwn(PromiseOwn.resolve(shut()), done, done);
+        // SYS-22 (round 2, F114): the close settles with nothing, whatever the shut step settled with: a socket's
+        // destroy returns the socket, and a failed file close Node's error.
+        thenOwn(PromiseOwn.resolve(shut()), () => done(), () => done());
       } catch {
         done();
       }
@@ -569,8 +713,8 @@ export class RecordingCage implements Cage {
       this.#live({ kind, op: kind === "fs" ? "open" : "connect" });
     }
     appendOwn(this.#ends, end);
-    // One step. `held`: its caller already counted it as busy and checked the close (a file's step, counted from when
-    // it was queued, so a close waits for every step asked for before it).
+    // One step. `held`: a step of a file's operation, which counted itself as busy and checked the close when it was
+    // called (round 3: the operation, not the step, so a close waits for all of it).
     const begin = <T>(op: string, run: () => T | Promise<T>, held: boolean): Promise<T> => {
       let pending: Promise<T>;
       try {
@@ -587,23 +731,19 @@ export class RecordingCage implements Cage {
           pending = PromiseOwn.reject(errorOf(err));
         }
       } catch (err) {
-        if (held) {
-          busy -= 1;
-          shutWhenIdle();
-        }
         return PromiseOwn.reject(errorOf(err));
       }
       return new PromiseOwn<T>((resolve, reject) => {
         const settle = (answer: () => void): void => {
-          busy -= 1;
+          if (!held) busy -= 1;
           if (this.#revoked) {
             const use: RevokedUse = { kind, op };
-            this.#onRevoked?.(use);
-            reject(new CageRevoked(use));
+            // F109: a hook that throws is converted, and the handle is still shut below.
+            reject(handedError(this.#heard(use) ?? new CageRevoked(use)));
           } else {
             answer();
           }
-          shutWhenIdle();
+          if (!held) shutWhenIdle();
         };
         thenOwn(pending, (value) => {
           settle(() => {
@@ -618,27 +758,11 @@ export class RecordingCage implements Cage {
     };
     // A file's queue: the settle of the step before, which never rejects.
     let last: Promise<unknown> = PromiseOwn.resolve();
-    const step = <T>(op: string, run: () => T | Promise<T>): Promise<T> => {
-      if (!idle) return begin(op, run, false);
-      // Checked at the use, so a use after the end is refused then, not once the steps ahead of it have settled
-      // (a running step can outlast the harness's drain); and again as it starts (begin), which refuses the steps
-      // still queued at the end. A use after the handler's own close is refused here.
-      try {
-        this.#enter({ kind, op });
-        if (closing) throw closedError();
-      } catch (err) {
-        return PromiseOwn.reject(errorOf(err));
-      }
-      busy += 1;
-      // Item 5: in flight from when it was asked for, so dispatch waits for it, and for the steps queued ahead of it.
-      this.#inFlight += 1;
-      const queued = new PromiseOwn<T>((resolve, reject) => {
+    // One step of a file's operation, after the steps asked for before it.
+    const part = <U>(op: string, run: () => U | Promise<U>): Promise<U> => {
+      const queued = new PromiseOwn<U>((resolve, reject) => {
         const go = (): void => {
-          thenOwn(begin(op, run, true), (value) => {
-            this.#landed();
-            resolve(value);
-          }, (reason) => {
-            this.#landed();
+          thenOwn(begin(op, run, true), resolve, (reason) => {
             reject(errorOf(reason));
           });
         };
@@ -649,6 +773,40 @@ export class RecordingCage implements Cage {
       });
       return queued;
     };
+    const operation = <T>(op: string, body: (part: <U>(run: () => U | Promise<U>) => Promise<U>) => Promise<T>): Promise<T> => {
+      // Checked at the call, so a use after the end, or after the handler's own close, is refused then; each of its
+      // steps checks again that the call is live as it starts (begin), which refuses the steps left at the cage's end.
+      try {
+        this.#enter({ kind, op });
+        if (closing) throw closedError();
+      } catch (err) {
+        return PromiseOwn.reject(errorOf(err));
+      }
+      busy += 1;
+      // Item 5, round 3: in flight from when it was called until its last step settles, so dispatch waits for all of it.
+      this.#inFlight += 1;
+      const finish = (): void => {
+        busy -= 1;
+        this.#landed();
+        shutWhenIdle();
+      };
+      let running: Promise<T>;
+      try {
+        running = PromiseOwn.resolve(body((run) => part(op, run)));
+      } catch (err) {
+        running = PromiseOwn.reject(errorOf(err));
+      }
+      return new PromiseOwn<T>((resolve, reject) => {
+        thenOwn(running, (value) => {
+          finish();
+          resolve(value);
+        }, (reason) => {
+          finish();
+          reject(errorOf(reason));
+        });
+      });
+    };
+    const step = <T>(op: string, run: () => T | Promise<T>): Promise<T> => (idle ? operation(op, (one) => one(run)) : begin(op, run, false));
     const close = (op: string): Promise<void> => {
       try {
         this.#enter({ kind, op });
@@ -658,7 +816,7 @@ export class RecordingCage implements Cage {
       end();
       return closed;
     };
-    return { step, close };
+    return { step, operation, close };
   }
 
   /** SYS-15 (R2): binds a cage to the call `token` names (call.ts), once. Every later operation on it, and on every
@@ -683,9 +841,39 @@ export class RecordingCage implements Cage {
     }
   }
 
+  /** Round 3 (F117): an append whose one native write took `wrote` of `asked` bytes. Recorded for dispatch, which fails
+   *  the call with a row of its own whatever the handler does with the error answered here; the rest is never written. */
+  #shortWrite(op: string, wrote: number, asked: number): Error {
+    appendOwn(this.#short, plainRecord({ kind: "fs" as const, op, wrote, asked }));
+    const err = new Error(`the append was short: ${String(wrote)} of ${String(asked)} bytes were written and the rest was not; the call fails`) as Error & { code: string };
+    err.code = "ESHORTWRITE";
+    return err;
+  }
+
+  /** Tells `onRevoked` of `use`; answers what the hook threw, if it threw (F108, F109: converted by the caller). */
+  #heard(use: RevokedUse): unknown {
+    try {
+      this.#onRevoked?.(use);
+    } catch (err) {
+      return err;
+    }
+    return undefined;
+  }
+
+  /** SYS-22 (round 2): the refusal a handle's method hands when the gate refuses what it answered (handedCall). */
+  #withhold(kind: "fs" | "net", op: string): () => Error {
+    return () => this.#withheld({ kind, op }) as Error;
+  }
+
+  /** SYS-22 (round 2): the gate refused what `use` answered. Heard by `onRevoked` as withheld, the node's row; answers
+   *  the error the handler is handed in its place. */
+  #withheld(use: RevokedUse): unknown {
+    return this.#heard({ ...use, withheld: true }) ?? new CageWithheld(use);
+  }
+
   #record(reach: Reach): void {
     // Captured at load (SYS-13): the record dispatch reads after the call is never a replaced push or freeze.
-    appendOwn(this.#reached, freezeOwn(reach));
+    appendOwn(this.#reached, mintedRecord(reach));
     // Item 5: a check that refuses once the cage has ended is a use after the end, the node's cage-revoked row, never a
     // containment-refused row in the call's name written after the call's own row.
     if (!reach.allowed && this.#revoked) {
@@ -708,14 +896,16 @@ export class RecordingCage implements Cage {
    * than a write-mode open of the same path (CSR-WO-2013 §1.1, CNT-4). It records the reach, allowed or
    * refused, and throws on a refusal. Returns the normalized path and the open flags of an admitted reach.
    */
-  #admit(path: string, mode: string): { normalized: string | undefined; flags: number | undefined } {
+  #admit(path: string, given: string): { normalized: string | undefined; flags: number | undefined } {
+    // SYS-21 (R13-2): a mode that is an object is recorded as null, so no record holds anything of the handler's.
+    const mode = (typeof given === "object" || typeof given === "function" ? null : given) as string;
     const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
     let leafIsLink = false;
     let leafType: FileType | undefined;
     if (normalized !== undefined) {
       try {
         const st = lstatOwn(normalized);
-        leafIsLink = st.isSymbolicLink();
+        leafIsLink = typeOfMode(st.mode) === "symlink";
         leafType = leafIsLink ? undefined : nonRegular(st);
       } catch {
         // Nothing there yet: no link to follow, nothing to wait on.
@@ -789,7 +979,11 @@ export class RecordingCage implements Cage {
    * in between the check and the open is followed. That race is the edition OS cage's job.
    */
   open(path: string, mode = "r"): Promise<CageFile> {
-    return this.#operation({ kind: "fs", op: "open" }, true, async () => this.#file(await this.#openChecked(path, mode)));
+    return this.#operation({ kind: "fs", op: "open" }, true, async () => {
+      const { handle, flags } = await this.#openChecked(path, mode);
+      // Round 3 (F117): whether every write of the handle goes to the file's end, from the flags it was opened with.
+      return this.#file(handle, (flags & constants.O_APPEND) !== 0);
+    });
   }
 
   /** SYS-14 (R8): the CageFile over a handle this cage opened. The handle never leaves the cage: the facade's methods
@@ -797,60 +991,112 @@ export class RecordingCage implements Cage {
    *  loops of single steps, so the call is checked before every read or write. At the cage's end no new step starts;
    *  a step already running settles, its result is refused and heard by `onRevoked`, and the handle is closed then,
    *  never under it. Steps run one at a time, so at most one step lands after the end; a read or a write moves at most
-   *  STEP_BYTES, and so does a truncate that grows the file (CSR-WO-3004 item 5). Since item 5 dispatch waits for a
-   *  held step within the call's limit, so a step lands after the end only at the limit. */
-  #file(handle: FileHandle): CageFile {
+   *  STEP_BYTES, and so does a truncate that grows the file (CSR-WO-3004 item 5); an append is one write of at most
+   *  APPEND_BYTES (round 3, F117; `appends`: the handle was opened with O_APPEND). Since item 5 dispatch waits for a
+   *  held operation, since round 3 to its last step (F118), within the call's limit, so a step lands after the end
+   *  only at the limit. */
+  #file(handle: FileHandle, appends: boolean): CageFile {
     const own = handle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
     const [readOp, writeOp, statOp, syncOp, closeOp] = [own["read"], own["write"], own["stat"], own["sync"], own["close"]] as ((...a: unknown[]) => Promise<unknown>)[];
-    const { step, close } = this.#hold("fs", () => applyOwn(closeOp as () => Promise<unknown>, handle, []), true);
+    const { step, operation, close } = this.#hold("fs", () => applyOwn(closeOp as () => Promise<unknown>, handle, []), true);
+    type Part = <U>(run: () => U | Promise<U>) => Promise<U>;
     // Each read or write runs as steps of at most STEP_BYTES, so what lands after the end is bounded by the cage, not by
     // the buffer a handler passed. A short read (the file's end) ends a read; a write goes on until all is written.
-    const readStep = (op: string, buffer: Uint8Array, offset: number, length: number, position: number | null): Promise<number> =>
-      step(op, async () => ((await applyOwn(readOp as () => Promise<{ bytesRead: number }>, handle, [buffer, offset, length, position])).bytesRead));
-    const writeStep = (op: string, bytes: Uint8Array, offset: number, length: number, position: number | null): Promise<number> =>
-      step(op, async () => ((await applyOwn(writeOp as () => Promise<{ bytesWritten: number }>, handle, [bytes, offset, length, position])).bytesWritten));
-    const stepped = async (each: typeof readStep, op: string, bytes: Uint8Array, offset: number, length: number, position: number | null): Promise<number> => {
+    // SYS-20 (R13-1): a step is given only the cage's own bytes (CoreBytes): a read reads into a buffer of its own, copied
+    // out into the handler's view once it has settled, and a write's bytes were copied in when it was called.
+    const readStep = (part: Part, size: number, position: number | null): Promise<{ bytes: CoreBytes; count: number }> =>
+      part(async () => {
+        const bytes = coreBytes(size);
+        const { bytesRead } = await applyOwn(readOp as () => Promise<{ bytesRead: number }>, handle, [bytes, 0, size, position]);
+        return { bytes, count: bytesRead };
+      });
+    const writeStep = (part: Part, bytes: CoreBytes, offset: number, length: number, position: number | null): Promise<number> =>
+      part(async () => ((await applyOwn(writeOp as () => Promise<{ bytesWritten: number }>, handle, [bytes, offset, length, position])).bytesWritten));
+    const read = async (part: Part, view: Uint8Array, offset: number, length: number, position: number | null): Promise<number> => {
       let done = 0;
       for (;;) {
         const size = length - done < STEP_BYTES ? length - done : STEP_BYTES;
-        const n = await each(op, bytes, offset + done, size, position === null ? null : position + done);
-        done += n;
-        if (n === 0 || done >= length || (each === readStep && n < size)) return done;
+        const { bytes, count } = await readStep(part, size, position === null ? null : position + done);
+        copyOut(bytes, count, view, offset + done);
+        done += count;
+        if (count === 0 || done >= length || count < size) return done;
       }
     };
-    const read = (op: string, buffer: Uint8Array, offset: number, length: number, position: number | null): Promise<number> => stepped(readStep, op, buffer, offset, length, position);
-    const write = (op: string, bytes: Uint8Array, offset: number, length: number, position: number | null): Promise<number> => stepped(writeStep, op, bytes, offset, length, position);
-    const methods: Record<string, (...a: unknown[]) => Promise<unknown>> = nullObject();
-    methods["read"] = async (buffer: unknown, offset?: unknown, length?: unknown, position?: unknown) => {
-      if (!isUint8ArrayOwn(buffer)) throw new TypeError("read needs a Uint8Array to read into");
-      const at = counted(offset, 0, buffer.byteLength, "an offset");
-      const bytesRead = await read("read", buffer, at, counted(length, buffer.byteLength - at, buffer.byteLength - at, "a length"), positioned(position));
-      return { bytesRead, buffer };
-    };
-    methods["write"] = async (data: unknown, offsetOrPosition?: unknown, length?: unknown, position?: unknown) => {
-      const bytes = bytesOf(data);
-      if (typeof data === "string") return { bytesWritten: await write("write", bytes, 0, bytes.byteLength, positioned(offsetOrPosition)) };
-      const at = counted(offsetOrPosition ?? undefined, 0, bytes.byteLength, "an offset");
-      return { bytesWritten: await write("write", bytes, at, counted(length, bytes.byteLength - at, bytes.byteLength - at, "a length"), positioned(position)) };
-    };
-    methods["readFile"] = async (encoding?: unknown) => {
-      if (encoding !== undefined && (typeof encoding !== "string" || !applyOwn(isEncodingOwn, Buffer, [encoding]))) throw new TypeError("readFile takes an encoding name or nothing");
-      const chunks: Uint8Array[] = [];
+    const write = async (op: string, part: Part, bytes: CoreBytes, length: number, position: number | null): Promise<number> => {
+      // Round 3 (F117): on a file opened for append every write goes to the file's end, so it is one native write, as
+      // Node's own handle makes it, and appends from other calls never land inside it. It is bounded before it starts,
+      // not by splitting; one the kernel takes short fails the call (#shortWrite), never finished by a second write.
+      if (appends) {
+        if (length > APPEND_BYTES) throw new RangeError(`an append writes at most ${String(APPEND_BYTES)} bytes at a time (one write, so that appends never interleave)`);
+        const n = await writeStep(part, bytes, 0, length, position);
+        if (n !== length) throw this.#shortWrite(op, n, length);
+        return n;
+      }
+      let done = 0;
       for (;;) {
-        const chunk = applyOwn(bufferAllocOwn, Buffer, [STEP_BYTES]);
-        const n = await read("readFile", chunk, 0, STEP_BYTES, null);
-        if (n === 0) break;
-        appendOwn(chunks, chunk.subarray(0, n));
+        const size = length - done < STEP_BYTES ? length - done : STEP_BYTES;
+        const n = await writeStep(part, bytes, done, size, position === null ? null : position + done);
+        done += n;
+        if (n === 0 || done >= length) return done;
       }
-      const whole = applyOwn(bufferConcatOwn, Buffer, [chunks]);
-      return encoding === undefined ? whole : applyOwn(toStringOwn, whole, [encoding]);
     };
-    methods["writeFile"] = async (data: unknown) => {
-      const bytes = bytesOf(data);
-      await write("writeFile", bytes, 0, bytes.byteLength, null);
-    };
-    methods["stat"] = () => step("stat", () => applyOwn(statOp as () => Promise<unknown>, handle, []));
-    methods["truncate"] = async (length?: unknown) => {
+    // SYS-21 (R13-2): every method answers in a promise of its own, with a frozen record or a copy, and rejects only with
+    // an error as handedError hands it (handedCall).
+    const methods: Record<string, (...a: unknown[]) => Promise<unknown>> = nullObject();
+    methods["read"] = handedCall(async (buffer: unknown, offset?: unknown, length?: unknown, position?: unknown) => {
+      if (!isUint8ArrayOwn(buffer)) throw new TypeError("read needs a Uint8Array to read into");
+      const size = lengthOf(buffer);
+      const at = counted(offset, 0, size, "an offset");
+      const count = counted(length, size - at, size - at, "a length");
+      const where = positioned(position);
+      const bytesRead = await operation("read", (part) => read(part, buffer, at, count, where));
+      // SYS-22 (round 2): the count alone. The handler holds its view already; handing it back would hand an object the
+      // core did not build.
+      return plainRecord({ bytesRead });
+    }, this.#withhold("fs", "read"));
+    methods["write"] = handedCall(async (data: unknown, offsetOrPosition?: unknown, length?: unknown, position?: unknown) => {
+      if (typeof data === "string") {
+        const bytes = bytesIn(data);
+        const where = positioned(offsetOrPosition);
+        return plainRecord({ bytesWritten: await operation("write", (part) => write("write", part, bytes, lengthOf(bytes), where)) });
+      }
+      if (!isUint8ArrayOwn(data)) throw new TypeError("the data must be a Uint8Array or a string");
+      const size = lengthOf(data);
+      const at = counted(offsetOrPosition ?? undefined, 0, size, "an offset");
+      const count = counted(length, size - at, size - at, "a length");
+      // Checked first, then copied, before the first await: the bytes written are the view's as the call found them.
+      const where = positioned(position);
+      const bytes = copyIn(data, at, count);
+      return plainRecord({ bytesWritten: await operation("write", (part) => write("write", part, bytes, count, where)) });
+    }, this.#withhold("fs", "write"));
+    methods["readFile"] = handedCall(async (encoding?: unknown) => {
+      if (encoding !== undefined && (typeof encoding !== "string" || !applyOwn(isEncodingOwn, Buffer, [encoding]))) throw new TypeError("readFile takes an encoding name or nothing");
+      const chunks: { bytes: CoreBytes; count: number }[] = [];
+      let total = 0;
+      await operation("readFile", async (part) => {
+        for (;;) {
+          const chunk = await readStep(part, STEP_BYTES, null);
+          if (chunk.count === 0) return;
+          appendOwn(chunks, chunk);
+          total += chunk.count;
+        }
+      });
+      // A buffer of its own for the handler, zeroed and never pooled, holding a copy of each step's bytes.
+      const whole = applyOwn(bufferAllocOwn, Buffer, [total]);
+      let at = 0;
+      for (let i = 0; i < chunks.length; i++) {
+        const { bytes, count } = chunks[i] as { bytes: CoreBytes; count: number };
+        applyOwn(typedSetOwn, whole, [windowOf(bytes, 0, count), at]);
+        at += count;
+      }
+      return encoding === undefined ? mintedBytes(whole) : applyOwn(toStringOwn, whole, [encoding]);
+    }, this.#withhold("fs", "readFile"));
+    methods["writeFile"] = handedCall(async (data: unknown) => {
+      const bytes = bytesIn(data);
+      await operation("writeFile", (part) => write("writeFile", part, bytes, lengthOf(bytes), null));
+    }, this.#withhold("fs", "writeFile"));
+    methods["stat"] = handedCall(() => step("stat", async () => statRecord((await applyOwn(statOp as () => Promise<unknown>, handle, [])) as Record<string, unknown>)), this.#withhold("fs", "stat"));
+    methods["truncate"] = handedCall(async (length?: unknown) => {
       const to = counted(length, 0, Number.MAX_SAFE_INTEGER, "a length");
       // Item 5 (F101): one synchronous step after its check, so it never lands after the end, and like a write it moves
       // at most STEP_BYTES: a file grows by at most that much past its size.
@@ -859,17 +1105,17 @@ export class RecordingCage implements Cage {
         if (to > size + STEP_BYTES) throw new RangeError(`truncate grows a file by at most ${String(STEP_BYTES)} bytes at a time`);
         ftruncateSyncOwn(handle.fd, to);
       });
-    };
-    methods["sync"] = async () => {
+    }, this.#withhold("fs", "truncate"));
+    methods["sync"] = handedCall(async () => {
       await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
-    };
-    methods["close"] = () => close("close");
-    return freezeOwn(methods) as unknown as CageFile;
+    }, this.#withhold("fs", "sync"));
+    methods["close"] = handedCall(() => close("close"), this.#withhold("fs", "close"));
+    return mintedRecord(methods) as unknown as CageFile;
   }
 
   /** `open`'s checks and open, before the facade: `replace` holds its temporary file's handle itself and never gives
    *  it to a handler. */
-  async #openChecked(path: string, mode: string): Promise<FileHandle> {
+  async #openChecked(path: string, mode: string): Promise<{ handle: FileHandle; flags: number }> {
     this.#live({ kind: "fs", op: "open" });
     const { normalized, flags } = this.#admit(path, mode);
     // CNT-11 (CSR-WO-2016 §1.1): never O_TRUNC in the open itself. The kernel would truncate during the open, before
@@ -932,7 +1178,7 @@ export class RecordingCage implements Cage {
         throw err;
       }
     }
-    return handle;
+    return { handle, flags: flags ?? constants.O_RDONLY };
   }
 
   /**
@@ -987,10 +1233,11 @@ export class RecordingCage implements Cage {
    *    name now resolves outside every root: then it is left where it is (CNT-8).
    */
   replace(path: string, bytes: Uint8Array): Promise<void> {
-    return this.#operation({ kind: "fs", op: "replace" }, true, () => this.#replace(path, bytes));
+    // SYS-20 (R13-1): the bytes are copied into the cage's own buffer as the call starts, before any step of it.
+    return this.#operation({ kind: "fs", op: "replace" }, true, () => this.#replace(path, bytesIn(bytes)));
   }
 
-  async #replace(path: string, bytes: Uint8Array): Promise<void> {
+  async #replace(path: string, bytes: CoreBytes): Promise<void> {
     this.#live({ kind: "fs", op: "replace" });
     // CNT-9 (CSR-WO-2013a R7): the temporary file goes in `path`'s directory, so that directory must lie in a
     // root. A root that is a single file is refused here, naming `path`, before anything is created, and before
@@ -1002,7 +1249,7 @@ export class RecordingCage implements Cage {
     const mode = modeAt(normalized);
     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
-    const handle = await this.#openChecked(temp, "wx");
+    const { handle } = await this.#openChecked(temp, "wx");
     let renamed = false;
     try {
       if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
@@ -1055,12 +1302,15 @@ export class RecordingCage implements Cage {
     // Item 5: not waited for. A connection that lands after the end is destroyed as it lands, and its writes run on the
     // event loop, which a destroy cancels; its outcome after the end is refused like any operation's.
     return this.#operation({ kind: "net", op: "connect" }, false, () => {
-      if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
+      // SYS-21 (R13-2): primitives only, so building the sink runs no code of the handler's.
+      if (typeof host !== "string") throw new TypeError("a host is named by a string");
+      const at = typeof port === "number" ? port : NaN;
+      if (!Number.isInteger(at) || at < 1 || at > 65535) {
+        this.#record({ kind: "net", sink: `${host}:${StringOwn(at)}`, allowed: false });
       }
       const name = host.toLowerCase();
-      const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === port));
-      this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed });
+      const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === at));
+      this.#record({ kind: "net", sink: `${host}:${StringOwn(at)}`, allowed });
       return this.#connected(this.#effects.connect(name, port));
     });
   }
@@ -1095,27 +1345,38 @@ export class RecordingCage implements Cage {
         attempt();
       });
     const methods: Record<string, (...a: unknown[]) => Promise<unknown>> = nullObject();
-    methods["write"] = async (data: unknown) => {
-      const bytes = bytesOf(data);
+    // SYS-20 (R13-1): the socket holds a write's bytes until the kernel takes them, so they are the cage's copy; and a
+    // read hands a copy of the chunk, never Node's own. SYS-21: each method as handedCall hands it.
+    methods["write"] = handedCall(async (data: unknown) => {
+      const bytes = bytesIn(data);
       await step("write", () => new PromiseOwn<void>((resolve, reject) => {
         applyOwn(writeSocketOwn, socket, [bytes, (err?: Error | null) => {
           if (err) reject(err);
           else resolve();
         }]);
       }));
-    };
-    methods["read"] = () => step("read", next);
-    methods["end"] = () => step("end", () => new PromiseOwn<void>((resolve) => {
+    }, this.#withhold("net", "write"));
+    methods["read"] = handedCall(async () => {
+      const chunk = await step("read", next);
+      if (chunk === null) return null;
+      // Round 3 (F119): a Buffer of its own, zeroed and never pooled, as readFile answers, so the two read alike.
+      const copy = applyOwn(bufferAllocOwn, Buffer, [lengthOf(chunk)]);
+      applyOwn(typedSetOwn, copy, [chunk, 0]);
+      return mintedBytes(copy);
+    }, this.#withhold("net", "read"));
+    methods["end"] = handedCall(() => step("end", () => new PromiseOwn<void>((resolve) => {
       applyOwn(endSocketOwn, socket, [() => {
         resolve();
       }]);
-    }));
-    methods["close"] = () => close("close");
-    return freezeOwn(methods) as unknown as CageSocket;
+    })), this.#withhold("net", "end"));
+    methods["close"] = handedCall(() => close("close"), this.#withhold("net", "close"));
+    return mintedRecord(methods) as unknown as CageSocket;
   }
 
   service(name: string): Promise<unknown> {
     return this.#operation({ kind: "svc", op: "service" }, true, () => {
+      // SYS-21 (R13-2): a primitive, so the refusal's message runs no code of the handler's.
+      if (typeof name !== "string") throw new TypeError("a service is named by a string");
       // By index and ===, never Array.prototype.includes (SYS-13): an edition may have replaced it.
       this.#record({ kind: "svc", sink: name, allowed: holdsOwn(this.#domain.services, name) });
       // The handle's operations hear this call's hook (SYS-9), are live while this cage is (SYS-14), and are each the
@@ -1128,7 +1389,12 @@ export class RecordingCage implements Cage {
     // A copy by index (SYS-13), never a spread through a replaceable iterator.
     const copy: Reach[] = [];
     for (let i = 0; i < this.#reached.length; i++) appendOwn(copy, this.#reached[i] as Reach);
-    return copy;
+    // SYS-21 (R13-2): frozen, as every record in it. SYS-22 (round 2): through the gate, as every value handed.
+    const list = mintedList(copy);
+    // belt-and-suspenders: #record mints every record, so the list passes; this refuses one a later change left unminted,
+    // as every other path's check does.
+    if (!admitted(list)) throw handedError(this.#withheld({ kind: "cage", op: "reached" }));
+    return list;
   }
 
   /**
@@ -1158,9 +1424,9 @@ export class RecordingCage implements Cage {
     let leafType: FileType | undefined;
     if (normalized !== undefined) {
       try {
-        const st = lstatOwn(normalized);
-        leafIsLink = st.isSymbolicLink();
-        leafType = st.isDirectory() || leafIsLink ? undefined : (nonRegular(st) ?? "regular-file");
+        const type = typeOfMode(lstatOwn(normalized).mode);
+        leafIsLink = type === "symlink";
+        leafType = type === "directory" || leafIsLink ? undefined : type;
       } catch {
         // Nothing there: the read below reports it, as an open's does.
       }
@@ -1200,7 +1466,7 @@ export class RecordingCage implements Cage {
       } finally {
         await d.close().catch(() => undefined);
       }
-      return Object.freeze(names.sort());
+      return mintedList(names.sort());
     } finally {
       await held?.close();
     }
@@ -1245,8 +1511,15 @@ export class ListTooLarge extends Error {
   override name = "ListTooLarge";
   constructor(path: string) {
     super(`${path} holds more than ${String(LIST_MAX_ENTRIES)} names: the cage lists a directory whole or not at all`);
+    freezeOwn(this);
   }
 }
+
+/** SYS-21 (R13-2): the cage's error classes, which reach a handler as rejections: each instance frozen as it is made, and
+ *  each class frozen with its prototype here, at load, so no handler can change what the core's checks (`instanceof`)
+ *  or any other holder of one reads. The lockdown freezes them again with the node's roots (node/RULES.md NODE-3). */
+export const CAGE_ERRORS: readonly (abstract new (...a: never[]) => Error)[] = freezeOwn([CageRevoked, CageForeign, CageWithheld, ContainmentRefusal, ListTooLarge]);
+for (let i = 0; i < CAGE_ERRORS.length; i++) handedClass(CAGE_ERRORS[i] as abstract new (...a: never[]) => Error);
 
 /**
  * The Cage interface's methods, the one list (CSR-WO-3003 §6, F7): the supply-boundary test's `cage` kind

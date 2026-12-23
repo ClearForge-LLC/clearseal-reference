@@ -102,8 +102,37 @@ operator's files are containment's CNT-12.
     command-line tool and its example, which the core never loads, and TypeScript only where the static rules reach
     it, which run before the lockdown (and, given the file's own directory for the current one, run locked down too).
     Kept, each read and named: `structuredClone`,
-    `MessageChannel` and `MessagePort` (they reach no other thread), `Intl`, and the global object's own two names,
-    `globalThis` and `global`.
+    `MessageChannel` and `MessagePort` (they reach no other thread; since CSR-WO-3004a each is known to detach a buffer
+    it transfers, NODE-13's limit), `Intl`, and the global object's own two names, `globalThis` and `global`.
+  - **freezes the stat prototypes and the core's handed errors** (CSR-WO-3004a R13-2): `fs.Stats`'s prototype and the
+    base it shares with `BigIntStats`'s, `BigIntStats`'s, and `fs.Dirent`'s, through which every check of a file's type
+    in the process reads (the cage's, the release re-check's, the audit store's); and the core's error classes a
+    handler is handed, with their prototypes (containment/RULES.md SYS-21), which the core already froze when their
+    modules loaded. The cage hands a handler none of the four prototypes (SYS-21); this is the second layer.
+  - **freezes the stream handles' prototypes** (CSR-WO-3004a round 2, FEEDBACK F114): the TCP handle's prototype and its
+    bases (the stream wrap, the handle wrap, the async wrap), which every connection, pipe and terminal of the process
+    shares; the pipe handle's own; and a terminal's own where standard output or error is one. A live handle that reached edition
+    code could otherwise replace the reads and writes of every other connection, the node's own clients' and the audit
+    stream's included. The TCP chain is reached by a connection asked for and destroyed in the same turn: Node dials on
+    the next tick, so nothing is dialled (measured with a counting loopback listener, with and without the permission
+    model; `process.binding` is refused under it). The pipe handle comes from a connection to a path that is no string:
+    Node makes the handle, then refuses the path before any socket is made (measured: no socket, connect or bind call,
+    with and without the permission model). The cage hands a handler no handle (containment/RULES.md SYS-22); this is
+    the second layer. **Limit, stated:** where neither standard stream is a terminal, a terminal's own prototype (its
+    window-size and raw-mode methods) is not reached, since no terminal handle can be made without one; the bases it
+    shares are.
+  - **freezes the prototypes the permitted globals' instances lead to** (round 2, FEEDBACK F115): `permittedInstances`
+    builds one or more instances of each class `GLOBAL_CLASSES` names, and objects their methods answer (a blob's
+    stream, a segmenter's segments and their iterator, a byte stream's reader and request, the web iterators, keys of
+    three algorithms), and `instancePrototypes` walks from each: its prototype chain, its own data values, and what each
+    getter on the chain answers it, to a depth of four. Every prototype met is frozen, with its override accessors first.
+    A name `GLOBAL_CLASSES` gains must be in `permittedInstances` or in `NO_INSTANCE`, with why (a committed test holds
+    the two tables to cover it exactly). A sweep of the test's own, over two separate builds, finds no prototype both
+    builds share unfrozen after the lockdown; the same sweep finds 121 in a process not locked down. It adds about
+    27 ms to a cold start (measured: 18 ms building the instances, 9 ms walking them, 131 prototypes reached). **Limits,
+    stated:**
+    what a method answers is swept only where the recipes call it; a prototype a fresh result makes for itself (a
+    `URLPattern` match's groups) is that result's alone and is not counted; the walk stops at depth four.
   - **closes the global object's symbol-keyed bindings** (R12-2): each configurable one but the tag is deleted, and each
     other holds an empty frozen object from then on. Node's HTTP client keeps its dispatcher there, under two
     non-configurable keys, once it has loaded; the dispatcher opens a connection with no global name (F67).
@@ -125,7 +154,10 @@ operator's files are containment's CNT-12.
     JavaScript intrinsics, of the Node prototypes and of the global objects is frozen; and a sample of the global
     bindings holds no value that can be rewritten and no setter; the `RegExp` constructor the core captured holds no
     accessor but the species getter (R11); no name of `PROCESS_GLOBALS` is reachable from the global object, by `in`;
-    and no symbol-keyed binding but the tag holds anything but that empty object (R12-2). Start is refused otherwise
+    no symbol-keyed binding but the tag holds anything but that empty object (R12-2); the stat and directory-entry
+    prototypes and the core's handed errors are frozen, and no name of `DETACHING_METHODS` is reachable from
+    `ArrayBuffer.prototype` (CSR-WO-3004a, NODE-13); the stream handles' prototypes were reached, at least the TCP
+    chain's four, and each is frozen (round 2). Start is refused otherwise
     (`LockdownError`). The
     check does not trust the walk: it reads the objects themselves. The additions beyond the work order's three groups
     (the module objects, what getters hand out, the console) are proven by the edition-shaped tests, not sampled.
@@ -374,6 +406,13 @@ edition before it is installed, and the lockdown holds the node's process whatev
     R12-2 the global object holds neither `process` (NODE-3) nor the dispatcher `fetch` used, under a symbol key, which
     opened a connection with no global name (F67): the lockdown closes every symbol-keyed binding, and its check refuses
     a process where one still holds anything.
+  - **New global names, stated** (CSR-WO-3004a; F101's open question). The global object is not frozen: after the
+    lockdown edition code can add a global name, measured on Node 24.21, but replace, delete or redefine none it found: every binding is
+    fixed, and every prototype on the global object's chain is frozen. A new name holds only what the edition put there,
+    shared between its own calls as its module scope already is (SYS-15). It matters only to code that reads a global
+    name nothing defined, at call time: the core captures what it reads when its modules load, and Node itself added no
+    global name after the lockdown in the measured start, call and network paths. Freezing the global object, or
+    refusing new names, is not built: a later Node that defines a global lazily would fail in a locked-down process.
   - **What uses them.** The core reaches the network through Node's modules (`node:https`, `node:http`, `node:net`), never
     these globals. The reach harness wraps them in its own process, which the lockdown does not run in; where a global
     is gone it wraps nothing. A test that locks its own process down and then calls the node over HTTP uses a fetch over
@@ -444,6 +483,12 @@ edition before it is installed, and the lockdown holds the node's process whatev
     The rules' module, and the parser with it, are imported only after the release check, so they are among the
     modules the check covers (RI-18). The edition's place is still the release check's (RI-3, RI-46); the node's start
     does not move the edition to roots of its own.
+    **Their time is not bounded, stated** (CSR-WO-3004a). The rules read an edition the operator installed and the
+    release check verified, before the node listens, so nothing a client sends reaches them; their time grows with the
+    edition's size (measured on Node 24.21: about 0.1 s for the teaching edition's 17 files, about 1.5 s for one file of
+    7 MB). A nesting deeper than the parser's stack throws, and the start is refused, as for a finding; in the loader's
+    child the same throw is a refusal (`the static rules did not complete`). No time limit is added: a start that took
+    too long would be the operator's own edition, refused nowhere else either.
   - **The permitted globals** (rule (c) of the static rules): an edition may name, as a global, only the names in
     `PERMITTED_GLOBALS` in `node/edition-check.ts`, the globals the first-party editions use (R10, FEEDBACK F76); every
     other is a finding. Adding one is a change to that list and nowhere else, and its request shows:
@@ -492,3 +537,64 @@ edition before it is installed, and the lockdown holds the node's process whatev
     refuses a process where a static remains, …", "red-proof F86: …". (`test/boundary/free-names.test.ts`): "R11
     (F87): each form the write rule does not follow writes where no lockdown ran, and the lockdown refuses each
     (NODE-3)".
+- **NODE-13** **No method that frees a buffer's memory at once** (CSR-WO-3004a R13-1). The lockdown deletes
+  `ArrayBuffer.prototype.transfer` and `transferToFixedLength` (`DETACHING_METHODS` in `node/lockdown.ts`) before the
+  freeze, and `verifyLockdown` refuses a process where either is still reachable from the prototype, by `in`. Each
+  detaches a buffer and releases its memory at once, so memory edition code held could be freed under work Node had
+  already been given its address for; measured on Node 24.21, with a write queued behind a full thread pool, the file
+  then held another buffer's bytes. No file of the core or of its tree calls either; Node's own streams use their
+  captures. The cage never gives native work memory a handler holds (containment/RULES.md SYS-20): this is the second
+  layer, and the cage's copy holds without it.
+  - **Limits, stated (measured on Node 24.21, each collection forced):** four more routes detach a buffer and free its
+    memory once the new owner is collected: a `structuredClone` with a transfer list, a `MessagePort`'s `postMessage`
+    with one, a byte stream's `enqueue` and a BYOB reader's `read`, each followed by dropping the receiver or cancelling
+    the stream. Node's web streams transfer through captures the lockdown cannot delete. The copy (SYS-20) closes them
+    for the cage's own steps only. **What else frees memory under native work, closed on the other side (FEEDBACK F106):**
+    edition code with the static rules taken away could queue its own memory on asynchronous work of Node's own that
+    copies nothing, then free it through one of these routes, so Node read memory other objects owned by then
+    (measured). The lockdown deletes every global that hands bytes to such work uncopied, `UNCOPIED_BYTE_GLOBALS`: the
+    compression streams, whose chunks zlib reads where they lie, on the thread pool. `verifyLockdown` refuses a process
+    where either is reachable from the global object, by `in`. No file of the core or of its tree uses either.
+  - **Fail-closed on every global (F106, the gate's ruling):** `GLOBAL_CLASSES` (`node/lockdown.ts`) classes each
+    name the global object holds after the lockdown: `copies` (it takes a byte view and copies it, or reads it whole,
+    at the call), `view-only` (it holds a view only in JavaScript and reads it later through the live view, the web
+    streams) or `none` (it hands no byte view to asynchronous native work), with a fingerprint of its members: its
+    own keys and those of its `prototype` (a constructor) or of its prototype (any other object). `verifyLockdown`,
+    last of its checks, refuses a process holding a name the table does not class or a classed name whose members
+    differ, so a Node that adds a global, or a member to one, stops the start until the name is measured and classed.
+    The inventory (`test/node/native-bytes.test.ts`) reads the table and measures every name classed as taking bytes,
+    in a locked-down process with no static rule, under a busy thread pool. A name so classed that no probe answers
+    for fails it. Each `copies` name reads its bytes as called at every delay; no `view-only` name answers the original
+    bytes once the view is gone. Each runs from a file: a script given with `-e` sees every built-in module as a global,
+    which the check refuses as unclassed.
+  - **What this takes away from edition authors, stated:** no compression or decompression at all, since
+    `CompressionStream` and `DecompressionStream` are gone and `node:zlib` was never importable;
+    `ArrayBuffer.prototype.transfer` and `transferToFixedLength` are gone too (`slice`, or `structuredClone` with no
+    transfer list, copies instead). A platform global a later Node adds is unavailable until it is measured and
+    classed, and so is a later Node whose classed globals gained a member: the start is refused, not the global hidden.
+  - **Limits of the classification, stated:** the fingerprint reads two levels of names, a global's own and its
+    prototype's. A built-in reachable only deeper (an object a method returns, its prototype's prototype) can change
+    without changing it, and no start compares Node's version, so a Node other than the pinned one (24.21.0) is held
+    to the table only at those two levels. WebCrypto is measured on one algorithm for each method that takes bytes (HMAC,
+    AES-GCM, AES-CTR, PBKDF2, HKDF, ML-KEM, RSA-OAEP), and on its byte parameters: a PBKDF2 salt, HKDF's info, AES-GCM's
+    IV and additional data, AES-CTR's counter, RSA-OAEP's label and the signature `verify` is given, each copied at the
+    call (measured). Its other algorithms are not measured: that Node copies their inputs as it does these is assumed.
+    The `view-only` class rests on the web streams being JavaScript in Node 24.21 (assumed, not measured): the
+    measurement cannot tell a JavaScript reader that refuses a detached view from a native one that does, as the decompressing stream
+    did. A probe whose plain call answers nothing fails the inventory, so a probe that only refuses measures no
+    class. A resizable buffer's `resize` stays: shrinking one keeps its address reserved, so a cage step under it
+    fails (`EFAULT`) and reads or writes nothing else (measured); the static rules pass an edition that makes one,
+    through a buffer's `constructor`. Several permitted globals start asynchronous work (the blob store's reads,
+    WebCrypto's jobs, the fetch bodies); each copies its input at the call (measured).
+  - Red-proofs (`test/node/lockdown.test.ts`): "NODE-13 (CSR-WO-3004a R13-1): after the lockdown neither ArrayBuffer
+    method that frees memory at once is defined; the check refuses a process where one was fixed first", "NODE-3
+    (CSR-WO-3004a R13-2): after the lockdown no write reaches the stat prototypes or the core's errors, a directory
+    still stats as one, the lockdown freezes the error classes with their own freeze taken away, and the check refuses
+    a process whose stat base or an error class was left unfrozen", "NODE-13 (CSR-WO-3004a F106): after the lockdown
+    neither compression stream is a global; the check refuses a process where one was fixed first, or sits on a
+    prototype of the global object", "NODE-13 (CSR-WO-3004a F106, fail-closed): the check refuses a process holding a
+    global the lockdown does not class, a classed one whose members are not those classed, a name on the global
+    object's prototypes, or a self name that is not the global object, and a process as Node makes it passes". (`test/node/native-bytes.test.ts`, F106): "the inventory: every global name after
+    the lockdown is classed, the compression streams are gone, and every global that takes bytes copies them or reads
+    only the live view", and its control, "… where no lockdown ran, the same measurement finds the compression stream
+    holding the memory under native work, …".

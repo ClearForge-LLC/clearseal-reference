@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import { pbkdf2, randomBytes } from "node:crypto";
 import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { open as openFile } from "node:fs/promises";
+import { type FileHandle, open as openFile } from "node:fs/promises";
 import { type AddressInfo, connect as netConnect, createServer, type Socket } from "node:net";
 import { describe, it } from "node:test";
 import { MessageChannel, receiveMessageOnPort } from "node:worker_threads";
@@ -606,7 +606,7 @@ void describe("CSR-WO-3003 R8: a call's handler holds only the cage's facade ove
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
   });
 
-  void it("R8: through dispatch, a copy made by transfer, a stream, and the prototype's write while a long read is in flight write nothing after the call; the file's own late write and the read are the node's cage-revoked rows", async () => {
+  void it("R8: through dispatch, a copy made by transfer, a stream, and the prototype's write while a long read is in flight write nothing after the call; the read, waited for, ends within the call (round 3), and the file's own late write is the node's cage-revoked row", async () => {
     const p = place();
     writeFileSync(p.file, Buffer.concat([Buffer.from("ORIGINAL"), Buffer.alloc(16 << 20, 0x2e)]));
     const attempts: string[] = [];
@@ -654,9 +654,11 @@ void describe("CSR-WO-3003 R8: a call's handler holds only the cage's facade ove
     assert.equal(head, "ORIGINAL", "nothing was written after the call, by any route");
     assert.deepEqual(attempts, ["DataCloneError", "DataCloneError", "no stream", "no prototype"], "no copy, stream or prototype to reach");
     assert.deepEqual(outcome, ["CageRevoked"], "the file's own write is refused");
-    assert.equal(read, "CageRevoked", "the read still running when the call ended is refused");
+    // Round 3 (F118): the read the handler had not awaited is the call's own, waited for to its last step; an operation
+    // still running at the call's limit is refused (the item 5 limit tests below).
+    assert.equal(read, "read whole", "the read in flight when the handler returned ends within the call");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"write"}'), audits.join(", "));
-    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"readFile"}'), audits.join(", "));
+    assert.ok(!audits.some((a) => a.startsWith('cage-revoked {"kind":"fs","op":"readFile"')), audits.join(", "));
   });
 
   void it("R8: through dispatch, a copy of a connection made by transfer sends nothing after the call; the connection's own late write is the node's cage-revoked row", async () => {
@@ -957,6 +959,56 @@ void describe("CSR-WO-3004 item 5: dispatch waits for its cage's operations in f
     assert.ok(audits.some((a) => a.startsWith('handler-timeout {"tool":"left_open"')), audits.join(", "));
     assert.equal(outcome, "CageRevoked", "the open that landed after the end was refused");
     assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"open"}'), audits.join(", "));
+  });
+
+  void it("SYS-14 (round 3, F118): a writeFile the handler did not await, still running at its call's limit, starts no step after the call is answered: it is refused as the node's cage-revoked, and its file is closed", async () => {
+    const p = place();
+    const STEP = 65536;
+    const total = 10 * STEP;
+    let started = 0;
+    let closes = 0;
+    // Each native write waits 60 ms first, so the call's limit (150 ms) lands with the operation part done.
+    const effects: CageEffects = { ...effectsWith({}), open: (path, flags) => openFile(path, flags).then((h) => Object.create(h, {
+      write: { value: async (b: Uint8Array, o: number, l: number, at: number | null) => {
+        started += 1;
+        await new Promise((resolve) => realSetTimeout(resolve, 60));
+        return h.write(b, o, l, at);
+      } },
+      close: { value: () => {
+        closes += 1;
+        return h.close();
+      } },
+    }) as FileHandle) };
+    let late: Promise<string> = Promise.resolve("never started");
+    const tool: PinnableTool = { name: "long_write", description: "Starts a long write and returns.", inputSchema: { type: "object" }, capability: tag("long_write", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_a, ctx) => {
+      const f = await ctx.cage.open(p.file, "w");
+      late = f.writeFile(new Uint8Array(total)).then(() => "written", nameOf);
+      return text("returned");
+    } };
+    const audits: string[] = [];
+    const t = await node([tool], audits, { handlerTimeoutMs: LIMIT_MS }, undefined, effects);
+    let status: number;
+    let startedAtAnswer: number;
+    let outcome: string;
+    try {
+      status = (await modern(t, "tools/call", { name: "long_write", arguments: {} })).status;
+      startedAtAnswer = started;
+      outcome = await within(late, 5000, "unsettled");
+      await new Promise((resolve) => realSetTimeout(resolve, 200));
+    } finally {
+      await t.close();
+    }
+    const size = readFileSync(p.file).length;
+    p.done();
+    console.log(`F118 a write running at its call's limit: the call ${String(status)}; native writes started ${String(startedAtAnswer)} by the answer, ${String(started)} in all; the file ${String(size)} of ${String(total)} bytes; the write ${outcome}`);
+    assert.equal(status, 500, "answered at its limit");
+    assert.ok(audits.some((a) => a.startsWith('handler-timeout {"tool":"long_write"')), audits.join(", "));
+    assert.ok(startedAtAnswer > 0 && startedAtAnswer < total / STEP, "the limit landed with the operation part done");
+    assert.equal(started, startedAtAnswer, "no step started after the call was answered");
+    assert.ok(size <= started * STEP && size < total, "only the steps started before the answer");
+    assert.equal(outcome, "CageRevoked");
+    assert.ok(audits.includes('cage-revoked {"kind":"fs","op":"writeFile"}'), audits.join(", "));
+    assert.equal(closes, 1, "the file was closed once its step settled");
   });
 
   void it("SYS-14 (item 5): a paced replace or open in w whose call reaches its limit at each of the operation's steps never changes the file after the call's end, in 30 trials", async () => {

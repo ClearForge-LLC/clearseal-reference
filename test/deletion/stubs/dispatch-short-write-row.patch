@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -828,7 +828,6 @@
+   const short = RecordingCage.shortWrites(cageOfCall);
+   for (let i = 0; i < short.length; i++) {
+     const { kind, op, wrote, asked } = short[i] as ShortWrite;
+-    ctx.audit("cage-short-write", { ...target.subject, kind, op, wrote, asked });
+   }
+   const refusal = containment();
+   if (refusal !== undefined) {

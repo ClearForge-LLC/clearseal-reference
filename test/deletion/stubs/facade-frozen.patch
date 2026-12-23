@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/facade.ts
++++ b/packages/core/src/containment/facade.ts
+@@ -32,7 +32,7 @@
+     }
+   };
+   // SYS-21 (R13-2): each method a handler holds is frozen with the object that holds it.
+-  const frozen = freezeFnOwn;
++  const frozen = <T>(f: T): T => f;
+   return {
+     cage: Object.freeze({
+       open: frozen(async (path: string, mode?: string) => {

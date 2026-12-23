@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -706,7 +706,7 @@
+     }
+     if (name === SELF_NAMES[0] || name === SELF_NAMES[1]) {
+       const d = getOwnPropertyDescriptor(globalThis, name);
+-      if (d === undefined || !hasOwn(d, "value") || d.value !== globalThis) out[out.length] = `${name} (not the global object)`;
++      if (d === undefined) out[out.length] = `${name} (not the global object)`;
+       continue;
+     }
+     const members = globalMembers(name);

@@ -1,0 +1,11 @@
+--- a/scripts/control-deletion.mjs
++++ b/scripts/control-deletion.mjs
+@@ -689,7 +689,7 @@
+ 
+   // The unpatched tree must pass every row's tests, with every named test present and run.
+   const allTests = [...new Set(rows.flatMap((r) => r.tests))].sort();
+-  const baseline = await runTests(base, allTests, BASELINE_TIMEOUT_MS);
++  const baseline = await runTests(base, allTests, ROW_TIMEOUT_MS);
+   const baseProblems = baseline.error !== undefined ? [baseline.error] : baselineProblems(baseline.events, rows, allTests);
+   if (baseProblems.length > 0) {
+     for (const p of baseProblems) console.error(`control-deletion: BASELINE ${p}`);

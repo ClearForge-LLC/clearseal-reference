@@ -1,6 +1,6 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -365,8 +365,6 @@ function intrinsicRoots(): { prototypes: object[]; roots: object[] } {
+@@ -1219,8 +1219,6 @@
    }
    const hidden = hiddenIntrinsics();
    for (let i = 0; i < hidden.length; i++) {
@@ -9,3 +9,14 @@
    }
    const intl = g["Intl"] as Record<string, { prototype?: unknown }> | undefined;
    if (intl !== undefined) for (const k of ownKeys(intl)) if (typeof k === "string" && isObjectLike(intl[k]?.prototype)) prototypes[prototypes.length] = intl[k].prototype;
+@@ -1283,10 +1281,6 @@
+     for (let i = 0; i < node.prototypes.length; i++) enableOverrides(node.prototypes[i] as object);
+     for (let i = 0; i < intrinsics.roots.length; i++) deepFreeze(intrinsics.roots[i]);
+     for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
+-    for (let i = 0; i < reached.length; i++) {
+-      enableOverrides(reached[i] as object);
+-      deepFreeze(reached[i]);
+-    }
+     freezeHandedOut(intrinsics.roots);
+     deepFreeze(timerFacade);
+     // F20 (R2-6): the methods all timer handles share, frozen with what they hold.
