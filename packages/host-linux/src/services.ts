@@ -14,11 +14,12 @@
 //   (SYS-10), so the two read tools cannot restart.
 // - service.journal's lines are untrusted text (any process on the host logs them) and may carry secrets a program
 //   logged: `untrusted_input_facing` and `privacy_sensitive` are both true. Its bounds (lines, seconds) are pinned in
-//   its schema, checked again here, and checked again by the binding (SYS-6).
+//   its schema, checked again here, and checked again by the binding (SYS-6). An answer that would not fit in a
+//   result is refused, naming the fix (`answer`), never cut short.
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { answer, refusal, wholeNumber } from "./read.ts";
+import { answer, wholeNumber } from "./read.ts";
 
 /** A unit's state, as the core's binding answers `show`. */
 export interface UnitStatus {
@@ -43,9 +44,6 @@ export const MAX_JOURNAL_LINES = 1000;
 export const MAX_JOURNAL_SECONDS = 7 * 24 * 3600;
 export const DEFAULT_JOURNAL_LINES = 100;
 export const DEFAULT_JOURNAL_SECONDS = 3600;
-/** The most journal text answered, in UTF-8 bytes: under the core's default result cap (256 KiB) with room for the
- *  JSON around it. A longer answer is refused, naming the fix (fewer lines); never cut short. */
-export const MAX_JOURNAL_BYTES = 192 * 1024;
 
 /** The unit a handler was given, checked again against the tool's own list. */
 export function unitOf(args: Record<string, unknown>, units: readonly string[]): string {
@@ -119,10 +117,7 @@ export function serviceJournal(units: readonly string[]): PinnableTool {
       const lines = wholeNumber(args["lines"], 1, MAX_JOURNAL_LINES, DEFAULT_JOURNAL_LINES, "lines");
       const sinceSeconds = wholeNumber(args["since_seconds"], 1, MAX_JOURNAL_SECONDS, DEFAULT_JOURNAL_SECONDS, "since_seconds");
       const logged = await (await handleOf(ctx.cage, unit)).journal({ lines, sinceSeconds });
-      let bytes = 0;
-      for (const line of logged) bytes += Buffer.byteLength(line, "utf8") + 1;
-      if (bytes > MAX_JOURNAL_BYTES) return refusal(`The journal of ${unit} for that span is larger than a result may be (${String(bytes)} bytes): ask for fewer lines.`);
-      return answer({ unit, lines: logged });
+      return answer({ unit, lines: logged }, "ask for fewer lines or a shorter span");
     },
   };
 }

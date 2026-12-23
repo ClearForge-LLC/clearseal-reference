@@ -79,16 +79,21 @@ export function processList(): PinnableTool {
       const limit = wholeNumber(args["limit"], 1, MAX_PROCESSES, DEFAULT_PROCESSES, "limit");
       const pids = pidsOf(await ctx.cage.list(PROC));
       const processes: Process[] = [];
+      let unreadable = 0;
       for (const pid of pids) {
         if (processes.length === limit) break;
         try {
           processes.push(parseStatus(await readKernelText(ctx.cage, `${PROC}/${pid}/status`, MAX_STATUS_BYTES)));
         } catch (err) {
-          // A process that ended after the list was read: not listed. Any other failure fails the call.
-          if (codeOf(err) !== "ENOENT" && codeOf(err) !== "ESRCH") throw err;
+          // A process that ended after the list was read: not listed. One whose status this user may not read (a
+          // `/proc` mounted `hidepid=1` lists every pid but opens only the user's own): counted, not listed. Any other
+          // failure fails the call.
+          const code = codeOf(err);
+          if (code === "EACCES" || code === "EPERM") unreadable += 1;
+          else if (code !== "ENOENT" && code !== "ESRCH") throw err;
         }
       }
-      return answer({ visible: pids.length, shown: processes.length, processes });
+      return answer({ visible: pids.length, unreadable, shown: processes.length, processes });
     },
   };
 }

@@ -20,8 +20,21 @@ export interface Answer {
 /** A tool's own refusal: a tool execution error the model sees. */
 export const refusal = (text: string): Answer => ({ content: [{ type: "text", text }], isError: true });
 
-/** A tool's data, as JSON text. */
-export const answer = (value: unknown): Answer => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+/** The most a tool's text may take in the result once JSON-escaped, in UTF-8 bytes: the core's default result cap
+ *  (256 KiB, `maxResultBytes`) less 8 KiB for the envelope. The transport measures the escaped result, so a text of
+ *  control characters takes up to six bytes a character there; measuring the same way, a tool refuses what would not
+ *  fit, naming the fix, rather than leave the transport to fail the call. */
+export const MAX_TEXT_BYTES = 248 * 1024;
+
+/** A tool's text, or a refusal naming the fix when it would not fit in a result. */
+export function textAnswer(text: string, fix: string): Answer {
+  const bytes = Buffer.byteLength(JSON.stringify(text), "utf8");
+  if (bytes > MAX_TEXT_BYTES) return refusal(`The answer is larger than a result may be (${String(bytes)} bytes once escaped): ${fix}.`);
+  return { content: [{ type: "text", text }] };
+}
+
+/** A tool's data, as JSON text, bounded as `textAnswer` bounds it. */
+export const answer = (value: unknown, fix = "ask for less"): Answer => textAnswer(JSON.stringify(value), fix);
 
 /** An error's `code`, if it has one. */
 export const codeOf = (err: unknown): unknown => (err as { code?: unknown } | null)?.code;

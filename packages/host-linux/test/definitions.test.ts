@@ -142,8 +142,13 @@ void describe("CSR-WO-3000 §1: the settings, refused at start when malformed", 
     assert.equal(build({ HOSTLINUX_UNITS: "web.service,db.service" }).length, 9);
   });
 
-  void it("a variable outside its schema refuses start: a blank or a separator in a unit list, a relative root, an unknown variable", () => {
-    const envs: Record<string, string>[] = [{ HOSTLINUX_UNITS: "web.service db.service" }, { HOSTLINUX_RESTART_UNITS: "web.service;x" }, { HOSTLINUX_ROOT: "srv/files" }, { HOSTLINUX_ROOT: "/" }, { HOSTLINUX_EXTRA: "1" }];
+  void it("a root in /proc, /sys or /dev refuses start: the file tools would reach what the /proc tools are fenced from", () => {
+    for (const root of ["/proc", "/proc/1", "/proc/self", "/sys/kernel", "/dev", "/dev/shm"]) assert.throws(() => build({ HOSTLINUX_ROOT: root }), /HOSTLINUX_ROOT may not be in \/proc, \/sys or \/dev/, root);
+    for (const root of ["/srv/files", "/procfiles", "/srv/proc", "/device"]) assert.equal(build({ HOSTLINUX_ROOT: root }).length, 7, root);
+  });
+
+  void it("a variable outside its schema refuses start: a blank or a separator in a unit list, a relative root, a control character in the root, an unknown variable", () => {
+    const envs: Record<string, string>[] = [{ HOSTLINUX_ROOT: "/srv/a\nb" }, { HOSTLINUX_ROOT: "/srv/a\u007fb" }, { HOSTLINUX_UNITS: "web.service db.service" }, { HOSTLINUX_RESTART_UNITS: "web.service;x" }, { HOSTLINUX_ROOT: "srv/files" }, { HOSTLINUX_ROOT: "/" }, { HOSTLINUX_EXTRA: "1" }];
     for (const env of envs) assert.throws(() => build(env), /the configuration does not match its schema/, JSON.stringify(env));
   });
 

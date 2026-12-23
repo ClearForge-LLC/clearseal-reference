@@ -75,7 +75,7 @@ const JOURNALCTL = `#!/bin/sh
 d=\${0%/*}
 { for a in "$@"; do printf '%s\\n' "$a"; done; printf '%s\\n' '--end--'; } >> "$d/argv.log"
 case "$1" in
-  --unit=big.service) n=\${2#--lines=}; i=0; while [ $i -lt $n ]; do printf '2026-12-23T10:00:00+00:00 host big[1]: %0200d\\n' $i; i=$((i+1)); done; exit 0 ;;
+  --unit=big.service) n=\${2#--lines=}; i=0; while [ $i -lt $n ]; do printf '2026-12-23T10:00:00+00:00 host big[1]: %0250d\\n' $i; i=$((i+1)); done; exit 0 ;;
 esac
 printf '2026-12-23T10:00:00+00:00 host web[1]: one\\n2026-12-23T10:00:01+00:00 host web[1]: two\\n'
 `;

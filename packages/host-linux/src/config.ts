@@ -29,7 +29,7 @@ export const configSchema = {
     HOSTLINUX_RESOURCE_URL: { type: "string", pattern: "^https?://[^\\s]+$", "x-clearseal-setting": "resource-url", description: "The protected-resource URL named in every 401 and the metadata document. Required." },
     HOSTLINUX_HOST: { type: "string", pattern: "^[A-Za-z0-9.:-]{1,253}$", "x-clearseal-setting": "host", default: "127.0.0.1", description: "The address to bind." },
     HOSTLINUX_PORT: { type: "string", pattern: "^[0-9]{1,5}$", "x-clearseal-setting": "port", default: "3040", description: "The port to bind; 0 picks a free one." },
-    HOSTLINUX_ROOT: { type: "string", pattern: "^/[^\\u0000]{1,1023}$", default: DEFAULT_ROOT, description: "The one directory file.read, file.create and dir.list are fenced to: absolute and canonical (the core refuses another form)." },
+    HOSTLINUX_ROOT: { type: "string", pattern: "^/[^\\u0000-\\u001f\\u007f]{1,1023}$", default: DEFAULT_ROOT, description: "The one directory file.read, file.create and dir.list are fenced to: absolute and canonical (the core refuses another form), with no control character, and never in /proc, /sys or /dev." },
     HOSTLINUX_UNITS: { type: "string", pattern: UNIT_LIST, maxLength: 16383, description: "The systemd units service.status and service.journal may name, separated by commas, such as web.service,db.service. Unset: neither tool is defined." },
     HOSTLINUX_RESTART_UNITS: { type: "string", pattern: UNIT_LIST, maxLength: 16383, description: "The systemd units service.restart may restart, separated by commas: its containment domain. Unset: the tool is not defined." },
   },
@@ -59,10 +59,21 @@ export function unitList(value: string | undefined, variable: string): string[] 
   return names;
 }
 
+/** The kernel's own file systems: a root in one of them would hand the file tools what the `/proc` tools are fenced
+ *  from, such as every process's environment (`/proc/<pid>/environ`). */
+const KERNEL_ROOT = /^\/(?:proc|sys|dev)(?:\/|$)/;
+
+/** The fenced root: refused in a kernel file system. */
+export function rootOf(value: string | undefined): string {
+  const root = value ?? DEFAULT_ROOT;
+  if (KERNEL_ROOT.test(root)) throw new Error(`HOSTLINUX_ROOT may not be in /proc, /sys or /dev: ${root}`);
+  return root;
+}
+
 /** The settings, from the edition's own validated variables (the core validated them against the schema above). */
 export function settingsOf(settings: Readonly<Record<string, string>>): HostSettings {
   return {
-    root: settings["HOSTLINUX_ROOT"] ?? DEFAULT_ROOT,
+    root: rootOf(settings["HOSTLINUX_ROOT"]),
     units: unitList(settings["HOSTLINUX_UNITS"], "HOSTLINUX_UNITS"),
     restartUnits: unitList(settings["HOSTLINUX_RESTART_UNITS"], "HOSTLINUX_RESTART_UNITS"),
   };

@@ -32,6 +32,14 @@ function planted(): { root: string; outside: string; tools: ReturnType<typeof de
 const refusedByCage = (e: unknown): boolean => e instanceof ContainmentRefusal;
 
 void describe("CSR-WO-3000 §2: the file tools under the root", () => {
+  void it("dir.list refuses a listing that would not fit in a result, naming the fix, rather than cut it short", { skip: ONLY_LINUX }, async () => {
+    const { root, tools } = planted();
+    mkdirSync(`${root}/many`);
+    for (let i = 0; i < 1100; i++) writeFileSync(`${root}/many/${String(i).padStart(250, "n")}`, "");
+    const r = await call(toolNamed(tools, "dir.list"), { path: "many" });
+    assert.ok(r.isError && /larger than a result may be \(\d+ bytes once escaped\): list a smaller directory\.$/.test(r.text), r.text);
+  });
+
   void it("file.read reads a file whole, file.create creates one, dir.list lists a directory's names sorted", { skip: ONLY_LINUX }, async () => {
     const { root, tools } = planted();
     assert.equal((await call(toolNamed(tools, "file.read"), { path: "notes.txt" })).text, "hello");
@@ -86,14 +94,19 @@ void describe("CSR-WO-3000 §2: the file tools under the root", () => {
     assert.deepEqual(cage.reached(), []);
   });
 
-  void it("file.read refuses a file over 256 KiB and one that is not UTF-8; a missing file or directory is refused by name", { skip: ONLY_LINUX }, async () => {
+  void it("file.read refuses a file over 248 KiB, one whose answer would not fit in a result once escaped, and one that is not UTF-8; a missing file or directory is refused by name", { skip: ONLY_LINUX }, async () => {
     const { root, tools } = planted();
-    writeFileSync(`${root}/big.txt`, Buffer.alloc(256 * 1024 + 1, 0x61));
-    writeFileSync(`${root}/exact.txt`, Buffer.alloc(256 * 1024, 0x61));
+    writeFileSync(`${root}/big.txt`, Buffer.alloc(248 * 1024 + 1, 0x61));
+    // Its answer is its text escaped: two quotes more, exactly the bound.
+    writeFileSync(`${root}/exact.txt`, Buffer.alloc(248 * 1024 - 2, 0x61));
+    // 64 KiB of a control character escapes to six bytes each: 384 KiB, more than a result may be.
+    writeFileSync(`${root}/control.txt`, Buffer.alloc(64 * 1024, 0x01));
     writeFileSync(`${root}/bin.dat`, Buffer.from([0xff, 0xfe, 0x00]));
     const big = await call(toolNamed(tools, "file.read"), { path: "big.txt" });
-    assert.ok(big.isError && /larger than 256 KiB/.test(big.text), big.text);
-    assert.equal((await call(toolNamed(tools, "file.read"), { path: "exact.txt" })).text.length, 256 * 1024);
+    assert.ok(big.isError && /larger than 248 KiB/.test(big.text), big.text);
+    assert.equal((await call(toolNamed(tools, "file.read"), { path: "exact.txt" })).text.length, 248 * 1024 - 2);
+    const control = await call(toolNamed(tools, "file.read"), { path: "control.txt" });
+    assert.ok(control.isError && /^The answer is larger than a result may be \(393218 bytes once escaped\): the file control\.txt cannot be read whole by this tool\.$/.test(control.text), control.text);
     const bin = await call(toolNamed(tools, "file.read"), { path: "bin.dat" });
     assert.ok(bin.isError && /not UTF-8/.test(bin.text), bin.text);
     const none = await call(toolNamed(tools, "file.read"), { path: "none.txt" });

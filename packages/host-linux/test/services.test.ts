@@ -90,13 +90,13 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
     assert.deepEqual(s.argv(), [[...vectorFor("journal", "web.service", { lines: 100, since: SINCE(3600) })], [...vectorFor("journal", "web.service", { lines: 1000, since: SINCE(604800) })]]);
   });
 
-  void it("service.journal refuses an answer over 192 KiB, naming the fix, rather than cut it short", async () => {
+  void it("service.journal refuses an answer that would not fit in a result, naming the fix, rather than cut it short", async () => {
     if (!SERVES) return refusedHere();
     const s = stubSystemd();
     const node = await serving(s.binding);
     try {
       const big = await node.callTool("service.journal", { unit: "big.service", lines: 1000 });
-      assert.ok(big.isError && /larger than a result may be \(\d+ bytes\): ask for fewer lines/.test(big.text), big.text);
+      assert.ok(big.isError && /larger than a result may be \(\d+ bytes once escaped\): ask for fewer lines or a shorter span\.$/.test(big.text), big.text);
       const fewer = await node.callTool("service.journal", { unit: "big.service", lines: 500 });
       assert.equal(fewer.isError, false, fewer.text.slice(0, 200));
       assert.equal((JSON.parse(fewer.text) as { lines: string[] }).lines.length, 500);

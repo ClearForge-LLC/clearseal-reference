@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { parseMountinfo } from "../src/disk.ts";
 import { parseLoadavg, parseMeminfo, parseUptime } from "../src/host.ts";
 import { addressOf, parseNetDev, parseSockets } from "../src/network.ts";
-import { parseStatus, pidsOf } from "../src/processes.ts";
+import { parseStatus, pidsOf, processList } from "../src/processes.ts";
 import { bounded, counter, decimal, hexValue, readKernelText, wholeNumber } from "../src/read.ts";
 
 void describe("FEEDBACK §0.4: numbers from kernel text", () => {
@@ -113,5 +113,27 @@ void describe("CSR-WO-3000: each read's parser", () => {
     assert.deepEqual(parseStatus(status), { pid: 4242, ppid: 1, name: "bash", state: "S", uid: 1000, threads: 1, rss_kib: 5120 });
     assert.equal(parseStatus("Name:\tkthreadd\nState:\tS (sleeping)\nPid:\t2\nPPid:\t0\nUid:\t0\t0\t0\t0\nThreads:\t1\n").rss_kib, null, "a kernel thread has no VmRSS");
     assert.throws(() => parseStatus("Name:\tx\n"), /Pid: not a decimal number/);
+  });
+
+  void it("processes: where /proc lists a pid whose status this user may not read (hidepid=1), it is counted, not listed; one that ended is skipped", async () => {
+    const STATUS = "Name:\tmine\nState:\tS (sleeping)\nPid:\t2\nPPid:\t1\nUid:\t1000\t1000\t1000\t1000\nThreads:\t1\n";
+    const failing = (code: string) => Promise.reject(Object.assign(new Error(code), { code }));
+    const cage = {
+      list: () => Promise.resolve(["1", "2", "3", "self"]),
+      open: (path: string) => {
+        if (path === "/proc/1/status") return failing("EACCES");
+        if (path === "/proc/3/status") return failing("ENOENT");
+        let done = false;
+        return Promise.resolve({ read: (buf: Buffer, at: number) => {
+          const n = done ? 0 : buf.write(STATUS, at);
+          done = true;
+          return Promise.resolve({ bytesRead: n });
+        }, close: () => Promise.resolve() });
+      },
+    };
+    const r = (await processList().handler({}, { cage } as never)) as unknown as { content: { text: string }[] };
+    assert.deepEqual(JSON.parse(r.content[0]?.text ?? ""), { visible: 3, unreadable: 1, shown: 1, processes: [{ pid: 2, ppid: 1, name: "mine", state: "S", uid: 1000, threads: 1, rss_kib: null }] });
+    const other = { ...cage, open: () => failing("EIO") };
+    await assert.rejects(processList().handler({}, { cage: other } as never), /EIO/, "any other failure fails the call");
   });
 });

@@ -95,12 +95,13 @@ export const DECLARED_SKIPS = Object.freeze({
   "packages/host-linux/test/files.test.ts": groups(
     group(
       offLinux,
+      "dir.list refuses a listing that would not fit in a result, naming the fix, rather than cut it short",
       "file.read reads a file whole, file.create creates one, dir.list lists a directory's names sorted",
       "a symbolic link planted inside the root that leads outside it is refused, for read, create and list, and nothing outside is read or written",
       "a link to a directory inside the root is admitted, since the cage judges the real path; a link at a listing's leaf is refused",
       "'..', an absolute path, a '.' segment, an empty one, a blank and an over-long path are refused by the handler before any reach, as the pinned schema refuses them",
       "file.create never overwrites: a path in use is refused and its file unchanged; a missing directory and an over-long text are refused",
-      "file.read refuses a file over 256 KiB and one that is not UTF-8; a missing file or directory is refused by name",
+      "file.read refuses a file over 248 KiB, one whose answer would not fit in a result once escaped, and one that is not UTF-8; a missing file or directory is refused by name",
     ),
   ),
   "packages/host-linux/test/node.test.ts": groups(
