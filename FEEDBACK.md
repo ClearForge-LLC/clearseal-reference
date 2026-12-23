@@ -80,3 +80,173 @@ names that are all digits, and the reach test holds it to those.
 A service tool is defined only when its list is set. A unit is drawn from the pinned list by the input schema's `enum`,
 never free text. The committed manifest (`pins/host-linux.json`) pins the defaults, so it holds the seven tools that need
 no unit; an operator who names units pins their own.
+
+## 1. Built
+
+`packages/host-linux`, a thin edition (N1): `definitions(settings)` and `configSchema`, declared in `package.json`
+(`clearseal.exports`), `"builtins": []`, type-only imports of the core through its entry. The supply-boundary check
+reports it clean, and the pin CLI approved its manifest in the core's locked-down child (`pins/host-linux.json`, seven
+tools).
+
+| Tool | Class | Domain | Untrusted · privacy |
+|---|---|---|---|
+| `host.status` | `read_only` | `fs:/proc/loadavg`, `fs:/proc/meminfo`, `fs:/proc/uptime` | no · no |
+| `network.summary` | `read_only` | `fs:/proc/net/dev`, `tcp`, `tcp6`, `udp`, `udp6` | no · no |
+| `disk.mounts` | `read_only` | `fs:/proc/self/mountinfo` | yes · no |
+| `process.list` | `read_only` | `fs:/proc` (F1) | yes · yes |
+| `file.read` | `read_only` | `fs:<root>` | yes · yes |
+| `file.create` | `owned_state`, create-only basis | `fs:<root>` | yes · no |
+| `dir.list` | `read_only` | `fs:<root>` | yes · yes |
+| `service.status` | `read_only` | `svc:` the read list | no · no |
+| `service.journal` | `read_only` | `svc:` the read list | yes · yes |
+| `service.restart` | `state_change`, `elevated` (F2) | `svc:` the restart list | no · no |
+
+- **No exec.** No tool names a program or an argument; the service tools name a unit, and the binding's fixed vectors
+  do the rest (§0.2). No tool is `arbitrary_exec`. Only `service.restart` is `elevated` (F2).
+- **Fine-grained.** Each tool does one thing; the only inputs are a path, a text, a unit, a line count, a span and a
+  process limit. No tool takes a mode, a program argument or a peer address.
+- **The fence is the core's cage.** The file tools open `<root>/<path>` through `cage.open` and list through
+  `cage.list`; a link that leads outside is refused by the cage (CNT-1 to CNT-15), and a path with a `.` or `..` segment,
+  an empty segment, a leading or trailing `/`, a character outside `[A-Za-z0-9._/-]` or more than 1,024 characters is
+  refused by the pinned schema and again by the handler. The patterns are flat (the core's validator refuses nested
+  quantifiers), so the path rule is two patterns, one under `not`.
+- **Create-only.** `file.create` opens with `wx`: a name in use, a link at the leaf included, is refused, never followed
+  or overwritten.
+- **Units from a list.** Each service tool's unit is an `enum` of its own list in the pinned schema, checked again by
+  the handler; its domain is that list as `svc:` entries in canonical order, so the cage refuses any other unit before
+  the binding runs (SYS-1). A bare template name fails the canonical grammar (A14), so a template is listed only as a
+  named instance.
+- **Bounds, refused not cut.** A kernel file over 4 MiB, a status file over 64 KiB, a file over 248 KiB and a directory
+  over 4,096 names each fail the call or are refused, naming the bound. Every answer is measured as the transport
+  measures a result, escapes included, against 248 KiB, and refused naming the fix when it would not fit (F5). Lists of
+  interfaces, sockets, mounts and processes are bounded and say how many there were (F8).
+- **The root setting.** `HOSTLINUX_ROOT` is absolute, canonical, free of control characters, and never in `/proc`,
+  `/sys` or `/dev` (F4).
+- **The journal backend** is the core's anchor (§0.3). `test/node.test.ts` starts this edition through the core's own
+  `clearseal-node` entry, under its lockdown flags, with `AUDIT_ANCHOR_SINK=stdout-journal`, `AUDIT_JOURNAL_MIRROR=on`
+  and its standard output a connected Unix socket that `JOURNAL_STREAM` names, as systemd connects one. The rows it
+  mirrored equal its log's lines, and `audit verify --anchor-journal` on what the socket received exits 0 (measured: 10
+  rows, 10 checkpoints, 0 rows after the last).
+- **Wiring.** The workspace and its build in `scripts/check.mjs`, the built package in the deletion runner, the
+  lockfile entry, the declared Linux skips, and the edition tests' source imports in `one-door.test.ts`'s row 10 list.
+  No core source changed.
+
+## 2. Finding · where · type · recommendation · decision-needed
+
+| # | Finding | Where | Type | Recommendation | Decision-needed |
+|---|---|---|---|---|---|
+| F1 | `process.list` cannot hold to single-file `/proc` roots: it must list `/proc`, and pids are not known when the domain is pinned, so its domain is `fs:/proc`, which reaches `/proc/<pid>/environ` and `cmdline` at the cage (§0.5). The handler opens only `/proc` and `/proc/<digits>/status`; the reach test and the `hostlinux-pid-filter` row hold it to that. Both reviews named it: the cage, the second layer, is missing for this one tool | `src/processes.ts` | WO mechanism vs its acceptance; Low (change review) | Built with `fs:/proc`. To close it: a core domain form for a listed directory with per-entry file roots (a core change, so not here), or drop `process.list` until there is one | **Yes**: keep `fs:/proc` with the handler and row as the guard, or drop the tool until the core can express it |
+| F2 | `service.restart` was `state_change`, not `elevated`: text any local party can write (journal lines, file text, process names) reaches the calling model through the node's own read tools, and could prompt a restart that no person approved | `src/services.ts` | Medium (change review); fixed | Now `elevated`: a node serving it needs an approval backend (CAP-7), and each restart answers pending until a person approves it or a window covers it. Tested end to end: pending with nothing spawned, approved by link, one restart, then `used`. Row `hostlinux-restart-elevated` | **Yes**: the WO names only the allowlist. Keep approval (built), or rule that the allowlist alone suffices |
+| F3 | A directory in the root swapped for a link during `file.create` can leave an empty file with the caller's name in an outside directory the service user can write. The cage refuses the call after the open and never writes content. Measured by the attacker: 1,786 empty files outside in 20,000 racing rounds through the cage, 20 in about 100 calls through the transport before the rate limit | core `containment/cage.ts` (open), `src/files.ts` | Low; core's stated limit (CNT-9 class, CNT-8 leaves a created file) | Stated in the README; closed by the edition OS cage (`-3002`, `openat2` `RESOLVE_BENEATH`). Needs a writer in the root, which the README says to rule out | No |
+| F4 | `HOSTLINUX_ROOT` accepted `/proc`, `/sys` and `/dev`: a root of `/proc` let `file.read` return the node's own environment and other processes' (attacker, reproduced with a real node) | `src/config.ts` | Low (operator setting); fixed | Refused at start in `/proc`, `/sys` or `/dev`, and with a control character. Row `hostlinux-kernel-root` | No |
+| F5 | Answers over the transport's 256 KiB result cap failed with its internal error, not the tool's refusal: escapes (a control character takes six bytes) made a 64 KiB file, a directory of 1,100 long names, or a long journal too large, and the README's 256 KiB was wrong | `src/read.ts`, `src/files.ts`, `src/services.ts` | Low; fixed | One bound for every answer, measured as the transport measures (escaped), at 248 KiB, refused naming the fix. It replaces the journal's raw-byte check (its row `hostlinux-journal-bytes` is removed, `hostlinux-answer-bound` added) and `file.read`'s separate 256 KiB | No |
+| F6 | On a `/proc` mounted `hidepid=1`, other users' pids are listed but their `status` does not open, and `process.list` failed the whole call (attacker, by reading; this host is `hidepid=invisible`) | `src/processes.ts` | Low; fixed | Such a pid is counted under `unreadable`, not listed; tested with a cage that answers `EACCES` | No |
+| F7 | A dangling link inside the root, pointing outside, answers "no file" when its target is absent and is refused when it exists: one bit about an outside path | core `resolveReal` | Low; stated | Stated in the README; needs a writer in the root | No |
+| F8 | `network.summary`, `disk.mounts` and `process.list` answer at most their bound and report the total; a local user with more than 1,000 sockets can push a listener out of the list shown | `src/network.ts`, `src/disk.ts` | Low (change review); stated | Kept: a summary that says how much it left out. The alternative is to refuse over the bound | Confirm |
+| F9 | A hard link or a mount inside the root is inside (the cage judges paths). Bind mounts were not testable: unprivileged user namespaces are refused here | the cage | Info; stated | Stated in the README | No |
+| F10 | A FIFO in the root is refused with "reached outside its containment domain" (the core's message for a non-regular file through the transport). It fails closed; the message misleads | core `transport` | Info | A core message change, outside this WO's fence | No |
+| F11 | Under the create race (F3), refused creates also left 2,460 empty files inside the root (the cage never unlinks by a name that may resolve elsewhere); those names are then taken | core `containment/cage.ts` | Info | As F3 | No |
+
+## 3. Tests
+
+Seven files in `packages/host-linux/test`, 50 tests, all passing on the build host:
+- `definitions.test.ts` (every platform): the tools per setting; each tool's class, flags and domain, every domain in
+  canonical order; no `arbitrary_exec` in any build or the committed manifest, only `service.restart` elevated; the
+  committed manifest admitted whole by the pin gate, and service tools without a re-pin refused as unpinned; a planted
+  `arbitrary_exec` tool refused at construction, by the exec switch and, with it off, by its domain; `service.restart`
+  refused without an approval backend; the path schema (`..`, `.`, absolute, empty segment, trailing `/`, blank,
+  backslash, 1,025 characters refused; `.profile`, `...`, `a..b`, 1,024 characters admitted); the unit enum (another
+  unit, case, suffix, option, another template instance, a bare template refused); the journal and process bounds; the
+  settings refused at start.
+- `parse.test.ts` (every platform): each parser on kernel text, strict decimals, counters and hex; RFC 5952 addresses;
+  the kernel-file bound; `hidepid=1`'s unreadable pids.
+- `reads.test.ts` (Linux): the four kernel reads on live `/proc`, each reaching only its pinned files; `/proc/self/environ`,
+  `cmdline` and `/proc/1/status` refused under each single-file domain; `process.list`'s limit, order and seven fields,
+  no command line.
+- `files.test.ts` (Linux): read, create and list; a link leading outside refused for each, nothing outside read or
+  written; a link inside admitted for read and refused at a listing's leaf; every malformed path refused by the handler
+  before any reach; create-only; the size, escape and UTF-8 refusals.
+- `services.test.ts` (systemd hosts; elsewhere each asserts the binding's refusal, SYS-2): status, journal and restart
+  through the pin gate, registry, approval service and transport with stub programs; the binding's fixed vectors;
+  off-list units, variants and options refused with nothing spawned; the handler and cage layers each shown alone;
+  restart pending, approved, run once; an alias refused even when approved; a read tool cannot restart.
+- `reach.test.ts` (Linux): the reach harness over every tool passes and names every sink; each tool with a domain entry
+  taken away goes red naming it; the service tools through the binding, red for a unit taken away.
+- `node.test.ts` (Linux): the end-to-end node on the journal anchor (§1).
+
+The Linux-only tests are declared skips (`scripts/declared-skips.mjs`); none returns early (the early-return rule is
+green). No test shows, restarts or reads a real unit.
+
+## 4. Deletion rows
+
+Twenty-eight rows (`hostlinux-*`), one hunk each, generated from the committed source and built in a scratch worktree
+before running. Every row went red by assertion under its stub, with every named test red (27 at one, one at two).
+They cover: the path schema's three parts and the handler's three re-checks; create-only; `file.create`'s text bound;
+`file.read`'s bound; the one answer bound; the kernel-file bound; the unit enum and its re-check; the journal's untrusted
+tag; no `arbitrary_exec`; `service.restart` elevated; the strict decimal, counter and hex parsers; the number re-check;
+the socket state filter; the pid filter; the process limit; single-file `/proc` roots; a domain naming every sink (the
+reach harness); the unit list's repeat and size checks; the kernel-root refusal. `hostlinux-journal-bytes` was added
+and then removed in this PR (F5: its check became the one answer bound, `hostlinux-answer-bound`). The coverage
+detector is green: every new test file is in a row.
+
+## 5. Adversarial pass
+
+A fresh subagent attacked with a valid token, using real nodes through the core's entry, the transport, and the cage
+directly, with stub programs for every service call. It wrote nothing in the repository. It found no way out of the
+root, no restart off the list, no smuggled argument and no secret through the process list or the journal: nothing
+Critical, High or Medium. Its Lows are F3 (reproduced), F4 (reproduced), F5 (reproduced), F6 (by reading) and F7
+(reproduced); its Infos F9 to F11. What held, in short:
+- **Paths:** every malformed path refused by the schema (`..`, `/`, `.`, empty and trailing segments, 1,025 characters,
+  control characters, `%2e`, backslash, look-alike Unicode, arrays, `null`, prototype keys); duplicate keys and lone
+  surrogates refused by the core's parser; the handler's re-check behind it.
+- **Links:** file and directory links leading outside, dangling links, relative and two-level links, links into
+  `/proc/self`: refused by the cage for read, create and list. Read and list races, 20,000 and 12,000 rounds: no outside
+  byte or name returned (O_NOFOLLOW and the post-open check).
+- **Units:** 34 spellings refused by the enum; each lower layer shown alone (handler, SYS-1, the service effect, the
+  binding's grammar); an alias refused by SYS-8, a read tool's restart by SYS-10; nothing spawned for any refusal.
+- **Arguments:** every spawn used the binding's fixed vectors; the journal's bounds refused at the schema and again by
+  SYS-6.
+- **Settings and pins:** malformed lists refused at the schema, at `definitions` or by A14; a node whose root differs
+  from its pin refused to start (drift).
+- **Secrets:** a process with a secret in its arguments and environment never showed it; a process naming itself with
+  a forged `Uid:` line got no field in (the kernel escapes it).
+Not testable here: bind mounts (no user namespaces), FUSE stalls, `hidepid=1`, real systemd.
+
+## 6. Change review
+
+The `clearforge-security-audit` change review (a read-only reviewer, no shell) returned five findings and two
+hardening items; none Critical or High, so nothing blocked. F2 (Medium) is fixed. F1, F3, F7 and F8 are above. The
+hardening items, both taken: `file.create` is now `untrusted_input_facing` (its text is the model's, as the teaching
+edition's create-only tool), and `dir.list` `privacy_sensitive`; re-pinned. Its threat-model notes: whether a
+non-elevated `state_change` tool may run unapproved beside tools feeding the model untrusted text (answered for this
+edition by F2), and that the README's "keep the root writable only by the service user" is the condition the stated
+limits rest on.
+
+Change review: 5 findings (0 blocking), 2 hardening, 3 threat-model updates.
+
+## 7. Reduction pass (diff)
+
+A fresh subagent asked the four questions of the package; it proposed four cuts and I took three:
+- `src/tools.ts` folded into `src/index.ts`, its only importer (one module fewer; the manifest's hashes unchanged);
+- the handle check in `services.ts` removed: the core's `cage.service` resolves the binding's handle or rejects, so
+  it could not fire, and no row named it;
+- the test helper's unused service-call parameter removed.
+
+Not taken: deleting the README's module table, which restates each `src/*.ts` header's clauses. It is prose, so it is
+the operator's to cut; listed here. Protected, kept: every handler re-check of what the pinned schema checks (path,
+text, unit, numbers, unit list, root), each with its own row. During the passes `file.read`'s 256 KiB bound and the
+journal's 192 KiB byte check also became the one answer bound (F5), and the journal's row with it.
+
+Reduction pass (diff): −19 net · 0 duplicates removed · 1 dead path removed · 1 module merged · 6 protected kept · 1 finding below (the module table, for the operator)
+
+## 8. Gates
+
+- **The full check (`scripts/check.mjs`)** on the build host: everything green except one rule, which the first run
+  caught: `node.test.ts`'s setup returned early off Linux. It now runs its setup only on Linux, with no return (the
+  early-return rule is green). Rerun on the branch as pushed: §9.
+- **Deletion:** the 28 rows red (§4), the coverage detector green, `rows.lock` in step.
+- **Leak gate** over the tree: clean. Test template instances use `app@i_1.service`, since an instance such as
+  an instance named with a plain word after the `@` reads as an address to its e-mail rule.
+- **Supply boundary:** `host-linux: clean`. **One door:** the edition tests' source imports listed in row 10.
+- **Pin:** `pins/host-linux.json` re-pinned through the locked-down child after each definition change; the test holds
+  the committed manifest to the definitions built with no setting.

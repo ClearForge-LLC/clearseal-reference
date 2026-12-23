@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/services.ts
 +++ b/packages/host-linux/src/services.ts
-@@ -47,7 +47,7 @@
+@@ -48,7 +48,7 @@
  /** The unit a handler was given, checked again against the tool's own list. */
  export function unitOf(args: Record<string, unknown>, units: readonly string[]): string {
    const unit = args["unit"];

@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/files.ts
 +++ b/packages/host-linux/src/files.ts
-@@ -37,7 +37,7 @@
+@@ -34,7 +34,7 @@
  /** The path a handler was given, checked again against the pinned pattern. */
  export function pathOf(args: Record<string, unknown>): string {
    const path = args["path"];

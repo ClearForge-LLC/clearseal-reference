@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/files.ts
 +++ b/packages/host-linux/src/files.ts
-@@ -44,7 +44,6 @@
+@@ -41,7 +41,6 @@
  const PATH_SCHEMA = {
    type: "string",
    minLength: 1,

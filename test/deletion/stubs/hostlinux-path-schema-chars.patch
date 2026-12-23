@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/files.ts
 +++ b/packages/host-linux/src/files.ts
-@@ -45,7 +45,6 @@
+@@ -42,7 +42,6 @@
    type: "string",
    minLength: 1,
    maxLength: MAX_PATH,

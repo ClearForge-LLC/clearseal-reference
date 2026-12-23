@@ -1,8 +1,8 @@
 --- a/packages/host-linux/src/processes.ts
 +++ b/packages/host-linux/src/processes.ts
-@@ -80,7 +80,6 @@
-       const pids = pidsOf(await ctx.cage.list(PROC));
+@@ -81,7 +81,6 @@
        const processes: Process[] = [];
+       let unreadable = 0;
        for (const pid of pids) {
 -        if (processes.length === limit) break;
          try {

@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/services.ts
 +++ b/packages/host-linux/src/services.ts
-@@ -62,7 +62,7 @@
+@@ -59,7 +59,7 @@
   *  The list has no repeat (`unitList`). */
  const domainOf = (units: readonly string[]): string[] => units.map((u) => `svc:${u}`).sort();
  

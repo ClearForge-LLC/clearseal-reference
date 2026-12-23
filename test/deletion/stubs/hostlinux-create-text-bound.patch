@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/files.ts
 +++ b/packages/host-linux/src/files.ts
-@@ -112,7 +112,7 @@
+@@ -110,7 +110,7 @@
      handler: async (args, ctx) => {
        const path = pathOf(args);
        const text = args["text"];

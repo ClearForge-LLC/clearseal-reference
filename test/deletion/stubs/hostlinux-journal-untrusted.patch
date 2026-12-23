@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/services.ts
 +++ b/packages/host-linux/src/services.ts
-@@ -104,7 +104,7 @@
+@@ -101,7 +101,7 @@
      },
      capability: {
        capability_class: "read_only",

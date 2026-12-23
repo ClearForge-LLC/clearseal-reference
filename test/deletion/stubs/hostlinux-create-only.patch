@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/files.ts
 +++ b/packages/host-linux/src/files.ts
-@@ -115,7 +115,7 @@
+@@ -113,7 +113,7 @@
        if (typeof text !== "string" || text.length > MAX_CREATE_CHARS) throw new Error("not a text");
        let handle;
        try {

@@ -20416,7 +20416,7 @@
     {
       "id": "hostlinux-file-read-bound",
       "section8": "Runtime input validation against the pinned schema; output size cap",
-      "control": "CSR-WO-3000: file.read refuses a file over 256 KiB, never answers part of it (the stub drops the size check, so the first 256 KiB are answered)",
+      "control": "CSR-WO-3000: file.read reads no more than a result could carry and refuses a larger file, naming the bound (the stub drops the size check)",
       "touches": [
         "packages/host-linux/src/files.ts"
       ],
@@ -20425,7 +20425,7 @@
         "packages/host-linux/test/files.test.ts"
       ],
       "mustFail": [
-        "file.read refuses a file over 256 KiB and one that is not UTF-8; a missing file or directory is refused by name"
+        "file.read refuses a file over 248 KiB, one whose answer would not fit in a result once escaped, and one that is not UTF-8; a missing file or directory is refused by name"
       ]
     },
     {
@@ -20474,21 +20474,6 @@
       ]
     },
     {
-      "id": "hostlinux-journal-bytes",
-      "section8": "Runtime input validation against the pinned schema; output size cap",
-      "control": "CSR-WO-3000: service.journal refuses an answer over 192 KiB, naming the fix (the stub drops the check)",
-      "touches": [
-        "packages/host-linux/src/services.ts"
-      ],
-      "stub": "stubs/hostlinux-journal-bytes.patch",
-      "tests": [
-        "packages/host-linux/test/services.test.ts"
-      ],
-      "mustFail": [
-        "service.journal refuses an answer over 192 KiB, naming the fix, rather than cut it short"
-      ]
-    },
-    {
       "id": "hostlinux-journal-untrusted",
       "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
       "control": "CSR-WO-3000: service.journal's lines are text any process logged, so the tool is tagged untrusted-input-facing (the stub tags it otherwise)",
@@ -20515,7 +20500,7 @@
         "packages/host-linux/test/definitions.test.ts"
       ],
       "mustFail": [
-        "no tool is arbitrary_exec or elevated, in any build of the definitions or in the committed manifest; none takes a mode argument"
+        "no tool is arbitrary_exec, in any build of the definitions or in the committed manifest; only service.restart is elevated; none takes a mode argument"
       ]
     },
     {
@@ -20681,6 +20666,53 @@
       ],
       "mustFail": [
         "a unit list that names a unit twice, has an empty name, or holds more than 64 units refuses start"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-elevated",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3000 F2: service.restart is elevated, so a node serving it needs an approval backend and each restart a person's approval or a window, since sibling tools hand the model text anyone can write (the stub tags it not elevated)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-elevated.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "service.restart is refused at construction where no approval backend is configured (CAP-7); the tools that need none are served"
+      ]
+    },
+    {
+      "id": "hostlinux-answer-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000 adversarial F-C: every answer is measured as the transport measures a result, escapes included, and refused naming the fix when it would not fit, never cut short and never left to the transport's internal error (the stub drops the check)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-answer-bound.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts",
+        "packages/host-linux/test/files.test.ts"
+      ],
+      "mustFail": [
+        "service.journal refuses an answer that would not fit in a result, naming the fix, rather than cut it short",
+        "dir.list refuses a listing that would not fit in a result, naming the fix, rather than cut it short"
+      ]
+    },
+    {
+      "id": "hostlinux-kernel-root",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 adversarial F-B: the file tools' root is refused in /proc, /sys or /dev, where file.read would reach every process's environment (the stub drops the check)",
+      "touches": [
+        "packages/host-linux/src/config.ts"
+      ],
+      "stub": "stubs/hostlinux-kernel-root.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "a root in /proc, /sys or /dev refuses start: the file tools would reach what the /proc tools are fenced from"
       ]
     }
   ]

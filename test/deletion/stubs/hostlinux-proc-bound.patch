@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/read.ts
 +++ b/packages/host-linux/src/read.ts
-@@ -51,7 +51,6 @@
+@@ -64,7 +64,6 @@
    const handle = await cage.open(path, "r");
    try {
      const bytes = await readUpTo(handle, max);

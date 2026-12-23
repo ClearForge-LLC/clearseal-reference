@@ -1,6 +1,6 @@
 --- a/packages/host-linux/src/read.ts
 +++ b/packages/host-linux/src/read.ts
-@@ -66,7 +66,7 @@
+@@ -79,7 +79,7 @@
  
  // A decimal as the kernel writes one: at most 15 integer digits, so the value is exact as a JavaScript number, and an
  // optional fraction.

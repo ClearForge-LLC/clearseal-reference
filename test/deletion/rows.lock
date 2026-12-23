@@ -1304,7 +1304,6 @@ hostlinux-file-read-bound
 hostlinux-proc-bound
 hostlinux-unit-enum
 hostlinux-unit-recheck
-hostlinux-journal-bytes
 hostlinux-journal-untrusted
 hostlinux-no-exec
 hostlinux-whole-number
@@ -1318,3 +1317,6 @@ hostlinux-single-file-roots
 hostlinux-domain-names-every-sink
 hostlinux-unit-list-repeat
 hostlinux-unit-list-max
+hostlinux-restart-elevated
+hostlinux-answer-bound
+hostlinux-kernel-root
