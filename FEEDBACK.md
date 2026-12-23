@@ -279,4 +279,8 @@ Reduction pass (diff): −19 net · 0 duplicates removed · 1 dead path removed 
   untouched. After it: 30 of 30 under the same cap, and 30 of 30 at six streams on four CPUs, every `WritableStream`
   line `read later/not held` at every k and every control `["CompressionStream"]`. The row naming the file
   (`lockdown-uncopied-globals`) is still red, both named tests by assertion.
-- The run on the fix: reported with the PR.
+- **A vacuous line, found at close-out.** The definitions test filtered the committed manifest's entries by
+  `capability_class`, which a manifest entry does not hold (it holds a name and a hash), so the line could not fail. It
+  now holds the committed manifest to the build with no setting, name and hash, and goes red when one hash changes
+  (shown); the tools it pins are the ones shown not to be `arbitrary_exec`. Row `hostlinux-no-exec` still red.
+- The run on the fixes: reported with the PR.

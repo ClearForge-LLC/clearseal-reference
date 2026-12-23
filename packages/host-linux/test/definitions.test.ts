@@ -72,8 +72,11 @@ void describe("CSR-WO-3000: the tools and their tags", () => {
   void it("no tool is arbitrary_exec, in any build of the definitions or in the committed manifest; only service.restart is elevated; none takes a mode argument", () => {
     for (const tools of [definitions({}), ALL]) for (const t of tools) assert.notEqual(t.capability.capability_class, "arbitrary_exec", t.name);
     assert.deepEqual(ALL.filter((t) => t.capability.elevated).map((t) => t.name), ["service.restart"]);
-    const committed = JSON.parse(readFileSync(join(REPO, "pins", "host-linux.json"), "utf8")) as { tools: { name: string; capability_class: string }[] };
-    assert.deepEqual(committed.tools.filter((t) => t.capability_class === "arbitrary_exec"), []);
+    // The manifest holds names and hashes only, so the committed one is held to the build with no setting by hash: each
+    // entry is a tool of definitions({}), which the line above shows is not arbitrary_exec.
+    const committed = JSON.parse(readFileSync(join(REPO, "pins", "host-linux.json"), "utf8")) as { tools: { name: string; tool_hash: string }[] };
+    const built = buildManifest({ tools: definitions({}) });
+    assert.deepEqual(committed.tools.map((t) => [t.name, t.tool_hash]), built.tools.map((t) => [t.name, t.tool_hash]));
     assert.equal(committed.tools.length, 7);
     // Fine-grained: every input property a tool takes, by name; none chooses an action.
     const inputs = Object.fromEntries(ALL.map((t) => [t.name, Object.keys(t.inputSchema["properties"] ?? {})]));
