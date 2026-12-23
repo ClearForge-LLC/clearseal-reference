@@ -64,6 +64,11 @@ const cageWith = (effects: Partial<CageEffects>, heard: RevokedUse[] = [], hook?
     hook ?? ((use) => heard.push(use)),
   );
 const settled = (p: Promise<unknown>): Promise<unknown> => p.then((v) => ({ resolved: v }), (e: unknown) => ({ rejected: e }));
+/** What a promise settled with, in words: an assertion over it prints no stack or live object of the core's. */
+const told = (p: Promise<unknown>): Promise<string> => p.then(
+  (v) => `resolved ${v === null || (typeof v !== "object" && typeof v !== "function") ? String(v) : String((v as { constructor?: { name?: unknown } }).constructor?.name)}`,
+  (e: unknown) => `rejected ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`,
+);
 
 void describe("CSR-WO-3004a round 2 (SYS-22): the gate", () => {
   void it("red-proof (F114): served by a locked-down node of the core's over HTTP, a handler's close answers nothing, so nothing is reconnected outside the domain; a handle of the process's own cannot replace the reads and writes every stream handle shares, and the refused reaches' rows still reach the audit stream", async () => {
@@ -94,8 +99,8 @@ void describe("CSR-WO-3004a round 2 (SYS-22): the gate", () => {
     const conn = await cage.connect("localhost", PORT);
     await conn.write("hello\n");
     const file = await cage.open(join(ROOT, "a.txt"), "r");
-    const answers = { socket: await settled(conn.close()), file: await settled(file.close()) };
-    assert.deepEqual(answers, { socket: { resolved: undefined }, file: { resolved: undefined } });
+    const answers = { socket: await told(conn.close()), file: await told(file.close()) };
+    assert.deepEqual(answers, { socket: "resolved undefined", file: "resolved undefined" });
     assert.deepEqual(heard, [], "nothing withheld: the close itself answers nothing");
   });
 
@@ -115,7 +120,8 @@ void describe("CSR-WO-3004a round 2 (SYS-22): the gate", () => {
   void it("handedCall: a method's answer the gate refuses is never handed; the call rejects with the withhold's error, and a withhold that throws is converted", async () => {
     const withheld = new CageWithheld({ kind: "fs", op: "read" });
     const live = handedCall(() => Promise.resolve(new Socket()), () => withheld);
-    assert.deepEqual(await settled(live()), { rejected: withheld });
+    const got = await settled(live());
+    assert.ok((got as { rejected?: unknown }).rejected === withheld, `the withhold's own error, not ${await told(live())}`);
     const thrown = await Promise.race([settled(handedCall(() => Promise.resolve(new Socket()), () => {
       throw new Error("the hook threw");
     })()), new Promise((resolve) => setTimeout(() => resolve({ hung: true }), 3000))]);
@@ -139,6 +145,9 @@ void describe("CSR-WO-3004a round 2 (SYS-22): the gate", () => {
       holdsSocket: mintedRecord({ s: new Socket() }),
       getter: mintedRecord(getter),
       prototype: mintedRecord(Object.create(Stats.prototype) as object),
+      // No mint but mintedBytes leaves what it mints unfrozen, and that one takes bytes alone: the gate refuses one a
+      // later mint might leave unfrozen.
+      unfrozen: mintedBytes({ a: 1 } as unknown as Uint8Array),
     };
     assert.deepEqual(Object.entries(yes).filter(([, v]) => !admitted(v)).map(([k]) => k), [], "admitted");
     assert.deepEqual(Object.entries(no).filter(([, v]) => admitted(v)).map(([k]) => k), [], "refused");

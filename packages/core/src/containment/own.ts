@@ -298,6 +298,8 @@ export function handedCall<A extends unknown[], R>(fn: (...args: A) => Promise<R
 
 /** What `withhold` answers, or what it threw: either way an error to hand, never a throw out of a settle. */
 function withheldBy(withhold: () => Error): unknown {
+  // belt-and-suspenders: no withhold the cage passes throws (#withheld hears the hook through #heard, which catches);
+  // this converts one that did, so the method still settles.
   try {
     return withhold();
   } catch (err) {
