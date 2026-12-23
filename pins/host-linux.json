@@ -1,0 +1,47 @@
+{
+  "manifest_version": 2,
+  "canonical_form_version": 3,
+  "generated_at": "2026-12-23T15:41:24.017Z",
+  "tools": [
+    {
+      "name": "dir.list",
+      "tool_hash": "893c15e65f635ce7b877e743df1651bd90c0c9e7eb75afe585d1dea7a23ecf5f"
+    },
+    {
+      "name": "disk.mounts",
+      "tool_hash": "47655b88d836d88e78fe25c936dd9832a310c4d93b2c74c9abe15198f237507a"
+    },
+    {
+      "name": "file.create",
+      "tool_hash": "b92b1881a3edd46e4a7743d7dba65073f960415e1867ffaba5b00414d38cd415"
+    },
+    {
+      "name": "file.read",
+      "tool_hash": "32bdd6c37dabd67647ff4adff278ca1ae6d14cfe5c5a68d5fac85dcf1bbdf624"
+    },
+    {
+      "name": "host.status",
+      "tool_hash": "eeb0eb7340b8b8da2c8a038d152be882b01dd4023a948b3f731987a2c1afb77e"
+    },
+    {
+      "name": "network.summary",
+      "tool_hash": "ac8929440064028e0e15f25865f241076235f3fb8d61e2309b7c8ac70bf9f864"
+    },
+    {
+      "name": "process.list",
+      "tool_hash": "3a07e8ce23a229f547d9da5cfff253e9c64bf95052d2229e9b2051aed297b57c"
+    }
+  ],
+  "resources": [],
+  "resource_templates": [],
+  "prompts": [],
+  "manifest_hash": "d1e08e8746e9729f267a860bb1a100a8e13f30d6d5b111e93e3b3de5b364e830",
+  "build": {
+    "commit": null,
+    "distribution_digest": null,
+    "signature": null,
+    "kid": null,
+    "key_valid_from": null,
+    "key_valid_to": null
+  }
+}

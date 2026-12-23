@@ -92,6 +92,42 @@ export const DECLARED_SKIPS = Object.freeze({
       "a node sent more FIFO reads than it has slots refuses every one inside the timeout and frees every slot",
     ),
   ),
+  "packages/host-linux/test/files.test.ts": groups(
+    group(
+      offLinux,
+      "file.read reads a file whole, file.create creates one, dir.list lists a directory's names sorted",
+      "a symbolic link planted inside the root that leads outside it is refused, for read, create and list, and nothing outside is read or written",
+      "a link to a directory inside the root is admitted, since the cage judges the real path; a link at a listing's leaf is refused",
+      "'..', an absolute path, a '.' segment and an empty one are refused by the handler before any reach, as the pinned schema refuses them",
+      "file.create never overwrites: a path in use is refused and its file unchanged; a missing directory is refused",
+      "file.read refuses a file over 256 KiB and one that is not UTF-8; a missing file or directory is refused by name",
+    ),
+  ),
+  "packages/host-linux/test/reach.test.ts": groups(
+    group(
+      offLinux,
+      "the kernel reads and the file tools reach only their declared sinks, and every sink they reach is named",
+      "each tool with an entry of its domain taken away goes red, naming the undeclared sink",
+      "the service tools reach only their declared units through the binding, and a unit taken from a domain goes red",
+    ),
+  ),
+  "packages/host-linux/test/node.test.ts": groups(
+    group(
+      offLinux,
+      "a caller with a valid token reads host state, and reads, lists and creates under the root",
+      "'..' and an absolute path are refused before the handler; a planted link leading outside is refused by the cage",
+      "the node's journal carries every row as its log holds it, and its checkpoints verify the log (AU-28, AU-29)",
+    ),
+  ),
+  "packages/host-linux/test/reads.test.ts": groups(
+    group(
+      offLinux,
+      "host.status, network.summary and disk.mounts read live /proc, each only the files its domain pins",
+      "under each single-file domain the cage refuses every other /proc file, the node's own environment first",
+      "process.list reads /proc's names and /proc/<pid>/status alone, lists at most its limit, in pid order",
+      "process.list answers no command line: each process has its seven fields only, and this test's own arguments appear nowhere",
+    ),
+  ),
   "packages/core/test/containment/systemd.test.ts": groups(
     group(
       offLinux,

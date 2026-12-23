@@ -158,8 +158,16 @@ const DYNAMIC: Record<string, readonly [number, string]> = {
   "spikes/2010-interop/probe.ts": [1, "not edition code: the protocol library"],
 };
 
-/** Section 17.0 row 10: static imports of the teaching edition's own source, first-party and reviewed with it. */
+/** Section 17.0 row 10: static imports of a first-party edition's own source by its own tests, reviewed with it: the
+ *  teaching edition's, and the Linux edition's (CSR-WO-3000). */
 const STATIC: Record<string, number> = {
+  "packages/host-linux/test/definitions.test.ts": 1,
+  "packages/host-linux/test/files.test.ts": 1,
+  "packages/host-linux/test/node.test.ts": 1,
+  "packages/host-linux/test/parse.test.ts": 5,
+  "packages/host-linux/test/reach.test.ts": 1,
+  "packages/host-linux/test/reads.test.ts": 1,
+  "packages/host-linux/test/services.test.ts": 1,
   "packages/teaching/test/exec-fixture.ts": 1,
   "packages/teaching/test/manifest.test.ts": 1,
   "packages/teaching/test/node.ts": 2,

@@ -1,0 +1,136 @@
+// network.summary: interfaces and bound sockets, from the kernel's /proc/net files (CSR-WO-3000 "The tools", FEEDBACK
+// §0.1).
+//
+// ClearSeal clauses it serves:
+// - Capability class `read_only` (N7), one `fs:` root per file it reads (the 2026-12-17 amendment).
+// - The amendment's "no opt-in modes": a socket's local address and port only. The peer's address is in the same
+//   line and is never read into an answer, and no tool adds it.
+// - `/proc/net` is the node's own network namespace (a link to `/proc/self/net`): the summary is what the node's
+//   process sees, stated in the README.
+
+import type { PinnableTool } from "@clearseal/core";
+
+import { answer, bounded, codeOf, counter, decimal, fieldsOf, hexValue, linesOf, readKernelText } from "./read.ts";
+
+export const NET_DEV = "/proc/net/dev";
+/** The socket tables, each with the state that means bound and waiting: TCP's LISTEN (0A), and for UDP an
+ *  unconnected socket (07, whose peer is all zeros). */
+export const SOCKET_TABLES = [
+  { proto: "tcp", path: "/proc/net/tcp", state: "0A" },
+  { proto: "tcp6", path: "/proc/net/tcp6", state: "0A" },
+  { proto: "udp", path: "/proc/net/udp", state: "07" },
+  { proto: "udp6", path: "/proc/net/udp6", state: "07" },
+] as const;
+
+/** At most this many interfaces and this many sockets are answered; each list says how many there were. */
+export const MAX_INTERFACES = 256;
+export const MAX_SOCKETS = 1000;
+
+export interface Interface {
+  name: string;
+  rx_bytes: string;
+  rx_packets: string;
+  tx_bytes: string;
+  tx_packets: string;
+}
+
+/** `/proc/net/dev`: each interface's received and sent bytes and packets, as exact decimal strings (they can pass
+ *  2^53). */
+export function parseNetDev(text: string): Interface[] {
+  const interfaces: Interface[] = [];
+  for (const line of linesOf(text).slice(2)) {
+    const colon = line.indexOf(":");
+    if (colon < 0) throw new Error("/proc/net/dev: a line with no interface name");
+    const name = line.slice(0, colon).trim();
+    const f = fieldsOf(line.slice(colon + 1));
+    interfaces.push({ name, rx_bytes: counter(f[0], `${name} rx_bytes`), rx_packets: counter(f[1], `${name} rx_packets`), tx_bytes: counter(f[8], `${name} tx_bytes`), tx_packets: counter(f[9], `${name} tx_packets`) });
+  }
+  return interfaces;
+}
+
+/** Four little-endian bytes of a hexadecimal word, in memory order. */
+function bytesOf(word: string): string[] {
+  return [word.slice(6, 8), word.slice(4, 6), word.slice(2, 4), word.slice(0, 2)];
+}
+
+/** An address as `/proc/net/tcp*` writes it: 8 hex digits for IPv4, 32 for IPv6 (four 32-bit words, each in the
+ *  host's byte order; this edition reads a little-endian host's). */
+export function addressOf(hex: string): string {
+  if (/^[0-9A-F]{8}$/.test(hex)) return bytesOf(hex).map((b) => String(hexValue(b, "an address byte"))).join(".");
+  if (!/^[0-9A-F]{32}$/.test(hex)) throw new Error("not an address as /proc/net writes one");
+  const bytes: string[] = [];
+  for (let i = 0; i < 32; i += 8) bytes.push(...bytesOf(hex.slice(i, i + 8)));
+  const groups: string[] = [];
+  for (let i = 0; i < 16; i += 2) groups.push(`${bytes[i] ?? ""}${bytes[i + 1] ?? ""}`.toLowerCase().replace(/^0{1,3}/, ""));
+  // RFC 5952: the longest run of two or more zero groups, the first if tied, becomes "::".
+  let start = -1;
+  let length = 0;
+  for (let i = 0; i < 8; ) {
+    let j = i;
+    while (j < 8 && groups[j] === "0") j++;
+    if (j - i > length && j - i >= 2) {
+      start = i;
+      length = j - i;
+    }
+    i = j === i ? i + 1 : j;
+  }
+  if (start < 0) return groups.join(":");
+  return `${groups.slice(0, start).join(":")}::${groups.slice(start + length).join(":")}`;
+}
+
+export interface Socket {
+  proto: string;
+  address: string;
+  port: number;
+  uid: number;
+}
+
+/** The bound sockets of one table: its local address, port and owner, never its peer. */
+export function parseSockets(text: string, proto: string, state: string): Socket[] {
+  const sockets: Socket[] = [];
+  for (const line of linesOf(text).slice(1)) {
+    // sl, local_address, rem_address, st, tx_queue:rx_queue, tr:tm->when, retrnsmt, uid, ...
+    const f = fieldsOf(line);
+    if (f[3] !== state) continue;
+    const [address, port] = (f[1] ?? "").split(":");
+    sockets.push({ proto, address: addressOf(address ?? ""), port: hexValue(port, "a port"), uid: decimal(f[7], "a uid") });
+  }
+  return sockets;
+}
+
+/** The network.summary definition. */
+export function networkSummary(): PinnableTool {
+  return {
+    name: "network.summary",
+    description: "Reports the host's network interfaces with their byte and packet counts, and the TCP and UDP sockets bound and waiting, by local address and port only (never a peer's address), as the node's own network namespace sees them. It changes nothing.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    capability: {
+      capability_class: "read_only",
+      untrusted_input_facing: false,
+      scope: "network",
+      privacy_sensitive: false,
+      recoverability_basis: null,
+      elevated: false,
+      containment_domain: [`fs:${NET_DEV}`, ...SOCKET_TABLES.map((t) => `fs:${t.path}`)],
+    },
+    handler: async (_args, ctx) => {
+      const interfaces = bounded(parseNetDev(await readKernelText(ctx.cage, NET_DEV)), MAX_INTERFACES);
+      const sockets: Socket[] = [];
+      const unavailable: string[] = [];
+      for (const table of SOCKET_TABLES) {
+        let text: string;
+        try {
+          text = await readKernelText(ctx.cage, table.path);
+        } catch (err) {
+          // A kernel without IPv6 writes no tcp6 or udp6 table: said, never mistaken for no sockets.
+          if (codeOf(err) !== "ENOENT") throw err;
+          unavailable.push(table.proto);
+          continue;
+        }
+        sockets.push(...parseSockets(text, table.proto, table.state));
+      }
+      const listening = bounded(sockets, MAX_SOCKETS);
+      return answer({ interfaces: { total: interfaces.total, shown: interfaces.shown, list: interfaces.items }, sockets: { total: listening.total, shown: listening.shown, list: listening.items }, unavailable });
+    },
+  };
+}

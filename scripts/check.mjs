@@ -32,11 +32,11 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name, value]
 const tsc = (dir, /** @type {string} */ project) => ({ name: `tsc -p ${join(dir, project)}`, cwd: join(ROOT, dir), entry: TSC, args: ["-p", project] });
 /** @param {string} glob */
 const tests = (glob) => ({ name: `test ${glob}`, entry: RUNNER, args: glob === "" ? [] : [glob] });
-const WORKSPACES = ["packages/core", "packages/teaching", "spikes/0100-protocol", "spikes/0102-envelope", "spikes/0101-approval"];
+const WORKSPACES = ["packages/core", "packages/teaching", "packages/host-linux", "spikes/0100-protocol", "spikes/0102-envelope", "spikes/0101-approval"];
 /** The dist directory a workspace's build replaces, removed first, as its build script did. */
 const clean = (/** @type {string} */ dir) => ({ name: `remove ${dir}/dist`, run: () => rmSync(join(ROOT, dir, "dist"), { recursive: true, force: true }) });
 
-const BUILD = [clean("packages/core"), tsc("packages/core", "tsconfig.build.json"), clean("packages/teaching"), tsc("packages/teaching", "tsconfig.build.json"), ...WORKSPACES.slice(2).map((d) => tsc(d, "tsconfig.json"))];
+const BUILD = [clean("packages/core"), tsc("packages/core", "tsconfig.build.json"), clean("packages/teaching"), tsc("packages/teaching", "tsconfig.build.json"), clean("packages/host-linux"), tsc("packages/host-linux", "tsconfig.build.json"), ...WORKSPACES.slice(3).map((d) => tsc(d, "tsconfig.json"))];
 
 /** @type {Readonly<Record<string, readonly Step[]>>} */
 const GATES = {
