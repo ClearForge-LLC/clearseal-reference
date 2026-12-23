@@ -1,11 +1,11 @@
 {
   "manifest_version": 2,
   "canonical_form_version": 3,
-  "generated_at": "2026-12-23T15:41:24.017Z",
+  "generated_at": "2026-12-23T16:02:57.116Z",
   "tools": [
     {
       "name": "dir.list",
-      "tool_hash": "893c15e65f635ce7b877e743df1651bd90c0c9e7eb75afe585d1dea7a23ecf5f"
+      "tool_hash": "7714ab83d9631429f3d995119f39e1dbfb0e956b534b9567c940c78b5f3148d2"
     },
     {
       "name": "disk.mounts",
@@ -13,7 +13,7 @@
     },
     {
       "name": "file.create",
-      "tool_hash": "b92b1881a3edd46e4a7743d7dba65073f960415e1867ffaba5b00414d38cd415"
+      "tool_hash": "f07af3ec68f3a316235069e11d379233e8d17d7bbbe6a321cdca327fbb314849"
     },
     {
       "name": "file.read",
@@ -35,7 +35,7 @@
   "resources": [],
   "resource_templates": [],
   "prompts": [],
-  "manifest_hash": "d1e08e8746e9729f267a860bb1a100a8e13f30d6d5b111e93e3b3de5b364e830",
+  "manifest_hash": "13f2b15e2cecb80a1375a1ef9d8beb04c4fdb467e24f659c609bd680c3eef0ca",
   "build": {
     "commit": null,
     "distribution_digest": null,

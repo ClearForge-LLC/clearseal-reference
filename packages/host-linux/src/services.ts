@@ -7,8 +7,11 @@
 // - A unit is drawn from a pinned list, never free text: the input schema's `enum` is the list, each handler checks it
 //   again, and the core's cage refuses any unit not in the tool's pinned `svc:` domain before its binding runs (SYS-1).
 // - service.restart is `state_change` and its containment domain *is* the restart list (architecture §3.3). Its input
-//   is the caller's choice from that list, so it is not untrusted-input-facing and carries no Rule-of-Two obligation
-//   (CAP-2); the core refuses a restart to any `read_only` tool (SYS-10), so the two read tools cannot restart.
+//   is the caller's choice from that list, so it is not untrusted-input-facing (CAP-2). It is `elevated`, so a node
+//   that serves it needs an approval backend (CAP-7) and each restart a person's approval or a window: the node's other
+//   tools hand the calling model text anyone can write (journal lines, file text, process names), and that text must
+//   not be able to restart a service on its own (FEEDBACK F2). The core refuses a restart to any `read_only` tool
+//   (SYS-10), so the two read tools cannot restart.
 // - service.journal's lines are untrusted text (any process on the host logs them) and may carry secrets a program
 //   logged: `untrusted_input_facing` and `privacy_sensitive` are both true. Its bounds (lines, seconds) are pinned in
 //   its schema, checked again here, and checked again by the binding (SYS-6).
@@ -128,7 +131,7 @@ export function serviceJournal(units: readonly string[]): PinnableTool {
 export function serviceRestart(units: readonly string[]): PinnableTool {
   return {
     name: "service.restart",
-    description: "Restarts one systemd service on the operator's restart list, then reports its state. Any other unit is refused before anything runs.",
+    description: "Restarts one systemd service on the operator's restart list, then reports its state. Each restart waits for a person's approval (or a window the operator opened). Any other unit is refused before anything runs.",
     inputSchema: { type: "object", properties: { unit: unitSchema(units, "units the operator lets this node restart") }, required: ["unit"], additionalProperties: false },
     capability: {
       capability_class: "state_change",
@@ -136,7 +139,7 @@ export function serviceRestart(units: readonly string[]): PinnableTool {
       scope: "services",
       privacy_sensitive: false,
       recoverability_basis: null,
-      elevated: false,
+      elevated: true,
       containment_domain: domainOf(units),
     },
     handler: async (args, ctx) => {

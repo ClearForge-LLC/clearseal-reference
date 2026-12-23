@@ -8,11 +8,15 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 
+import { ApprovalService } from "../../core/src/approval/service.ts";
+import { MemoryNotifier } from "../../core/src/approval/notifier.ts";
+import { DEFAULT_APPROVAL } from "../../core/src/approval/settings.ts";
 import { recordingCageFactory, withService } from "../../core/src/containment/cage.ts";
 import { type SystemdBinding, systemdService, vectorFor } from "../../core/src/containment/systemd.ts";
 import type { PinnableTool } from "../../core/src/pinning/manifest.ts";
 import { DEFAULT_LIMITS } from "../../core/src/transport/config.ts";
 import { compileSchema } from "../../core/src/transport/schema.ts";
+import { APPROVAL_META } from "../../core/src/transport/dispatch.ts";
 import { startTransport } from "../../core/src/transport/server.ts";
 import { pinForTest } from "../../core/test/fixtures/pin.ts";
 import { modern, TestBearerVerifier } from "../../core/test/transport/helpers.ts";
@@ -25,20 +29,35 @@ const READ = "web.service,big.service,alias.service";
 const RESTART = "web.service,alias.service";
 const SINCE = (seconds: number): number => Math.floor(NOW / 1000) - seconds;
 
-/** A node's registry and transport over the edition's tools, with the stub binding behind every cage. */
+/** A node's registry and transport over the edition's tools, with the stub binding behind every cage, and an approval
+ *  service with its listener on loopback, since service.restart is elevated (CAP-7). */
 async function serving(binding: SystemdBinding, tools: readonly PinnableTool[] = definitions({ HOSTLINUX_UNITS: READ, HOSTLINUX_RESTART_UNITS: RESTART })) {
   const audits: Record<string, unknown>[] = [];
-  const registry = pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
-  const t = await startTransport({ registry, serverInfo: { name: "host-linux-test", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), audit: (e, f) => {
+  const audit = (e: string, f: Record<string, unknown>): void => {
     if (e === "service-call") audits.push(f);
-  } });
-  const callTool = async (name: string, args: Record<string, unknown>): Promise<{ isError: boolean; text: string; status: number }> => {
-    const r = await modern(t, "tools/call", { name, arguments: args });
-    const body = JSON.parse(r.text) as { result?: { isError?: boolean; content?: { text: string }[] }; error?: { message: string } };
-    if (body.error !== undefined) return { isError: true, text: body.error.message, status: r.status };
-    return { isError: body.result?.isError === true, text: (body.result?.content ?? []).map((c) => c.text).join(""), status: r.status };
   };
-  return { callTool, audits, close: () => t.close() };
+  const notifier = new MemoryNotifier();
+  const approval = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", host: "127.0.0.1", port: 0 }, notifier, clock: () => Date.now(), audit, listens: true });
+  const registry = pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
+  const t = await startTransport({ registry, serverInfo: { name: "host-linux-test", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), approval, audit });
+  const callTool = async (name: string, args: Record<string, unknown>, requestId?: string): Promise<{ isError: boolean; text: string; status: number; approval?: { status?: string; requestId?: string } }> => {
+    const r = await modern(t, "tools/call", { name, arguments: args }, requestId === undefined ? {} : { meta: { [APPROVAL_META]: { requestId } } });
+    const body = JSON.parse(r.text) as { result?: { isError?: boolean; content?: { text: string }[]; _meta?: Record<string, unknown> }; error?: { message: string } };
+    if (body.error !== undefined) return { isError: true, text: body.error.message, status: r.status };
+    const pending = body.result?._meta?.[APPROVAL_META] as { status?: string; requestId?: string } | undefined;
+    return { isError: body.result?.isError === true, text: (body.result?.content ?? []).map((c) => c.text).join(""), status: r.status, ...(pending === undefined ? {} : { approval: pending }) };
+  };
+  /** Approves the n-th request through its confirm link, as the person the notifier reached: shown first (APR-38). */
+  const approve = async (index: number): Promise<void> => {
+    const n = notifier.sent[index];
+    assert.ok(n !== undefined && t.approvalUrl !== undefined, "the approver was notified");
+    const token = n.link.split("/").pop() ?? "";
+    for (const decision of ["show", "approve"]) {
+      const res = await fetch(`${t.approvalUrl}/approval/link/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: n.code, decision }) });
+      assert.equal(res.status, 200, await res.text());
+    }
+  };
+  return { callTool, approve, audits, close: () => t.close() };
 }
 
 void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the core's binding", () => {
@@ -128,14 +147,19 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
     assert.deepEqual(s.argv(), []);
   });
 
-  void it("service.restart shows the unit, restarts it, and shows it again; the read tools cannot restart (SYS-10)", async () => {
+  void it("service.restart waits for a person's approval, nothing run; approved, it shows the unit, restarts it and shows it again, once; the read tools cannot restart (SYS-10)", async () => {
     if (!SERVES) return refusedHere();
     const s = stubSystemd();
     const node = await serving(s.binding);
     try {
-      const r = await node.callTool("service.restart", { unit: "web.service" });
+      const pending = await node.callTool("service.restart", { unit: "web.service" });
+      assert.equal(pending.approval?.status, "pending", pending.text);
+      assert.deepEqual(s.argv(), [], "nothing ran before the approval");
+      await node.approve(0);
+      const r = await node.callTool("service.restart", { unit: "web.service" }, pending.approval.requestId);
       assert.equal(r.isError, false, r.text);
       assert.deepEqual(JSON.parse(r.text), { unit: "web.service", restarted: true, status: { id: "web.service", loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 } });
+      assert.equal((await node.callTool("service.restart", { unit: "web.service" }, pending.approval.requestId)).approval?.status, "used", "one approval, one restart");
     } finally {
       await node.close();
     }
@@ -146,12 +170,14 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
     assert.equal(s.argv().length, 3, "the read tool's restart never ran");
   });
 
-  void it("a unit on the restart list that systemd names otherwise (an alias) is refused, and never restarted (SYS-8)", async () => {
+  void it("a unit on the restart list that systemd names otherwise (an alias) is refused even when approved, and never restarted (SYS-8)", async () => {
     if (!SERVES) return refusedHere();
     const s = stubSystemd();
     const node = await serving(s.binding);
     try {
-      const r = await node.callTool("service.restart", { unit: "alias.service" });
+      const pending = await node.callTool("service.restart", { unit: "alias.service" });
+      await node.approve(0);
+      const r = await node.callTool("service.restart", { unit: "alias.service" }, pending.approval?.requestId);
       assert.ok(r.isError, r.text);
     } finally {
       await node.close();

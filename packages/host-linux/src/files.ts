@@ -102,7 +102,7 @@ export function fileCreate(root: string): PinnableTool {
     },
     capability: {
       capability_class: "owned_state",
-      untrusted_input_facing: false,
+      untrusted_input_facing: true,
       scope: "files",
       privacy_sensitive: false,
       recoverability_basis: "create-only: a call adds a new file and never overwrites or removes one",
@@ -141,7 +141,7 @@ export function dirList(root: string): PinnableTool {
       capability_class: "read_only",
       untrusted_input_facing: true,
       scope: "files",
-      privacy_sensitive: false,
+      privacy_sensitive: true,
       recoverability_basis: null,
       elevated: false,
       containment_domain: [`fs:${root}`],

@@ -56,8 +56,8 @@ function callTool(name: string, args: Record<string, unknown>): Promise<{ status
 }
 const textOf = (r: Awaited<ReturnType<typeof callTool>>): string => (r.json.result?.content ?? []).map((c) => c.text).join("");
 
-before(async () => {
-  if (ONLY_LINUX !== false) return;
+/** Starts the node, its journal socket and its issuer: on Linux only, where the tests that use them run. */
+async function startNode(): Promise<void> {
   issuer = await TestIssuer.start();
   ({ root, outside } = freshRoot());
   writeFileSync(`${root}/notes.txt`, "hello");
@@ -98,6 +98,10 @@ before(async () => {
     }
   }
   assert.ok(port > 0, `the node did not start:\n${stderr}\n${received}`);
+}
+
+before(async () => {
+  if (ONLY_LINUX === false) await startNode();
 });
 
 after(async () => {

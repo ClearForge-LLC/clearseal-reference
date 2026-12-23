@@ -31,7 +31,7 @@ only editions you would run as the node's own code. Running each edition in a pr
 | `dir.list` | `read_only` | `fs:<root>` | the names in one directory under the root, sorted; the root itself when no path is given | 4,096 names; a larger directory is refused (the core's CNT-15) |
 | `service.status` | `read_only` | `svc:` each unit of `HOSTLINUX_UNITS` | one listed unit's id, load, active and sub-state, and main pid | — |
 | `service.journal` | `read_only` | `svc:` each unit of `HOSTLINUX_UNITS` | the unit's most recent journal lines | `lines` 1 to 1,000 (default 100), `since_seconds` 1 to 604,800 (default 3,600); an answer over 192 KiB is refused, naming the fix |
-| `service.restart` | `state_change` | `svc:` each unit of `HOSTLINUX_RESTART_UNITS` | restarts one listed unit, then reports its state | the restart list is its whole domain |
+| `service.restart` | `state_change`, `elevated` | `svc:` each unit of `HOSTLINUX_RESTART_UNITS` | restarts one listed unit, then reports its state, once a person has approved that restart (or within a window the operator opened) | the restart list is its whole domain |
 
 A path is relative to the root: letters, digits, `.`, `_`, `-` and `/`, at most 1,024 characters, never a `.` or `..`
 segment, an empty segment, or a leading or trailing `/`. The pinned input schema refuses any other path before the
@@ -41,8 +41,14 @@ The two read tools cannot restart (SYS-10). The binding refuses a unit that syst
 (SYS-8).
 
 **Untrusted output.** Text another party wrote is tagged `untrusted_input_facing`: process names, mount sources, file
-text, directory names and journal lines. Output that may hold secrets (journal lines, file text, the process list) is
-tagged `privacy_sensitive`. A model reading these tools' answers should treat them as data, never as instructions.
+text, directory names and journal lines, and `file.create`'s text, which the calling model chose. Output that may hold
+secrets (journal lines, file text, directory names, the process list) is tagged `privacy_sensitive`. A model reading
+these tools' answers should treat them as data, never as instructions.
+
+**A restart waits for a person.** Because those tools hand the calling model text anyone on the host can write,
+`service.restart` is `elevated`: a node that serves it refuses to start without an approval backend
+(`APPROVAL_BACKEND=listener`, CAP-7), and each restart answers `pending` until a person approves it, or runs within a
+window the operator opened for it (`packages/core/src/approval/RULES.md`, `packages/core/src/ceiling/RULES.md`).
 
 ## Settings
 
@@ -106,9 +112,24 @@ verifies the log against what that socket received.
 - **The network namespace is the node's own.** `/proc/net` describes the namespace the node runs in: under a private
   network namespace, `network.summary` shows that namespace, not the host's.
 - **IPv6 addresses assume a little-endian host,** as `/proc/net/tcp6` writes each 32-bit word in host order.
+- **A directory swapped for a link while a call runs.** The cage judges a path, then opens it; Node has no open
+  resolved beneath a directory (`openat2` with `RESOLVE_BENEATH`). Someone who can write in the root and swaps a
+  directory for a link between the two can have `file.create` make an empty file, with the name the call gave, in a
+  directory outside the root that the service user can write; the cage then refuses the call, but the empty file
+  stays (the cage never unlinks by a name that may resolve elsewhere, CNT-8's rule). A read through such a swap is
+  refused after the open, by the cage's check of the descriptor's real path. This is the core's in-process cage's
+  stated limit (containment/RULES.md, CNT-9, and `cage.ts`'s open); the edition OS cage (CSR-WO-3002) closes it.
+- **A missing file and a refused one answer differently.** A dangling link inside the root that points outside is
+  judged by where it points, so `file.read` through it answers "no file" when the target is absent and is refused when
+  it exists: one bit about a path outside the root the service user can see. Like the swap above, this needs someone
+  who can write links into the root.
+- **Lists are bounded, and say so.** `network.summary`, `disk.mounts` and `process.list` answer at most their bound and
+  report the total. A local user who opens more than 1,000 sockets can push a listener out of the list shown; the
+  total still counts it.
 - **A hard link inside the root is inside.** The cage judges the path it opens (CNT-1 to CNT-15): a symbolic link that
   leads outside is refused, for read, create and list, but a hard link to an outside file, planted in the root by
-  someone who can write there, is a file in the root. Keep the root writable only by the service user.
+  someone who can write there, is a file in the root. Keep the root writable only by the service user: each limit in
+  this list that needs a writer in the root is closed by that.
 - **`file.create` writes under `owned_state`.** It creates; the operator removes. A file it made is not removed by any
   tool here.
 

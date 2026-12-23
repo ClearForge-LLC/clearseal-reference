@@ -55,17 +55,18 @@ void describe("CSR-WO-3000: the tools and their tags", () => {
       "disk.mounts": [true, false, false],
       "process.list": [true, true, false],
       "file.read": [true, true, false],
-      "file.create": [false, false, false],
-      "dir.list": [true, false, false],
+      "file.create": [true, false, false],
+      "dir.list": [true, true, false],
       "service.status": [false, false, false],
       "service.journal": [true, true, false],
-      "service.restart": [false, false, false],
+      "service.restart": [false, false, true],
     });
     assert.equal(toolNamed(ALL, "file.create").capability.recoverability_basis, "create-only: a call adds a new file and never overwrites or removes one");
   });
 
-  void it("no tool is arbitrary_exec or elevated, in any build of the definitions or in the committed manifest; none takes a mode argument", () => {
+  void it("no tool is arbitrary_exec, in any build of the definitions or in the committed manifest; only service.restart is elevated; none takes a mode argument", () => {
     for (const tools of [definitions({}), ALL]) for (const t of tools) assert.notEqual(t.capability.capability_class, "arbitrary_exec", t.name);
+    assert.deepEqual(ALL.filter((t) => t.capability.elevated).map((t) => t.name), ["service.restart"]);
     const committed = JSON.parse(readFileSync(join(REPO, "pins", "host-linux.json"), "utf8")) as { tools: { name: string; capability_class: string }[] };
     assert.deepEqual(committed.tools.filter((t) => t.capability_class === "arbitrary_exec"), []);
     assert.equal(committed.tools.length, 7);
@@ -84,11 +85,16 @@ void describe("CSR-WO-3000: the tools and their tags", () => {
     assert.deepEqual(gate.admit({ tools: ALL }).refused.map((r) => [r.name, r.reason]), [["service.status", "unpinned"], ["service.journal", "unpinned"], ["service.restart", "unpinned"]]);
   });
 
+  void it("service.restart is refused at construction where no approval backend is configured (CAP-7); the tools that need none are served", () => {
+    assert.throws(() => pinForTest(ALL, compileSchema, DEFAULT_LIMITS), /service\.restart.*elevated requires an approval backend; none is configured/);
+    assert.doesNotThrow(() => pinForTest(definitions({ HOSTLINUX_UNITS: "web.service" }), compileSchema, DEFAULT_LIMITS));
+  });
+
   void it("a planted arbitrary_exec tool beside the edition's is refused at construction: by the exec switch, and with it off by its domain", () => {
     const exec: PinnableTool = { ...toolNamed(ALL, "service.restart"), name: "host.exec", capability: { ...toolNamed(ALL, "service.restart").capability, capability_class: "arbitrary_exec", containment_domain: null } };
-    assert.throws(() => pinForTest([...ALL, exec], compileSchema, DEFAULT_LIMITS, true, { execToolsForbidden: true }), /tool "host\.exec": arbitrary_exec is refused while EXEC_TOOLS_FORBIDDEN is on \(N7\)/);
+    assert.throws(() => pinForTest([...ALL, exec], compileSchema, DEFAULT_LIMITS, true, { execToolsForbidden: true, approvalBackend: "configured" }), /tool "host\.exec": arbitrary_exec is refused while EXEC_TOOLS_FORBIDDEN is on \(N7\)/);
     const contained = { ...exec, capability: { ...exec.capability, containment_domain: ["svc:web.service"] } };
-    assert.throws(() => pinForTest([...ALL, contained], compileSchema, DEFAULT_LIMITS, true, { execToolsForbidden: false }), /tool "host\.exec": arbitrary_exec is refused a containment domain \(N7\)/);
+    assert.throws(() => pinForTest([...ALL, contained], compileSchema, DEFAULT_LIMITS, true, { execToolsForbidden: false, approvalBackend: "configured" }), /tool "host\.exec": arbitrary_exec is refused a containment domain \(N7\)/);
   });
 });
 
