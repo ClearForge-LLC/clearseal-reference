@@ -1,6 +1,6 @@
 # CSR-WO-3004a — Copies at the cage's native boundary, frozen data back
 
-> **Status: round 3 built and parked (FEEDBACK §23); round 2 in §22, round 1 in §21.** Started on the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`)
+> **Status: merged `ec7ec6c` (PR #168, 2026-12-23) on the gate's ruling, after three rounds, a sixth outside review and its re-check (FEEDBACK §21 to §23).** No High or Medium within reach of a remote caller or an honestly written edition was open at merge; what needs a deliberately hostile edition is a stated limit, carried to the backlog work order for editions in their own process (`CSR-WO-3005`, proposed). Started on the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`)
 > merged. It is that work order's thirteenth round, run as a work order of its own. No release until it lands. Its
 > adversarial pass found that the lockdown alone did not hold the class against Node's own asynchronous work (F106);
 > the gate ruled the consumers deleted and the inventory made fail-closed, which item 4 builds. A fifth outside review

@@ -1,6 +1,6 @@
 # CSR-WO-3004 — Edition lockdown
 
-> **Status: built with its R1, then stopped at R1's flag-and-stop; parked for the gate and the external red team.** Started on the gate's go of
+> **Status: merged `2030f22` (PR #167, 2026-12-22) on the gate's ruling, after twelve rounds and their outside reviews; its thirteenth round ran as `CSR-WO-3004a` (merged `ec7ec6c`).** Earlier status, kept for the record: built with its R1, then stopped at R1's flag-and-stop; parked for the gate and the external red team. Started on the gate's go of
 > 2026-12-20, after the outside review of `v0.3.0-rc.1`. It stopped twice, on item 8 and on edition routes its
 > adversarial pass found the lockdown does not close. The gate ruled on 2026-12-21: item 8 is built in `CSR-WO-3000`,
 > because `Delegate=yes` on the release unit is no new privilege; the routes are fixed in R1 (below). R1's own

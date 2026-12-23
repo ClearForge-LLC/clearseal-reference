@@ -53,6 +53,13 @@ public issue or pull request for a vulnerability.
   `/proc/self/mountinfo` refuses at start the layouts it can read (RULES RI-39), as a diagnostic.
   Reports about the limits are welcome but are not new findings.
 
+- **Installed edition code is trusted code.** An edition, its dependencies included, runs in the node's own
+  process. The supply boundary (the static rules checked before anything loads) and the lockdown (code from strings
+  refused, shared built-ins frozen, what the cage hands back copied and frozen) are defense in depth against a
+  hostile edition, not a trust boundary: install only editions you would run as the node's own code
+  ([`docs/architecture.md`](docs/architecture.md) §4). Running each edition in a process of its own is planned work.
+  Reports that need a deliberately hostile installed edition are welcome as hardening, not as vulnerabilities.
+
 ## Scope
 
 In scope: this reference implementation, meaning the core and its editions as they appear in this
