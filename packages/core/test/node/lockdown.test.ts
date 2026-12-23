@@ -18,7 +18,7 @@ import process from "node:process";
 
 import { CAGE_ERRORS } from "../../src/containment/cage.ts";
 import { ServiceRefusal } from "../../src/containment/systemd.ts";
-import { DETACHING_METHODS, NETWORK_GLOBALS, PROCESS_GLOBALS, UNCOPIED_BYTE_GLOBALS } from "../../src/node/lockdown.ts";
+import { DETACHING_METHODS, GLOBAL_CLASSES, NETWORK_GLOBALS, NO_INSTANCE, permittedInstances, PROCESS_GLOBALS, UNCOPIED_BYTE_GLOBALS } from "../../src/node/lockdown.ts";
 import { startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
@@ -374,12 +374,41 @@ void describe("CSR-WO-3004: the node's lockdown (NODE-2, NODE-3)", () => {
     const errorUnfrozen = lockdownAfter("const freeze = Object.freeze; Object.freeze = (o) => (typeof o === 'function' && o.name === 'ServiceRefusal' ? o : freeze(o));");
     // The lockdown's layer alone: the freeze the core's modules make of their error classes at load does nothing here.
     const systemd = JSON.stringify(new URL("../../src/containment/systemd.ts", import.meta.url).href);
-    const classesAlone = lockdownAfter(`const freeze = Object.freeze; let skip = true; const names = ["CageRevoked", "CageForeign", "ContainmentRefusal", "ListTooLarge", "ServiceRefusal"]; const named = (o) => (typeof o === "function" ? o.name : Object.hasOwn(o, "constructor") ? o.constructor.name : ""); Object.freeze = (o) => (skip && names.includes(named(o)) ? o : freeze(o));\nawait (async () => { const { lockDown } = await import(${lockdown}); const { CAGE_ERRORS } = await import(${cage}); const { ServiceRefusal } = await import(${systemd}); const classes = [...CAGE_ERRORS, ServiceRefusal]; const held = () => classes.filter((c) => Object.isFrozen(c) && Object.isFrozen(c.prototype)).length; const before = held(); skip = false; await lockDown(); console.log("classes frozen before the lockdown " + before + ", after it " + held() + " of " + classes.length); })();`);
+    const classesAlone = lockdownAfter(`const freeze = Object.freeze; let skip = true; const names = ["CageRevoked", "CageForeign", "CageWithheld", "ContainmentRefusal", "ListTooLarge", "ServiceRefusal"]; const named = (o) => (typeof o === "function" ? o.name : Object.hasOwn(o, "constructor") ? o.constructor.name : ""); Object.freeze = (o) => (skip && names.includes(named(o)) ? o : freeze(o));\nawait (async () => { const { lockDown } = await import(${lockdown}); const { CAGE_ERRORS } = await import(${cage}); const { ServiceRefusal } = await import(${systemd}); const classes = [...CAGE_ERRORS, ServiceRefusal]; const held = () => classes.filter((c) => Object.isFrozen(c) && Object.isFrozen(c.prototype)).length; const before = held(); skip = false; await lockDown(); console.log("classes frozen before the lockdown " + before + ", after it " + held() + " of " + classes.length); })();`);
     console.log(`LOCKDOWN writes after the lockdown → ${writes}; the stat base left unfrozen → ${unfrozen}; an error class left unfrozen → ${errorUnfrozen}; the error classes, their load-time freeze taken away → ${classesAlone}`);
-    assert.match(classesAlone, /^classes frozen before the lockdown 0, after it 5 of 5\npassed$/);
+    assert.match(classesAlone, /^classes frozen before the lockdown 0, after it 6 of 6\npassed$/);
     assert.match(writes, /^StatsBase\.prototype\.isFile TypeError; Dirent\.prototype\.isFile TypeError; CageRevoked\[Symbol\.hasInstance\] TypeError; CageRevoked\.prototype\.message TypeError \| \. is a directory true, a file false\npassed$/);
     assert.match(unfrozen, /^LockdownError: StatsBase\.prototype is not frozen/);
     assert.match(errorUnfrozen, /^LockdownError: ServiceRefusal is not frozen/);
+  });
+
+  void it("NODE-3 (CSR-WO-3004a round 2, F114): after the lockdown a connection handle's prototype chain is frozen, so no handle can replace the reads and writes every stream handle shares, and the check refuses a process where the shared stream prototype was left unfrozen", () => {
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const chain = lockedFile(`const net = await import("node:net");\nconst { lockDown } = await import(${lockdown});\nawait lockDown();\nconst s = new net.Socket();\ns.connect({ port: 9, host: "127.0.0.1" });\nconst h = s._handle;\ns.destroy();\nconst out = [];\nfor (let p = Object.getPrototypeOf(h); p !== null && p !== Object.prototype; p = Object.getPrototypeOf(p)) out.push(p.constructor.name + " " + String(Object.isFrozen(p)));\nconsole.log(out.join(", "));`);
+    const unfrozen = lockdownAfter(`const freeze = Object.freeze; Object.freeze = (o) => ((typeof o === "object" && o !== null && Object.hasOwn(o, "constructor") && typeof o.constructor === "function" && o.constructor.name === "LibuvStreamWrap") ? o : freeze(o));`);
+    console.log(`LOCKDOWN a connection handle's prototypes → ${chain}; the shared stream prototype left unfrozen → ${unfrozen}`);
+    assert.equal(chain, "TCP true, LibuvStreamWrap true, HandleWrap true, AsyncWrap true");
+    assert.match(unfrozen, /^LockdownError: a stream handle's prototype \(LibuvStreamWrap\) is not frozen/);
+  });
+
+  void it("NODE-3 (CSR-WO-3004a round 2, F115, fail-closed): every global GLOBAL_CLASSES classes is swept from instances or named as making none, with why", async () => {
+    const made = Object.keys(await permittedInstances());
+    const none = Object.keys(NO_INSTANCE);
+    const classed = Object.keys(GLOBAL_CLASSES);
+    assert.deepEqual(made.filter((n) => none.includes(n)), [], "no name in both tables");
+    assert.deepEqual(classed.filter((n) => !made.includes(n) && !none.includes(n)), [], "every classed name in one table");
+    assert.deepEqual([...made, ...none].filter((n) => !classed.includes(n)), [], "no name GLOBAL_CLASSES does not class");
+  });
+
+  void it("NODE-3 (CSR-WO-3004a round 2, F115): after the lockdown no prototype shared by the instances of the permitted globals' classes is unfrozen, by a sweep of its own; the same sweep in a process not locked down finds the ones the lockdown freezes", () => {
+    const lockdown = JSON.stringify(new URL("../../src/node/lockdown.ts", import.meta.url).href);
+    const sweep = JSON.stringify(new URL("../fixtures/instance-sweep.ts", import.meta.url).href);
+    const body = (lock: boolean): string => `const { lockDown, permittedInstances } = await import(${lockdown});\nconst { sharedUnfrozen } = await import(${sweep});\n${lock ? "await lockDown();\n" : ""}console.log(JSON.stringify(sharedUnfrozen(await permittedInstances(), await permittedInstances())));`;
+    const locked = JSON.parse(lockedFile(body(true))) as string[];
+    const unlocked = JSON.parse(lockedFile(body(false))) as string[];
+    console.log(`LOCKDOWN shared unfrozen prototypes after the lockdown → ${JSON.stringify(locked)}; without it → ${String(unlocked.length)}: ${unlocked.join("; ")}`);
+    assert.deepEqual(locked, []);
+    for (const kind of ["Blob", "CryptoKey", "Intl", "ReadableStream", "Headers"]) assert.ok(unlocked.some((l) => l.startsWith(`${kind}: `)), `the sweep finds ${kind}'s without the lockdown`);
   });
 
   void it("F20 (R2-6): the timer handles' shared methods, the formatter's stylize functions and the clock's function are frozen", () => {

@@ -109,6 +109,26 @@ operator's files are containment's CNT-12.
     in the process reads (the cage's, the release re-check's, the audit store's); and the core's error classes a
     handler is handed, with their prototypes (containment/RULES.md SYS-21), which the core already froze when their
     modules loaded. The cage hands a handler none of the four prototypes (SYS-21); this is the second layer.
+  - **freezes the stream handles' prototypes** (CSR-WO-3004a round 2, FEEDBACK F114): the TCP handle's prototype and its
+    bases (the stream wrap, the handle wrap, the async wrap), which every connection, pipe and terminal of the process
+    shares, and a pipe's or a terminal's own where standard output or error is one. A live handle that reached edition
+    code could otherwise replace the reads and writes of every other connection, the node's own clients' and the audit
+    stream's included. The TCP chain is reached by a connection asked for and destroyed in the same turn: Node dials on
+    the next tick, so nothing is dialled (measured with a counting loopback listener, with and without the permission
+    model; `process.binding` is refused under it). The cage hands a handler no handle (containment/RULES.md SYS-22);
+    this is the second layer. **Limit, stated:** where neither standard stream is a pipe or a terminal, that kind's own
+    prototype (its `open`, `bind`, `listen`, `connect` or window-size methods) is not reached; the bases it shares with
+    TCP are.
+  - **freezes the prototypes the permitted globals' instances lead to** (round 2, FEEDBACK F115): `permittedInstances`
+    builds one or more instances of each class `GLOBAL_CLASSES` names, and objects their methods answer (a blob's
+    stream, a segmenter's segments and their iterator, a byte stream's reader and request, the web iterators, keys of
+    three algorithms), and `instancePrototypes` walks from each: its prototype chain, its own data values, and what each
+    getter on the chain answers it, to a depth of four. Every prototype met is frozen, with its override accessors first.
+    A name `GLOBAL_CLASSES` gains must be in `permittedInstances` or in `NO_INSTANCE`, with why (a committed test holds
+    the two tables to cover it exactly). A sweep of the test's own, over two separate builds, finds no prototype both
+    builds share unfrozen after the lockdown; the same sweep finds 121 in a process not locked down. **Limits, stated:**
+    what a method answers is swept only where the recipes call it; a prototype a fresh result makes for itself (a
+    `URLPattern` match's groups) is that result's alone and is not counted; the walk stops at depth four.
   - **closes the global object's symbol-keyed bindings** (R12-2): each configurable one but the tag is deleted, and each
     other holds an empty frozen object from then on. Node's HTTP client keeps its dispatcher there, under two
     non-configurable keys, once it has loaded; the dispatcher opens a connection with no global name (F67).
@@ -132,7 +152,8 @@ operator's files are containment's CNT-12.
     accessor but the species getter (R11); no name of `PROCESS_GLOBALS` is reachable from the global object, by `in`;
     no symbol-keyed binding but the tag holds anything but that empty object (R12-2); the stat and directory-entry
     prototypes and the core's handed errors are frozen, and no name of `DETACHING_METHODS` is reachable from
-    `ArrayBuffer.prototype` (CSR-WO-3004a, NODE-13). Start is refused otherwise
+    `ArrayBuffer.prototype` (CSR-WO-3004a, NODE-13); the stream handles' prototypes were reached, at least the TCP
+    chain's four, and each is frozen (round 2). Start is refused otherwise
     (`LockdownError`). The
     check does not trust the walk: it reads the objects themselves. The additions beyond the work order's three groups
     (the module objects, what getters hand out, the console) are proven by the edition-shaped tests, not sampled.

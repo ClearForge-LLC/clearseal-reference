@@ -8,6 +8,7 @@ import { Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
 
 import { type CageEffects, ContainmentRefusal, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
+import { mintedRecord } from "../../src/containment/own.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
 import { formatVerdicts, runReachHarness } from "../../src/containment/harness.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";
@@ -27,7 +28,8 @@ import { ONLY_POSIX } from "../fixtures/platform.ts";
 const effects: CageEffects = {
   open: (path, mode) => import("node:fs/promises").then((fsp) => fsp.open(path, mode)),
   connect: () => Promise.resolve(new Socket()),
-  service: (name) => Promise.resolve({ name }),
+  // A handle minted as the systemd effect mints its own (SYS-22): the gate admits nothing else.
+  service: (name) => Promise.resolve(mintedRecord({ name })),
 };
 
 before(() => {

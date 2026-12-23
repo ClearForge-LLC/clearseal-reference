@@ -13,7 +13,7 @@ import process from "node:process";
 
 import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
 import { inCall } from "./call.ts";
-import { appendOwn, applyOwn, errorOf, freezeOwn, handedCall, handedClass, handedError, holdsOwn, isSafeIntegerOwn, methodOf, nullObject, plainRecord, PromiseOwn, StringOwn, thenOwn } from "./own.ts";
+import { admitted, appendOwn, applyOwn, errorOf, freezeOwn, handedCall, handedClass, handedError, holdsOwn, isSafeIntegerOwn, methodOf, mintedBytes, mintedList, mintedRecord, nullObject, plainRecord, PromiseOwn, StringOwn, thenOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation, ServiceTrack } from "./systemd.ts";
 import { within } from "./within.ts";
 
@@ -197,6 +197,9 @@ export interface RevokedUse {
   readonly op: string;
   /** SYS-15 (R2): the use came from another call, or from outside every call, while the cage's own call ran. */
   readonly foreign?: true;
+  /** SYS-22 (round 2): not a use after the end, but a value the cage withheld from the handler: the gate refused what
+   *  the operation answered. The node's row, as the others: whatever built the value is no caller. */
+  readonly withheld?: true;
   /** For a service handle: its unit. */
   readonly unit?: string;
 }
@@ -223,6 +226,16 @@ export class CageForeign extends Error {
   }
 }
 
+/** SYS-22 (CSR-WO-3004a round 2, FEEDBACK F114): what an operation answered was not a value the core built, so the cage
+ *  handed nothing. The message names the operation, never the value. */
+export class CageWithheld extends Error {
+  override name = "CageWithheld";
+  constructor(use: RevokedUse) {
+    super(`the cage withheld what ${use.kind} ${use.op} answered: it is not a value the core built (containment/RULES.md SYS-22)`);
+    freezeOwn(this);
+  }
+}
+
 /** An undeclared reach. It names the sink (and, for a file, the mode); the transport passes the full
  *  reach to the audit seam and puts only the sink's kind in the response. */
 export class ContainmentRefusal extends Error {
@@ -243,7 +256,7 @@ export class ContainmentRefusal extends Error {
  *  Each method checks its arguments when called and runs as single bounded steps (one read or one write of at most
  *  64 KiB, one at a time per file), each checked first against the cage's call: live, and that call. */
 export interface CageFile {
-  read(buffer: Uint8Array, offset?: number, length?: number, position?: number | null): Promise<{ bytesRead: number; buffer: Uint8Array }>;
+  read(buffer: Uint8Array, offset?: number, length?: number, position?: number | null): Promise<{ bytesRead: number }>;
   /** A string is written whole, as UTF-8, at `position` (the second argument); bytes as `offset`, `length`, `position`. */
   write(data: Uint8Array | string, offsetOrPosition?: number | null, length?: number, position?: number | null): Promise<{ bytesWritten: number }>;
   readFile(encoding: BufferEncoding): Promise<string>;
@@ -610,15 +623,17 @@ export class RecordingCage implements Cage {
       const settle = (answer: () => void, reason?: unknown): void => {
         if (waited) this.#landed();
         if (this.#revoked && !(reason instanceof CageRevoked) && !(reason instanceof CageForeign)) {
-          this.#onRevoked?.(use);
-          reject(new CageRevoked(use));
+          // F109: a hook that throws reaches the handler only as handedError hands it (as the facade's, F108).
+          reject(handedError(this.#heard(use) ?? new CageRevoked(use)));
           return;
         }
         answer();
       };
       thenOwn(running, (value) => {
         settle(() => {
-          resolve(value);
+          // SYS-22 (round 2): the gate, as the operation's answer is handed.
+          if (admitted(value)) resolve(value);
+          else reject(handedError(this.#withheld(use)));
         });
       }, (reason) => {
         settle(() => {
@@ -651,7 +666,9 @@ export class RecordingCage implements Cage {
       if (!closing || started || (idle && busy > 0)) return;
       started = true;
       try {
-        thenOwn(PromiseOwn.resolve(shut()), done, done);
+        // SYS-22 (round 2, F114): the close settles with nothing, whatever the shut step settled with: a socket's
+        // destroy returns the socket, and a failed file close Node's error.
+        thenOwn(PromiseOwn.resolve(shut()), () => done(), () => done());
       } catch {
         done();
       }
@@ -694,8 +711,8 @@ export class RecordingCage implements Cage {
           busy -= 1;
           if (this.#revoked) {
             const use: RevokedUse = { kind, op };
-            this.#onRevoked?.(use);
-            reject(new CageRevoked(use));
+            // F109: a hook that throws is converted, and the handle is still shut below.
+            reject(handedError(this.#heard(use) ?? new CageRevoked(use)));
           } else {
             answer();
           }
@@ -779,9 +796,30 @@ export class RecordingCage implements Cage {
     }
   }
 
+  /** Tells `onRevoked` of `use`; answers what the hook threw, if it threw (F108, F109: converted by the caller). */
+  #heard(use: RevokedUse): unknown {
+    try {
+      this.#onRevoked?.(use);
+    } catch (err) {
+      return err;
+    }
+    return undefined;
+  }
+
+  /** SYS-22 (round 2): the refusal a handle's method hands when the gate refuses what it answered (handedCall). */
+  #withhold(kind: "fs" | "net", op: string): () => Error {
+    return () => this.#withheld({ kind, op }) as Error;
+  }
+
+  /** SYS-22 (round 2): the gate refused what `use` answered. Heard by `onRevoked` as withheld, the node's row; answers
+   *  the error the handler is handed in its place. */
+  #withheld(use: RevokedUse): unknown {
+    return this.#heard({ ...use, withheld: true }) ?? new CageWithheld(use);
+  }
+
   #record(reach: Reach): void {
     // Captured at load (SYS-13): the record dispatch reads after the call is never a replaced push or freeze.
-    appendOwn(this.#reached, freezeOwn(reach));
+    appendOwn(this.#reached, mintedRecord(reach));
     // Item 5: a check that refuses once the cage has ended is a use after the end, the node's cage-revoked row, never a
     // containment-refused row in the call's name written after the call's own row.
     if (!reach.allowed && this.#revoked) {
@@ -940,8 +978,10 @@ export class RecordingCage implements Cage {
       const size = lengthOf(buffer);
       const at = counted(offset, 0, size, "an offset");
       const bytesRead = await read("read", buffer, at, counted(length, size - at, size - at, "a length"), positioned(position));
-      return plainRecord({ bytesRead, buffer });
-    });
+      // SYS-22 (round 2): the count alone. The handler holds its view already; handing it back would hand an object the
+      // core did not build.
+      return plainRecord({ bytesRead });
+    }, this.#withhold("fs", "read"));
     methods["write"] = handedCall(async (data: unknown, offsetOrPosition?: unknown, length?: unknown, position?: unknown) => {
       if (typeof data === "string") {
         const bytes = bytesIn(data);
@@ -954,7 +994,7 @@ export class RecordingCage implements Cage {
       // Checked first, then copied, before the first await: the bytes written are the view's as the call found them.
       const where = positioned(position);
       return plainRecord({ bytesWritten: await write("write", copyIn(data, at, count), count, where) });
-    });
+    }, this.#withhold("fs", "write"));
     methods["readFile"] = handedCall(async (encoding?: unknown) => {
       if (encoding !== undefined && (typeof encoding !== "string" || !applyOwn(isEncodingOwn, Buffer, [encoding]))) throw new TypeError("readFile takes an encoding name or nothing");
       const chunks: { bytes: CoreBytes; count: number }[] = [];
@@ -973,13 +1013,13 @@ export class RecordingCage implements Cage {
         applyOwn(typedSetOwn, whole, [windowOf(bytes, 0, count), at]);
         at += count;
       }
-      return encoding === undefined ? whole : applyOwn(toStringOwn, whole, [encoding]);
-    });
+      return encoding === undefined ? mintedBytes(whole) : applyOwn(toStringOwn, whole, [encoding]);
+    }, this.#withhold("fs", "readFile"));
     methods["writeFile"] = handedCall(async (data: unknown) => {
       const bytes = bytesIn(data);
       await write("writeFile", bytes, lengthOf(bytes), null);
-    });
-    methods["stat"] = handedCall(() => step("stat", async () => statRecord((await applyOwn(statOp as () => Promise<unknown>, handle, [])) as Record<string, unknown>)));
+    }, this.#withhold("fs", "writeFile"));
+    methods["stat"] = handedCall(() => step("stat", async () => statRecord((await applyOwn(statOp as () => Promise<unknown>, handle, [])) as Record<string, unknown>)), this.#withhold("fs", "stat"));
     methods["truncate"] = handedCall(async (length?: unknown) => {
       const to = counted(length, 0, Number.MAX_SAFE_INTEGER, "a length");
       // Item 5 (F101): one synchronous step after its check, so it never lands after the end, and like a write it moves
@@ -989,12 +1029,12 @@ export class RecordingCage implements Cage {
         if (to > size + STEP_BYTES) throw new RangeError(`truncate grows a file by at most ${String(STEP_BYTES)} bytes at a time`);
         ftruncateSyncOwn(handle.fd, to);
       });
-    });
+    }, this.#withhold("fs", "truncate"));
     methods["sync"] = handedCall(async () => {
       await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
-    });
-    methods["close"] = handedCall(() => close("close"));
-    return freezeOwn(methods) as unknown as CageFile;
+    }, this.#withhold("fs", "sync"));
+    methods["close"] = handedCall(() => close("close"), this.#withhold("fs", "close"));
+    return mintedRecord(methods) as unknown as CageFile;
   }
 
   /** `open`'s checks and open, before the facade: `replace` holds its temporary file's handle itself and never gives
@@ -1239,18 +1279,18 @@ export class RecordingCage implements Cage {
           else resolve();
         }]);
       }));
-    });
+    }, this.#withhold("net", "write"));
     methods["read"] = handedCall(async () => {
       const chunk = await step("read", next);
-      return chunk === null ? null : copyIn(chunk, 0, lengthOf(chunk));
-    });
+      return chunk === null ? null : mintedBytes(copyIn(chunk, 0, lengthOf(chunk)));
+    }, this.#withhold("net", "read"));
     methods["end"] = handedCall(() => step("end", () => new PromiseOwn<void>((resolve) => {
       applyOwn(endSocketOwn, socket, [() => {
         resolve();
       }]);
-    })));
-    methods["close"] = handedCall(() => close("close"));
-    return freezeOwn(methods) as unknown as CageSocket;
+    })), this.#withhold("net", "end"));
+    methods["close"] = handedCall(() => close("close"), this.#withhold("net", "close"));
+    return mintedRecord(methods) as unknown as CageSocket;
   }
 
   service(name: string): Promise<unknown> {
@@ -1269,8 +1309,10 @@ export class RecordingCage implements Cage {
     // A copy by index (SYS-13), never a spread through a replaceable iterator.
     const copy: Reach[] = [];
     for (let i = 0; i < this.#reached.length; i++) appendOwn(copy, this.#reached[i] as Reach);
-    // SYS-21 (R13-2): frozen, as every record in it.
-    return freezeOwn(copy);
+    // SYS-21 (R13-2): frozen, as every record in it. SYS-22 (round 2): through the gate, as every value handed.
+    const list = mintedList(copy);
+    if (!admitted(list)) throw handedError(this.#withheld({ kind: "cage", op: "reached" }));
+    return list;
   }
 
   /**
@@ -1342,7 +1384,7 @@ export class RecordingCage implements Cage {
       } finally {
         await d.close().catch(() => undefined);
       }
-      return Object.freeze(names.sort());
+      return mintedList(names.sort());
     } finally {
       await held?.close();
     }
@@ -1394,7 +1436,7 @@ export class ListTooLarge extends Error {
 /** SYS-21 (R13-2): the cage's error classes, which reach a handler as rejections: each instance frozen as it is made, and
  *  each class frozen with its prototype here, at load, so no handler can change what the core's checks (`instanceof`)
  *  or any other holder of one reads. The lockdown freezes them again with the node's roots (node/RULES.md NODE-3). */
-export const CAGE_ERRORS: readonly (abstract new (...a: never[]) => Error)[] = freezeOwn([CageRevoked, CageForeign, ContainmentRefusal, ListTooLarge]);
+export const CAGE_ERRORS: readonly (abstract new (...a: never[]) => Error)[] = freezeOwn([CageRevoked, CageForeign, CageWithheld, ContainmentRefusal, ListTooLarge]);
 for (let i = 0; i < CAGE_ERRORS.length; i++) handedClass(CAGE_ERRORS[i] as abstract new (...a: never[]) => Error);
 
 /**

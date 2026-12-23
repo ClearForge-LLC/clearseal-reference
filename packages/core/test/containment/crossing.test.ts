@@ -150,12 +150,13 @@ void describe("CSR-WO-3004a R13-1 (SYS-20): every cage method gives native work 
     const cage = cageFor(seen);
     const into = new Uint8Array(150_000);
     const file = await cage.open(join(ROOT, "read.bin"), "r");
-    const { bytesRead, buffer } = await file.read(into, 0, into.length, 0);
+    const read = await file.read(into, 0, into.length, 0);
+    const { bytesRead } = read;
     const whole = await file.readFile();
     await file.close();
     console.log(`CROSSING native reads given: ${String(seen.length)}; of the handler's own buffers: ${JSON.stringify(mine(seen, [into]))}`);
     assert.equal(bytesRead, 150_000);
-    assert.equal(buffer, into, "the record names the handler's own view");
+    assert.deepEqual(Object.keys(read), ["bytesRead"], "the record holds the count alone, never the handler's view back (SYS-22)");
     assert.ok(into.every((x) => x === 0x64), "the bytes arrived in the handler's view");
     assert.ok(seen.length >= 3);
     assert.deepEqual(seen.filter((x) => x.length > 65536).map((x) => `${x.op} ${String(x.length)}`), [], "each read step asks for at most 64 KiB (SYS-14)");

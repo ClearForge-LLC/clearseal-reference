@@ -54,6 +54,7 @@ import { opendir, open } from "node:fs/promises";
 import { IncomingMessage, OutgoingMessage, Server as HttpServer, ServerResponse } from "node:http";
 import { Server as NetServer, Socket } from "node:net";
 import pathModule, { dirname } from "node:path";
+import processModule from "node:process";
 import { Duplex, PassThrough, Readable, Stream, Transform, Writable } from "node:stream";
 import urlModule, { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
@@ -130,6 +131,13 @@ interface Groups {
 }
 
 let groups: Groups | undefined;
+/** NODE-3 (round 2): the stream handles' prototypes as the lockdown froze them, for verifyLockdown. */
+let streamHandles: readonly object[] = [];
+function streamPrototypes(): object[] {
+  const found = streamHandlePrototypes();
+  streamHandles = found;
+  return found;
+}
 
 function isObjectLike(value: unknown): value is object {
   return (typeof value === "object" && value !== null) || typeof value === "function";
@@ -693,6 +701,201 @@ export function globalMembers(name: string): string {
   return createHash("sha256").update(applyOwn(joinOwn as (...a: unknown[]) => unknown, names, [","]) as string).digest("hex").slice(0, 16);
 }
 
+/**
+ * NODE-3 (CSR-WO-3004a round 2, FEEDBACK F115): the globals GLOBAL_CLASSES classes that make no instance of their own
+ * to sweep, each with why. Every other classed name has instances in permittedInstances, so a name GLOBAL_CLASSES
+ * gains is in one table or the other (test/node/lockdown.test.ts holds the two to cover it exactly).
+ */
+export const NO_INSTANCE: Readonly<Record<string, string>> = freeze({
+  __proto__: null,
+  Infinity: "a number",
+  NaN: "a number",
+  undefined: "undefined",
+  JSON: "a namespace, frozen as a root",
+  Math: "a namespace, frozen as a root",
+  Reflect: "a namespace, frozen as a root",
+  global: "the global object",
+  globalThis: "the global object",
+  Navigator: "its constructor refuses every call, and the lockdown deletes navigator",
+  atob: "a function", btoa: "a function", clearImmediate: "a function", clearInterval: "a function", clearTimeout: "a function",
+  decodeURI: "a function", decodeURIComponent: "a function", encodeURI: "a function", encodeURIComponent: "a function", escape: "a function",
+  eval: "a function", isFinite: "a function", isNaN: "a function", parseFloat: "a function", parseInt: "a function",
+  queueMicrotask: "a function", setImmediate: "a function", setInterval: "a function", setTimeout: "a function",
+  structuredClone: "a function", unescape: "a function",
+} as unknown as Record<string, string>);
+
+/** NODE-3 (round 2, F115): one or more instances of each classed global's class, and objects its methods answer, built
+ *  as edition code could build them: the sweep's starting points. Nothing here dials, listens, reads a file or keeps
+ *  the process alive (the ports are closed, the pending read settled). */
+export async function permittedInstances(): Promise<Record<string, unknown[]>> {
+  const g = globalThis as unknown as Record<string, new (...a: unknown[]) => Record<string, (...a: unknown[]) => unknown>>;
+  const make = (name: string, ...args: unknown[]): Record<string, (...a: unknown[]) => unknown> => new (g[name] as new (...a: unknown[]) => Record<string, (...a: unknown[]) => unknown>)(...args);
+  const call = (o: unknown, m: string, ...args: unknown[]): unknown => applyOwn((o as Record<string, (...a: unknown[]) => unknown>)[m] as (...a: unknown[]) => unknown, o, args);
+  const out = { __proto__: null } as unknown as Record<string, unknown[]>;
+  const put = (name: string, ...values: unknown[]): void => {
+    out[name] = values;
+  };
+  const blob = make("Blob", ["x"]);
+  put("Blob", blob, call(blob, "stream"), call(blob, "slice", 0, 1));
+  put("File", make("File", ["x"], "f"));
+  const form = make("FormData");
+  call(form, "append", "a", "b");
+  put("FormData", form, call(form, "entries"));
+  const channel = make("MessageChannel");
+  put("MessageChannel", channel);
+  put("MessagePort", channel["port1"], channel["port2"]);
+  const request = make("Request", "http://x.invalid/", { method: "POST", body: "x" });
+  put("Request", request, request["body"], request["headers"], request["signal"]);
+  const response = make("Response", "x");
+  put("Response", response, response["body"], response["headers"]);
+  put("TextDecoder", make("TextDecoder"));
+  put("TextEncoder", make("TextEncoder"));
+  let defaultController: unknown;
+  const stream = make("ReadableStream", { start: (c: unknown) => void (defaultController = c) });
+  put("ReadableStream", stream, call(make("ReadableStream"), "values"), (call(make("ReadableStream"), "tee") as unknown[])[0]);
+  put("ReadableStreamDefaultReader", call(stream, "getReader"));
+  put("ReadableStreamDefaultController", defaultController);
+  let byteController: Record<string, unknown> | undefined;
+  const bytes = make("ReadableStream", { type: "bytes", start: (c: Record<string, unknown>) => void (byteController = c) });
+  const byob = call(bytes, "getReader", { mode: "byob" });
+  const read = call(byob, "read", new Uint8Array(4)) as Promise<unknown>;
+  const byobRequest = byteController?.["byobRequest"];
+  put("ReadableByteStreamController", byteController);
+  put("ReadableStreamBYOBReader", byob);
+  put("ReadableStreamBYOBRequest", byobRequest);
+  call(byteController, "close");
+  call(byobRequest, "respond", 0);
+  await read.then(() => undefined, () => undefined);
+  put("TextDecoderStream", make("TextDecoderStream"));
+  put("TextEncoderStream", make("TextEncoderStream"));
+  let transformController: unknown;
+  const transform = make("TransformStream", { start: (c: unknown) => void (transformController = c) });
+  put("TransformStream", transform, transform["readable"], transform["writable"]);
+  put("TransformStreamDefaultController", transformController);
+  let writableController: unknown;
+  const writable = make("WritableStream", { start: (c: unknown) => void (writableController = c) });
+  put("WritableStream", writable);
+  put("WritableStreamDefaultController", writableController);
+  put("WritableStreamDefaultWriter", call(writable, "getWriter"));
+  const abort = make("AbortController");
+  put("AbortController", abort);
+  put("AbortSignal", abort["signal"], call(g["AbortSignal"], "any", [abort["signal"]]), call(g["AbortSignal"], "abort"));
+  const errors = ["Error", "EvalError", "RangeError", "ReferenceError", "SyntaxError", "TypeError", "URIError", "DOMException"];
+  for (let i = 0; i < errors.length; i++) put(errors[i] as string, make(errors[i] as string, "m"));
+  put("AggregateError", make("AggregateError", [], "m"));
+  put("SuppressedError", make("SuppressedError", 1, 2, "m"));
+  put("DisposableStack", make("DisposableStack"));
+  put("AsyncDisposableStack", make("AsyncDisposableStack"));
+  put("ByteLengthQueuingStrategy", make("ByteLengthQueuingStrategy", { highWaterMark: 1 }));
+  put("CountQueuingStrategy", make("CountQueuingStrategy", { highWaterMark: 1 }));
+  const subtle = crypto.subtle;
+  put("CryptoKey", await subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, true, ["sign"]), (await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])).privateKey, await subtle.generateKey({ name: "AES-GCM", length: 128 }, true, ["encrypt"]));
+  put("Crypto", crypto);
+  put("crypto", crypto);
+  put("SubtleCrypto", subtle);
+  const events = ["Event", "CustomEvent", "MessageEvent", "CloseEvent"];
+  for (let i = 0; i < events.length; i++) put(events[i] as string, make(events[i] as string, "e"));
+  put("EventTarget", make("EventTarget"));
+  const headers = make("Headers", { a: "b" });
+  put("Headers", headers, call(headers, "entries"));
+  const url = make("URL", "http://x.invalid/?a=b");
+  put("URL", url, url["searchParams"]);
+  const params = make("URLSearchParams", "a=b");
+  put("URLSearchParams", params, call(params, "entries"));
+  const pattern = make("URLPattern", { pathname: "/a" });
+  put("URLPattern", pattern, call(pattern, "exec", "http://x.invalid/a"));
+  put("Buffer", Buffer.from("x"), Buffer.from("x").entries());
+  const map = new Map([[1, 2]]);
+  const set = new Set([1]);
+  put("Map", map, map.entries());
+  put("Set", set, set.values());
+  put("WeakMap", new WeakMap());
+  put("WeakSet", new WeakSet());
+  put("Promise", PromiseOwn.resolve(1));
+  put("Proxy", new Proxy({}, {}));
+  put("RegExp", /a/g, "a".matchAll(/a/g));
+  put("String", make("String", "a"));
+  put("Number", make("Number", 1));
+  put("Boolean", make("Boolean", true));
+  put("Symbol", Symbol("s"));
+  put("BigInt", 1n);
+  put("Date", new Date(0));
+  const memory = new ArrayBuffer(8);
+  put("ArrayBuffer", memory, make("ArrayBuffer", 8, { maxByteLength: 16 }));
+  put("DataView", new DataView(memory));
+  const typed = ["BigInt64Array", "BigUint64Array", "Float16Array", "Float32Array", "Float64Array", "Int16Array", "Int32Array", "Int8Array", "Uint16Array", "Uint32Array", "Uint8Array", "Uint8ClampedArray"];
+  for (let i = 0; i < typed.length; i++) {
+    const t = make(typed[i] as string, 1);
+    put(typed[i] as string, t, call(t, "entries"));
+  }
+  put("Array", [1], [1].entries());
+  put("Function", function named(): void {}, async (): Promise<void> => {}, function* generator(): Generator<number> {
+    yield 1;
+  });
+  put("Object", {});
+  put("Iterator", call(g["Iterator"], "from", [1]));
+  const intl = Intl as unknown as Record<string, new (...a: unknown[]) => Record<string, (...a: unknown[]) => unknown>>;
+  const segmenter = new (intl["Segmenter"] as new (...a: unknown[]) => Record<string, (...a: unknown[]) => unknown>)("en", { granularity: "word" });
+  const segments = call(segmenter, "segment", "a b") as Record<PropertyKey, unknown>;
+  const fromIntl: unknown[] = [segmenter, segments, applyOwn(segments[Symbol.iterator] as () => unknown, segments, []), call(segments, "containing", 0)];
+  const constructors = ["Collator", "NumberFormat", "DateTimeFormat", "PluralRules", "RelativeTimeFormat", "ListFormat", "DurationFormat"];
+  for (let i = 0; i < constructors.length; i++) {
+    const C = intl[constructors[i] as string];
+    if (typeof C === "function") fromIntl[fromIntl.length] = new C("en");
+  }
+  fromIntl[fromIntl.length] = new (intl["DisplayNames"] as new (...a: unknown[]) => unknown)("en", { type: "region" });
+  fromIntl[fromIntl.length] = new (intl["Locale"] as new (...a: unknown[]) => unknown)("en");
+  put("Intl", ...fromIntl);
+  put("console", globalThis.console);
+  put("performance", performance);
+  call(channel["port1"], "close");
+  call(channel["port2"], "close");
+  return out;
+}
+
+/** NODE-3 (round 2, F115): every prototype reachable from `made`: each instance's prototype chain, its own data values,
+ *  and what each getter on its chain answers it, to a depth of four. Getters only, never a method: what a method
+ *  answers is in the recipes above, or not swept (a stated limit). */
+export function instancePrototypes(made: Record<string, unknown[]>): object[] {
+  const prototypes: object[] = [];
+  const isPrototype = new Set<object>();
+  const seen = new Set<object>();
+  const names = ownKeys(made);
+  for (let n = 0; n < names.length; n++) {
+    const values = made[names[n] as string] as unknown[];
+    const pending: [object, number][] = [];
+    for (let i = 0; i < values.length; i++) if (isObjectLike(values[i])) pending[pending.length] = [values[i] as object, 0];
+    for (let i = 0; i < pending.length; i++) {
+      const [o, depth] = pending[i] as [object, number];
+      if (seen.has(o) || depth > 4) continue;
+      seen.add(o);
+      for (let p = getPrototypeOf(o) as object | null; p !== null; p = getPrototypeOf(p) as object | null) {
+        if (!isPrototype.has(p)) {
+          isPrototype.add(p);
+          prototypes[prototypes.length] = p;
+        }
+        const keys = ownKeys(p);
+        for (let k = 0; k < keys.length; k++) {
+          const getter: unknown = (getOwnPropertyDescriptor(p, keys[k] as PropertyKey) as { get?: unknown } | undefined)?.get;
+          if (typeof getter !== "function") continue;
+          try {
+            const v: unknown = applyOwn(getter as () => unknown, o, []);
+            if (isObjectLike(v)) pending[pending.length] = [v, depth + 1];
+          } catch {
+            // A getter that refuses this receiver answers nothing to sweep.
+          }
+        }
+      }
+      const own = ownKeys(o);
+      for (let k = 0; k < own.length; k++) {
+        const d = getOwnPropertyDescriptor(o, own[k] as PropertyKey);
+        if (d !== undefined && hasOwn(d, "value") && isObjectLike(d.value)) pending[pending.length] = [d.value, depth + 1];
+      }
+    }
+  }
+  return prototypes;
+}
+
 /** NODE-13: every name the global object holds that GLOBAL_CLASSES does not class as it is, with why. */
 export function unclassedGlobals(): string[] {
   const out: string[] = [];
@@ -936,6 +1139,33 @@ function fixGlobals(names: readonly string[]): string[] {
   return fixed;
 }
 
+/**
+ * NODE-3 (CSR-WO-3004a round 2, FEEDBACK F114): the stream handles' prototypes, which every connection, pipe and
+ * terminal of the process shares: a live handle that reached edition code could otherwise replace a read or a write
+ * for all of them. The TCP chain comes from a connection asked for and destroyed in the same turn, before Node dials
+ * (it dials on the next tick; measured with a counting loopback listener: none). Its bases (the stream wrap, the
+ * handle wrap and the async wrap) are the pipe's and the terminal's too. A pipe's and a terminal's own prototype come
+ * from standard output and error where they are one; where neither is, that prototype is not reached (a stated limit).
+ */
+export function streamHandlePrototypes(): object[] {
+  const out: object[] = [];
+  const add = (handle: unknown): void => {
+    for (let p = isObjectLike(handle) ? (getPrototypeOf(handle) as object | null) : null; p !== null && p !== Object.prototype; p = getPrototypeOf(p) as object | null) {
+      let held = false;
+      for (let i = 0; i < out.length; i++) if (out[i] === p) held = true;
+      if (!held) out[out.length] = p;
+    }
+  };
+  const probe = new Socket() as unknown as { connect: (o: { port: number; host: string }) => unknown; destroy: () => unknown; _handle: unknown };
+  probe.connect({ port: 9, host: "127.0.0.1" });
+  const tcp = probe._handle;
+  probe.destroy();
+  add(tcp);
+  add((processModule.stdout as unknown as { _handle?: unknown })._handle);
+  add((processModule.stderr as unknown as { _handle?: unknown })._handle);
+  return out;
+}
+
 /** The Node prototypes and constructors the core relies on, and the instances whose prototypes Node keeps private. */
 async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
   const timeout = setTimeoutOwn(() => undefined, 0);
@@ -965,7 +1195,7 @@ async function nodeRoots(): Promise<{ prototypes: object[]; roots: object[] }> {
     Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,
     OutgoingMessage, ServerResponse, Worker,
   ];
-  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype, ...statPrototypes];
+  const prototypes: object[] = [getPrototypeOf(timeout) as object, getPrototypeOf(immediate) as object, fileHandlePrototype, dirPrototype, channelPrototype, ...statPrototypes, ...streamPrototypes()];
   if (handle !== null && handle !== undefined) prototypes[prototypes.length] = getPrototypeOf(handle) as object;
   for (let i = 0; i < constructors.length; i++) {
     const c = constructors[i] as { prototype?: unknown };
@@ -1047,10 +1277,16 @@ export async function lockDown(): Promise<void> {
     removeProcessGlobals();
     const intrinsics = intrinsicRoots();
     const node = await nodeRoots();
+    // NODE-3 (round 2, F115): the prototypes only instances of the permitted globals' classes lead to.
+    const reached = instancePrototypes(await permittedInstances());
     for (let i = 0; i < intrinsics.prototypes.length; i++) enableOverrides(intrinsics.prototypes[i] as object);
     for (let i = 0; i < node.prototypes.length; i++) enableOverrides(node.prototypes[i] as object);
     for (let i = 0; i < intrinsics.roots.length; i++) deepFreeze(intrinsics.roots[i]);
     for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
+    for (let i = 0; i < reached.length; i++) {
+      enableOverrides(reached[i] as object);
+      deepFreeze(reached[i]);
+    }
     freezeHandedOut(intrinsics.roots);
     deepFreeze(timerFacade);
     // F20 (R2-6): the methods all timer handles share, frozen with what they hold.
@@ -1089,6 +1325,14 @@ export function verifyLockdown(): void {
   for (let i = 0; i < samples.length; i++) {
     const [name, obj] = samples[i] as [string, object];
     if (!isLocked(obj)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
+  }
+  // NODE-3 (round 2, F114): the stream handles' prototypes, each frozen, and the TCP chain's three bases among them.
+  // belt-and-suspenders: Node 24.21 always gives the TCP chain's four (measured, node/lockdown.test.ts); this refuses a
+  // Node whose connection asked for and destroyed gives no handle, rather than freezing nothing unseen.
+  if (streamHandles.length < 4) throw new LockdownError("the stream handles' prototypes were not reached: a live handle could replace every connection's reads and writes (node/RULES.md NODE-3)");
+  for (let i = 0; i < streamHandles.length; i++) {
+    const p = streamHandles[i] as object;
+    if (!isLocked(p)) throw new LockdownError(`a stream handle's prototype (${String((p as { constructor?: { name?: unknown } }).constructor?.name)}) is not frozen: a live handle could replace every connection's reads and writes (node/RULES.md NODE-3)`);
   }
   const statics = legacyStatics();
   if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);

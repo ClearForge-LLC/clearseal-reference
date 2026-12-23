@@ -555,7 +555,8 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   // naming the operation, never this call's tool or principal: whoever made the late use is not this caller.
   // SYS-15 (R2): the same for a use from another call while this one runs (cage-foreign), naming neither call's tool.
   const onRevoked = (use: RevokedUse): void => {
-    ctx.auditNode(use.foreign === true ? "cage-foreign" : "cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
+    // SYS-22 (round 2): a value the gate withheld from this call's handler is the node's row too (cage-withheld).
+    ctx.auditNode(use.withheld === true ? "cage-withheld" : use.foreign === true ? "cage-foreign" : "cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
   };
   const factory = target.newCage;
   target = factory === undefined ? target : { ...target, newCage: (r) => factory(r, onService, onRevoked) };
