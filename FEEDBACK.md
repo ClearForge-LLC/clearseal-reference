@@ -256,3 +256,12 @@ Reduction pass (diff): −19 net · 0 duplicates removed · 1 dead path removed 
 - **Supply boundary:** `host-linux: clean`. **One door:** the edition tests' source imports listed in row 10.
 - **Pin:** `pins/host-linux.json` re-pinned through the locked-down child after each definition change; the test holds
   the committed manifest to the definitions built with no setting.
+
+## 9. CI
+
+- **Run 51382601189 on `81caa8e`:** 32 of 33 jobs green; `test (windows-latest)` red. No test failed there (2,269
+  passed, 50 skipped), but the runner refused three skips no list declared: `reach.test.ts`'s Linux-only tests were
+  never added to `scripts/declared-skips.mjs`, and on Linux nothing skips, so no local run could show it. Fixed by
+  declaring them; a check of every `skip:` in the edition's tests against the list now finds all 17 declared. The same
+  run showed the definitions test green on Windows with a binding-free cage factory (`81caa8e`).
+- The run on the fix: below, once it is green.

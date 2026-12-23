@@ -112,6 +112,14 @@ export const DECLARED_SKIPS = Object.freeze({
       "the node's journal carries every row as its log holds it, and its checkpoints verify the log (AU-28, AU-29)",
     ),
   ),
+  "packages/host-linux/test/reach.test.ts": groups(
+    group(
+      offLinux,
+      "the kernel reads and the file tools reach only their declared sinks, and every sink they reach is named",
+      "each tool with an entry of its domain taken away goes red, naming the undeclared sink",
+      "the service tools reach only their declared units through the binding, and a unit taken from a domain goes red",
+    ),
+  ),
   "packages/host-linux/test/reads.test.ts": groups(
     group(
       offLinux,
