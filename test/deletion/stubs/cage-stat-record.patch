@@ -1,8 +1,8 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1019,7 +1019,7 @@
+@@ -1094,7 +1094,7 @@
        const bytes = bytesIn(data);
-       await write("writeFile", bytes, lengthOf(bytes), null);
+       await operation("writeFile", (part) => write("writeFile", part, bytes, lengthOf(bytes), null));
      }, this.#withhold("fs", "writeFile"));
 -    methods["stat"] = handedCall(() => step("stat", async () => statRecord((await applyOwn(statOp as () => Promise<unknown>, handle, [])) as Record<string, unknown>)), this.#withhold("fs", "stat"));
 +    methods["stat"] = handedCall(() => step("stat", async () => (await applyOwn(statOp as () => Promise<unknown>, handle, [])) as unknown as CageStat), this.#withhold("fs", "stat"));

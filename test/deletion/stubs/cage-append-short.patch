@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1028,7 +1028,6 @@
+       if (appends) {
+         if (length > APPEND_BYTES) throw new RangeError(`an append writes at most ${String(APPEND_BYTES)} bytes at a time (one write, so that appends never interleave)`);
+         const n = await writeStep(part, bytes, 0, length, position);
+-        if (n !== length) throw this.#shortWrite(op, n, length);
+         return n;
+       }
+       let done = 0;

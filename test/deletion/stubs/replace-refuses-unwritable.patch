@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 1990279..bfce5fe 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -687,7 +687,6 @@ export class RecordingCage implements Cage {
+@@ -1246,7 +1246,6 @@
      // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
      const normalized = this.#admit(path, "w").normalized ?? path;
      const mode = modeAt(normalized);
 -    if (mode !== undefined) accessOwn(normalized, constants.W_OK);
      const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
-     const handle = await this.#openChecked(temp, "wx");
+     const { handle } = await this.#openChecked(temp, "wx");
      let renamed = false;

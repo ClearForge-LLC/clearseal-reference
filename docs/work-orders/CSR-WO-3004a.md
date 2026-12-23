@@ -1,11 +1,13 @@
 # CSR-WO-3004a — Copies at the cage's native boundary, frozen data back
 
-> **Status: round 2 built and parked (FEEDBACK §22); round 1 in §21.** Started on the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`)
+> **Status: round 3 built and parked (FEEDBACK §23); round 2 in §22, round 1 in §21.** Started on the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`)
 > merged. It is that work order's thirteenth round, run as a work order of its own. No release until it lands. Its
 > adversarial pass found that the lockdown alone did not hold the class against Node's own asynchronous work (F106);
 > the gate ruled the consumers deleted and the inventory made fail-closed, which item 4 builds. A fifth outside review
 > of round 1's head found a close that handed the live socket back (F114, Critical) and prototypes only the permitted
 > globals' instances reach left unfrozen (F115, Low); the gate approved round 2 (item 5) with a stopping rule of its own.
+> A sixth outside review found the cage's step split interleaving concurrent appends (F117, Medium, within reach of an
+> honest edition), with three smaller findings and a note; the gate approved round 3 (item 6) for those alone.
 >
 > **Security-critical.** It changes what crosses the cage's boundary in both directions. The architect reviews it, and
 > an external red team runs before merge.
@@ -55,6 +57,11 @@ core's own classes.
    stream handles' prototypes, and the prototypes the permitted globals' instances lead to, checked by a committed
    sweep. F109 is built. **What edition authors lose, stated:** a file read's `buffer` echo; a supplied service
    effect must answer a handle the core minted (F116).
+6. **The step split, as an honest edition meets it (round 3, SYS-14, SYS-20; F117 to F121).** On a file opened for
+   append each write is one native write, bounded before it starts (1 MiB), and a short one fails the call with its own
+   row; a file's close and the call's end let every operation started before them finish; a connection's read answers
+   a `Buffer`, as `readFile` does; the tool-call row is written once the reply is measured. The notes for edition
+   authors (containment/RULES.md) state the limits, and that a handed error is wrapped, never mutated.
 
 ## Passes
 
@@ -62,4 +69,5 @@ Reproductions of both findings as committed tests, each layer proven with the ot
 every guard this changes; an adversarial pass and a reduction pass; FEEDBACK §21 as §20 is, whose first table lists, for each cage
 method, what it gives Node's work and what it gives back. Round 2: the outside review's reproductions as committed
 tests, a walk over every method's answer and a structural test of every path out, its rows, and FEEDBACK §22 in §21's
-shape, whose first table lists every path a value takes to a handler.
+shape, whose first table lists every path a value takes to a handler. Round 3: a red-proof per finding, each failing on
+round 2's head; its rows; FEEDBACK §23.

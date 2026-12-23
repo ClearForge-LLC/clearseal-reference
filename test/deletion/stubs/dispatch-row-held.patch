@@ -1,0 +1,12 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -662,8 +662,7 @@
+     };
+     // Round 3 (F120): a call answered with a result is recorded once its whole reply is measured (dispatch), so a reply
+     // refused for its size has a row that says so. Every other outcome is final here.
+-    if (outcome.value === "ok" || outcome.value === "tool-error") HELD_ROWS.set(ctx, row);
+-    else row(false);
++    row(false);
+   }
+ }
+ 

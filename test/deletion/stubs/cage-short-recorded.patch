@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -843,7 +843,6 @@
+   /** Round 3 (F117): an append whose one native write took `wrote` of `asked` bytes. Recorded for dispatch, which fails
+    *  the call with a row of its own whatever the handler does with the error answered here; the rest is never written. */
+   #shortWrite(op: string, wrote: number, asked: number): Error {
+-    appendOwn(this.#short, plainRecord({ kind: "fs" as const, op, wrote, asked }));
+     const err = new Error(`the append was short: ${String(wrote)} of ${String(asked)} bytes were written and the rest was not; the call fails`) as Error & { code: string };
+     err.code = "ESHORTWRITE";
+     return err;

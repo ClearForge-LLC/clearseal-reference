@@ -1,0 +1,12 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -134,9 +134,6 @@
+   } catch (err) {
+     if (err instanceof Refusal) return { kind: "refused", refusal: statusForEra(era, err), id: request.id };
+     throw err;
+-  } finally {
+-    // A request refused after its handler answered (its result's shape, say) keeps the row its handler's outcome gave.
+-    writeHeldRow(ctx, false);
+   }
+ }
+ 

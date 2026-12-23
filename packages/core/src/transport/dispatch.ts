@@ -823,20 +823,23 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
   // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
   end();
+  // Round 3 (F117): an append a native write took short left part of a record in the file and the rest unwritten. Each
+  // has its row, the call's own, whatever decides the call's outcome below (F124).
+  const short = RecordingCage.shortWrites(cageOfCall);
+  for (let i = 0; i < short.length; i++) {
+    const { kind, op, wrote, asked } = short[i] as ShortWrite;
+    ctx.audit("cage-short-write", { ...target.subject, kind, op, wrote, asked });
+  }
   const refusal = containment();
   if (refusal !== undefined) {
     outcome.value = "containment-refused";
     throw refusal;
   }
-  // Round 3 (F117): an append a native write took short fails the call, whatever the handler did with its rejection:
-  // part of a record is in the file, and the rest was never written. Each has its row, the call's own.
-  const short = RecordingCage.shortWrites(cageOfCall);
-  if (short.length > 0) {
+  // The call fails whatever the handler did with the rejection; its limit and the node's stop keep their own outcome,
+  // and the limit's abort of the handler's signal (F125).
+  const ended = failed !== undefined && (failed.err instanceof HandlerTimeout || failed.err instanceof HandlerStopped);
+  if (short.length > 0 && !ended) {
     outcome.value = "short-write";
-    for (let i = 0; i < short.length; i++) {
-      const { kind, op, wrote, asked } = short[i] as ShortWrite;
-      ctx.audit("cage-short-write", { ...target.subject, kind, op, wrote, asked });
-    }
     throw audited(new Refusal(500, INTERNAL_ERROR, "A write to a file opened for append was short: part of it is in the file, the rest is not, and the call failed"));
   }
   if (failed === undefined && result !== undefined) {

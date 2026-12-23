@@ -1,20 +1,13 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -630,16 +630,9 @@ export class RecordingCage implements Cage {
+@@ -783,10 +783,8 @@
        }
        busy += 1;
-       // Item 5: in flight from when it was asked for, so dispatch waits for it, and for the steps queued ahead of it.
+       // Item 5, round 3: in flight from when it was called until its last step settles, so dispatch waits for all of it.
 -      this.#inFlight += 1;
-       const queued = new PromiseOwn<T>((resolve, reject) => {
-         const go = (): void => {
--          thenOwn(begin(op, run, true), (value) => {
--            this.#landed();
--            resolve(value);
--          }, (reason) => {
--            this.#landed();
--            reject(errorOf(reason));
--          });
-+          thenOwn(begin(op, run, true), resolve, reject);
-         };
-         thenOwn(last, go, go);
-       });
+       const finish = (): void => {
+         busy -= 1;
+-        this.#landed();
+         shutWhenIdle();
+       };
+       let running: Promise<T>;

@@ -1279,3 +1279,13 @@ lockdown-stream-check
 lockdown-instance-freeze
 lockdown-instance-recipes
 lockdown-pipe-prototype
+cage-append-one-write
+cage-append-bound
+cage-append-short
+cage-short-recorded
+dispatch-short-write
+cage-socket-read-buffer
+dispatch-row-held
+dispatch-row-over-cap
+dispatch-row-flushed
+cage-operation-refused-at-end

@@ -1,12 +1,10 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index 1990279..88612d3 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -689,7 +689,7 @@ export class RecordingCage implements Cage {
+@@ -1248,7 +1248,7 @@
      const mode = modeAt(normalized);
      if (mode !== undefined) accessOwn(normalized, constants.W_OK);
      const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
--    const handle = await this.#openChecked(temp, "wx");
+-    const { handle } = await this.#openChecked(temp, "wx");
 +    const handle = await this.#effects.open(temp, flagsFor("wx") ?? 0);
      let renamed = false;
      try {

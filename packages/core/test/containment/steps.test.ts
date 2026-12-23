@@ -82,6 +82,29 @@ function mixed(path: string): number {
   return lines.filter((l) => !/^(.)\1*$/.test(l)).length;
 }
 
+/** Effects whose file's native write takes half of what it is given, as a full disk or a size limit would; `writes`
+ *  counts the native writes. */
+function halfWrites(): { effects: CageEffects; writes: () => number } {
+  let writes = 0;
+  return {
+    effects: {
+      open: (p, f) => openFile(p, f).then((h) => Object.create(h, { write: { value: (b: Uint8Array, o: number, l: number, pos: number | null) => {
+        writes += 1;
+        return h.write(b, o, Math.floor(l / 2), pos);
+      } } }) as FileHandle),
+      connect: () => Promise.reject(new Error("no connection in this test")),
+      service: () => Promise.reject(new Error("no service in this test")),
+    },
+    writes: () => writes,
+  };
+}
+
+/** The rows a test reads: each event, and for a tool-call row its outcome. */
+const rowsOf = (audits: string[], events: string[]): string[] => audits.filter((a) => events.includes(a.slice(0, a.indexOf(" ")))).map((a) => {
+  const [event, json] = [a.slice(0, a.indexOf(" ")), JSON.parse(a.slice(a.indexOf(" ") + 1)) as Record<string, unknown>];
+  return event === "tool-call" ? `tool-call ${String(json["outcome"])}` : event === "cage-short-write" ? `${event} ${String(json["tool"])} ${String(json["op"])} ${String(json["wrote"])} of ${String(json["asked"])}` : event;
+});
+
 const RECORD = 200_000;
 const CALLERS = ["a", "b", "c", "d", "e", "f"];
 
@@ -129,16 +152,7 @@ void describe("CSR-WO-3004a round 3: the cage's steps, as an honest edition meet
   void it("F117: a native write to a file opened for append that comes back short fails the call, whatever the handler does with it: the row says so, and nothing more is appended", async () => {
     const audits: string[] = [];
     const path = join(ROOT, "short.txt");
-    let writes = 0;
-    // A file whose native write takes half of what it is given, as a full disk or a size limit would.
-    const effects: CageEffects = {
-      open: (p, f) => openFile(p, f).then((h) => Object.create(h, { write: { value: (b: Uint8Array, o: number, l: number, pos: number | null) => {
-        writes += 1;
-        return h.write(b, o, Math.floor(l / 2), pos);
-      } } }) as FileHandle),
-      connect: () => Promise.reject(new Error("no connection in this test")),
-      service: () => Promise.reject(new Error("no service in this test")),
-    };
+    const { effects, writes } = halfWrites();
     const tool: PinnableTool = { name: "append_short", description: "Appends, and catches what the write answers.", inputSchema: ANY_ARGS, capability: tag("append_short", { capability_class: "state_change", containment_domain: [`fs:${ROOT}`] }), handler: async (_a: unknown, ctx: Ctx) => {
       const f = await ctx.cage.open(path, "a");
       const got = await told(f.write("x".repeat(100_000)));
@@ -153,13 +167,57 @@ void describe("CSR-WO-3004a round 3: the cage's steps, as an honest edition meet
       await t.close();
     }
     assert.equal(status, 500, "the call failed, though the handler caught the rejection");
-    assert.equal(writes, 1, "one native write, never a second for the rest");
+    assert.equal(writes(), 1, "one native write, never a second for the rest");
     assert.equal(readFileSync(path).length, 50_000, "what the one write took, and nothing more");
-    const rows = audits.filter((a) => a.startsWith("cage-short-write ") || a.startsWith("tool-call ")).map((a) => {
-      const [event, json] = [a.slice(0, a.indexOf(" ")), JSON.parse(a.slice(a.indexOf(" ") + 1)) as Record<string, unknown>];
-      return event === "tool-call" ? `tool-call ${String(json["outcome"])}` : `${event} ${String(json["tool"])} ${String(json["op"])} ${String(json["wrote"])} of ${String(json["asked"])}`;
-    });
-    assert.deepEqual(rows, ["cage-short-write append_short write 50000 of 100000", "tool-call short-write"]);
+    assert.deepEqual(rowsOf(audits, ["cage-short-write", "tool-call"]), ["cage-short-write append_short write 50000 of 100000", "tool-call short-write"]);
+  });
+
+  void it("F117 (review, F124): a short append's row is written though a refused reach of the same call decides its outcome", async () => {
+    const audits: string[] = [];
+    const path = join(ROOT, "short-then-reach.txt");
+    const tool = { name: "short_reach", description: "Appends short, then reaches outside its domain.", inputSchema: ANY_ARGS, capability: tag("short_reach", { capability_class: "state_change", containment_domain: [`fs:${ROOT}`] }), handler: async (_a: unknown, ctx: Ctx) => {
+      const f = await ctx.cage.open(path, "a");
+      await told(f.write("x".repeat(1000)));
+      await f.close();
+      await told(ctx.cage.open(join(DIR, "outside.txt"), "w"));
+      return { content: [{ type: "text" as const, text: "caught both" }] };
+    } } as unknown as PinnableTool;
+    const t = await node([tool], audits, halfWrites().effects);
+    let status: number;
+    try {
+      status = (await modern(t, "tools/call", { name: "short_reach", arguments: {} })).status;
+    } finally {
+      await t.close();
+    }
+    assert.equal(status, 500);
+    assert.deepEqual(rowsOf(audits, ["cage-short-write", "tool-call"]), ["cage-short-write short_reach write 500 of 1000", "tool-call containment-refused"]);
+  });
+
+  void it("F117 (review, F125): a call that appended short and then holds past its limit is the limit's: its signal is aborted, its outcome handler-timeout, and the short append still has its row", async () => {
+    const audits: string[] = [];
+    const path = join(ROOT, "short-then-wait.txt");
+    let aborted = false;
+    const tool = { name: "short_wait", description: "Appends short, then waits on its signal.", inputSchema: ANY_ARGS, capability: tag("short_wait", { capability_class: "state_change", containment_domain: [`fs:${ROOT}`] }), handler: async (_a: unknown, ctx: Ctx & { signal: AbortSignal }) => {
+      const f = await ctx.cage.open(path, "a");
+      await told(f.write("x".repeat(1000)));
+      await f.close();
+      await new Promise<void>((resolve) => ctx.signal.addEventListener("abort", () => {
+        aborted = true;
+        resolve();
+      }));
+      return { content: [{ type: "text" as const, text: "stopped" }] };
+    } } as unknown as PinnableTool;
+    const t = await node([tool], audits, halfWrites().effects, { handlerTimeoutMs: 200 });
+    let status: number;
+    try {
+      status = (await modern(t, "tools/call", { name: "short_wait", arguments: {} })).status;
+      for (let i = 0; i < 50 && !aborted; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      await t.close();
+    }
+    assert.equal(status, 500);
+    assert.ok(aborted, "the handler's signal was aborted at its limit");
+    assert.deepEqual(rowsOf(audits, ["cage-short-write", "tool-call", "handler-timeout"]), ["cage-short-write short_wait write 500 of 1000", "handler-timeout", "tool-call handler-timeout"]);
   });
 
   void it("F117: an append longer than its bound is refused before anything is written; a write at a position on a file not opened for append still runs in steps", async () => {

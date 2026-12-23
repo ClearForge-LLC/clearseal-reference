@@ -15526,15 +15526,17 @@
     {
       "id": "cage-file-close-waits-queue",
       "section8": "Reach harness",
-      "control": "SYS-14 (R8): a file's step counts as busy from when it is queued, so a close waits for every step asked for before it",
+      "control": "SYS-14 (R8; round 3, F118): a file's operation counts as busy from its call to its last step, so a close waits for every operation called before it",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
       "tests": [
-        "packages/core/test/containment/corrections.test.ts"
+        "packages/core/test/containment/corrections.test.ts",
+        "packages/core/test/containment/steps.test.ts"
       ],
       "mustFail": [
-        "R8: a handler's close of a file waits for every step asked for before it, and a step asked for after it is refused"
+        "R8: a handler's close of a file waits for every step asked for before it, and a step asked for after it is refused",
+        "red-proof (F118): a close lets every operation started on the file run to its end: a writeFile not awaited is written whole and resolves, and a read in progress reads every byte"
       ],
       "stub": "stubs/cage-file-close-waits-queue.patch"
     },
@@ -15905,16 +15907,18 @@
     {
       "id": "cage-file-steps-waited",
       "section8": "Reach harness",
-      "control": "CSR-WO-3004 item 5, SYS-14: a file's step is counted in flight from when it is asked for, so dispatch waits for it",
+      "control": "CSR-WO-3004 item 5, SYS-14 (round 3, F118): a file's operation is counted in flight from its call to its last step, so dispatch waits for all of it",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
       "stub": "stubs/cage-file-steps-waited.patch",
       "tests": [
-        "packages/core/test/transport/call-bounds.test.ts"
+        "packages/core/test/transport/call-bounds.test.ts",
+        "packages/core/test/containment/steps.test.ts"
       ],
       "mustFail": [
-        "SYS-14 (item 5): a file's write its handler did not await, alone in flight, is waited for and lands before the call is answered"
+        "SYS-14 (item 5): a file's write its handler did not await, alone in flight, is waited for and lands before the call is answered",
+        "red-proof (F118): a writeFile a handler did not await when it returned is written whole before its call's end, and the call's row is ok"
       ]
     },
     {
@@ -20089,6 +20093,156 @@
       ],
       "mustFail": [
         "NODE-3 (CSR-WO-3004a round 2, F114): after the lockdown a connection handle's prototype chain is frozen, so no handle can replace the reads and writes every stream handle shares, and the check refuses a process where the shared stream prototype was left unfrozen"
+      ]
+    },
+    {
+      "id": "cage-append-one-write",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F117), SYS-14: a write on a file opened for append is one native write, so appends never interleave",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-append-one-write.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (F117): six calls appending records of 200,000 bytes to one file at once through a node of the core's: no record mixes two callers' bytes in any round, as with Node's own handle"
+      ]
+    },
+    {
+      "id": "cage-append-bound",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F117), SYS-14: an append longer than APPEND_BYTES is refused before anything is written",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-append-bound.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "F117: an append longer than its bound is refused before anything is written; a write at a position on a file not opened for append still runs in steps"
+      ]
+    },
+    {
+      "id": "cage-append-short",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F117), SYS-14: an append a native write took short rejects, and is never finished by a second write",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-append-short.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "F117: a native write to a file opened for append that comes back short fails the call, whatever the handler does with it: the row says so, and nothing more is appended"
+      ]
+    },
+    {
+      "id": "cage-short-recorded",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F117), SYS-14: a short append is recorded on the cage for dispatch",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-short-recorded.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "F117: a native write to a file opened for append that comes back short fails the call, whatever the handler does with it: the row says so, and nothing more is appended"
+      ]
+    },
+    {
+      "id": "dispatch-short-write",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F117), SYS-14: dispatch fails a call whose cage recorded a short append, with its cage-short-write row, whatever the handler did",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-short-write.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "F117: a native write to a file opened for append that comes back short fails the call, whatever the handler does with it: the row says so, and nothing more is appended"
+      ]
+    },
+    {
+      "id": "cage-socket-read-buffer",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F119), SYS-20: a connection's read answers a Buffer the cage made, as readFile does",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-socket-read-buffer.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (F119): a connection's read answers a Buffer the cage made, as a file's readFile does, so toString reads the text"
+      ]
+    },
+    {
+      "id": "dispatch-row-held",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F120): a call answered with a result has its tool-call row written once its reply is measured",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-row-held.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (F120): a result under the cap whose whole reply is over it is answered 500, and its tool-call row says result-over-cap, never ok"
+      ]
+    },
+    {
+      "id": "dispatch-row-over-cap",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F120): a reply refused for its size makes the held tool-call row say result-over-cap",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-row-over-cap.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (F120): a result under the cap whose whole reply is over it is answered 500, and its tool-call row says result-over-cap, never ok"
+      ]
+    },
+    {
+      "id": "dispatch-row-flushed",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F120): a request refused after its handler answered still writes its held tool-call row",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-row-flushed.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "F120: a call refused after its handler answered, for a reason other than its size, still has exactly one tool-call row"
+      ]
+    },
+    {
+      "id": "cage-operation-refused-at-end",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F118), SYS-14: a file operation's steps after the cage's end are refused, both as a step starts and as the step in flight settles (two layers, each enough alone, so the stub takes both)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-operation-refused-at-end.patch",
+      "tests": [
+        "packages/core/test/transport/call-bounds.test.ts"
+      ],
+      "mustFail": [
+        "SYS-14 (round 3, F118): a writeFile the handler did not await, still running at its call's limit, starts no step after the call is answered: it is refused as the node's cage-revoked, and its file is closed"
       ]
     }
   ]

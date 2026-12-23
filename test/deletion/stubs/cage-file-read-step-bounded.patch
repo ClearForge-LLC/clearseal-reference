@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -916,7 +916,7 @@
-     const read = async (op: string, view: Uint8Array, offset: number, length: number, position: number | null): Promise<number> => {
+@@ -1014,7 +1014,7 @@
+     const read = async (part: Part, view: Uint8Array, offset: number, length: number, position: number | null): Promise<number> => {
        let done = 0;
        for (;;) {
 -        const size = length - done < STEP_BYTES ? length - done : STEP_BYTES;
 +        const size = length - done;
-         const { bytes, count } = await readStep(op, size, position === null ? null : position + done);
+         const { bytes, count } = await readStep(part, size, position === null ? null : position + done);
          copyOut(bytes, count, view, offset + done);
          done += count;

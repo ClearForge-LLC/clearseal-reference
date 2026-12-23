@@ -1,11 +1,13 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1282,7 +1282,7 @@
-     }, this.#withhold("net", "write"));
-     methods["read"] = handedCall(async () => {
+@@ -1359,9 +1359,7 @@
        const chunk = await step("read", next);
--      return chunk === null ? null : mintedBytes(copyIn(chunk, 0, lengthOf(chunk)));
-+      return chunk === null ? null : mintedBytes(chunk as never);
+       if (chunk === null) return null;
+       // Round 3 (F119): a Buffer of its own, zeroed and never pooled, as readFile answers, so the two read alike.
+-      const copy = applyOwn(bufferAllocOwn, Buffer, [lengthOf(chunk)]);
+-      applyOwn(typedSetOwn, copy, [chunk, 0]);
+-      return mintedBytes(copy);
++      return mintedBytes(chunk as never);
      }, this.#withhold("net", "read"));
      methods["end"] = handedCall(() => step("end", () => new PromiseOwn<void>((resolve) => {
        applyOwn(endSocketOwn, socket, [() => {

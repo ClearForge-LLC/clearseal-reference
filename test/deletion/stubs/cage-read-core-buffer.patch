@@ -1,24 +1,24 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -905,9 +905,9 @@
+@@ -1003,9 +1003,9 @@
      // the buffer a handler passed. A short read (the file's end) ends a read; a write goes on until all is written.
      // SYS-20 (R13-1): a step is given only the cage's own bytes (CoreBytes): a read reads into a buffer of its own, copied
      // out into the handler's view once it has settled, and a write's bytes were copied in when it was called.
--    const readStep = (op: string, size: number, position: number | null): Promise<{ bytes: CoreBytes; count: number }> =>
-+    const readStep = (op: string, size: number, position: number | null, into?: Uint8Array): Promise<{ bytes: CoreBytes; count: number }> =>
-       step(op, async () => {
+-    const readStep = (part: Part, size: number, position: number | null): Promise<{ bytes: CoreBytes; count: number }> =>
++    const readStep = (part: Part, size: number, position: number | null, into?: Uint8Array): Promise<{ bytes: CoreBytes; count: number }> =>
+       part(async () => {
 -        const bytes = coreBytes(size);
 +        const bytes = (into ?? coreBytes(size)) as CoreBytes;
          const { bytesRead } = await applyOwn(readOp as () => Promise<{ bytesRead: number }>, handle, [bytes, 0, size, position]);
          return { bytes, count: bytesRead };
        });
-@@ -917,8 +917,7 @@
+@@ -1015,8 +1015,7 @@
        let done = 0;
        for (;;) {
          const size = length - done < STEP_BYTES ? length - done : STEP_BYTES;
--        const { bytes, count } = await readStep(op, size, position === null ? null : position + done);
+-        const { bytes, count } = await readStep(part, size, position === null ? null : position + done);
 -        copyOut(bytes, count, view, offset + done);
-+        const { count } = await readStep(op, size, position === null ? null : position + done, windowOf(view, offset + done, size));
++        const { count } = await readStep(part, size, position === null ? null : position + done, windowOf(view, offset + done, size));
          done += count;
          if (count === 0 || done >= length || count < size) return done;
        }

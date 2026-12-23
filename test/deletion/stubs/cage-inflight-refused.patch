@@ -1,9 +1,9 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -709,7 +709,7 @@
+@@ -735,7 +735,7 @@
        return new PromiseOwn<T>((resolve, reject) => {
          const settle = (answer: () => void): void => {
-           busy -= 1;
+           if (!held) busy -= 1;
 -          if (this.#revoked) {
 +          if (this.#revoked && busy < 0) {
              const use: RevokedUse = { kind, op };
