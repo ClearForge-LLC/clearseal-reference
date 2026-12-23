@@ -20244,6 +20244,37 @@
       "mustFail": [
         "SYS-14 (round 3, F118): a writeFile the handler did not await, still running at its call's limit, starts no step after the call is answered: it is refused as the node's cage-revoked, and its file is closed"
       ]
+    },
+    {
+      "id": "dispatch-short-write-row",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F117, F124): each short append has its cage-short-write row, written before anything decides the call's outcome",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-short-write-row.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "F117: a native write to a file opened for append that comes back short fails the call, whatever the handler does with it: the row says so, and nothing more is appended",
+        "F117 (review, F124): a short append's row is written though a refused reach of the same call decides its outcome"
+      ]
+    },
+    {
+      "id": "dispatch-short-write-limit",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3004a round 3 (F125): a call that reached its limit or the node's stop keeps that outcome and its signal's abort, though it appended short",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-short-write-limit.patch",
+      "tests": [
+        "packages/core/test/containment/steps.test.ts"
+      ],
+      "mustFail": [
+        "F117 (review, F125): a call that appended short and then holds past its limit is the limit's: its signal is aborted, its outcome handler-timeout, and the short append still has its row"
+      ]
     }
   ]
 }

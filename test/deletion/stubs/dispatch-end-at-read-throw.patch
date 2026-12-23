@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -485,10 +485,6 @@ export class RecordingCage implements Cage {
+@@ -620,10 +620,6 @@
      // belt-and-suspenders: an operation started after the handler settled is refused here; without this it would run
      // until its next check, which the end that follows the wait refuses (measured: the containment and transport suites
      // stay green with it deleted). It keeps the count dispatch waits on falling once the handler has settled.
@@ -13,11 +13,11 @@
    /**
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -793,7 +793,6 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+@@ -822,7 +822,6 @@
    if (failed === undefined && monotonicNowOwn() - started > ctx.limits.handlerTimeoutMs) failed = { err: new HandlerTimeout() };
    // R3: the cage ends in the same synchronous step as its reaches are read, so a reach lands either before the read
    // (and fails the call) or after the end (refused as the node's cage-revoked), never between.
 -  end();
-   const refusal = containment();
-   if (refusal !== undefined) {
-     outcome.value = "containment-refused";
+   // Round 3 (F117): an append a native write took short left part of a record in the file and the rest unwritten. Each
+   // has its row, the call's own, whatever decides the call's outcome below (F124).
+   const short = RecordingCage.shortWrites(cageOfCall);

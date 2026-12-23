@@ -1289,3 +1289,5 @@ dispatch-row-held
 dispatch-row-over-cap
 dispatch-row-flushed
 cage-operation-refused-at-end
+dispatch-short-write-row
+dispatch-short-write-limit
