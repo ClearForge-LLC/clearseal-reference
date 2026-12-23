@@ -1,6 +1,6 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -686,7 +686,7 @@
+@@ -1086,7 +1086,7 @@
  
  /** The global bindings that are not frozen: the global object itself (no edition can name it, and Node defines on it),
   *  and `console`, which is replaced by a facade. `process` is deleted (R12-2). */
@@ -9,3 +9,14 @@
  
  /** Every own string-named binding of the global object, the language's and Node's alike. */
  function globalNames(): string[] {
+@@ -1283,10 +1283,6 @@
+     for (let i = 0; i < node.prototypes.length; i++) enableOverrides(node.prototypes[i] as object);
+     for (let i = 0; i < intrinsics.roots.length; i++) deepFreeze(intrinsics.roots[i]);
+     for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
+-    for (let i = 0; i < reached.length; i++) {
+-      enableOverrides(reached[i] as object);
+-      deepFreeze(reached[i]);
+-    }
+     freezeHandedOut(intrinsics.roots);
+     deepFreeze(timerFacade);
+     // F20 (R2-6): the methods all timer handles share, frozen with what they hold.

@@ -19065,7 +19065,8 @@
       "section8": "Reach harness",
       "control": "CSR-WO-3004a SYS-21 (R13-2): a file's stat answers a frozen record of numbers and its type, never Node's Stats",
       "touches": [
-        "packages/core/src/containment/cage.ts"
+        "packages/core/src/containment/cage.ts",
+        "packages/core/src/containment/own.ts"
       ],
       "stub": "stubs/cage-stat-record.patch",
       "tests": [
@@ -19331,6 +19332,7 @@
       "section8": "Reach harness",
       "control": "CSR-WO-3004a SYS-21 (R13-2): each method handedCall makes is frozen",
       "touches": [
+        "packages/core/src/containment/cage.ts",
         "packages/core/src/containment/own.ts"
       ],
       "stub": "stubs/handed-call-frozen.patch",
@@ -19346,6 +19348,7 @@
       "section8": "Reach harness",
       "control": "CSR-WO-3004a SYS-21 (R13-2): a record the cage answers is frozen",
       "touches": [
+        "packages/core/src/containment/cage.ts",
         "packages/core/src/containment/own.ts"
       ],
       "stub": "stubs/plain-record-frozen.patch",
@@ -19528,6 +19531,7 @@
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-3004a SYS-21 (R13-2): each method of a service handle is frozen",
       "touches": [
+        "packages/core/src/containment/cage.ts",
         "packages/core/src/containment/systemd.ts"
       ],
       "stub": "stubs/systemd-handle-frozen.patch",
@@ -20070,6 +20074,21 @@
       ],
       "mustFail": [
         "NODE-3 (CSR-WO-3004a round 2, F115, fail-closed): every global GLOBAL_CLASSES classes is swept from instances or named as making none, with why"
+      ]
+    },
+    {
+      "id": "lockdown-pipe-prototype",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3004a NODE-3 (round 2, F114): the lockdown reaches the pipe handle's prototype whatever the standard streams are",
+      "touches": [
+        "packages/core/src/node/lockdown.ts"
+      ],
+      "stub": "stubs/lockdown-pipe-prototype.patch",
+      "tests": [
+        "packages/core/test/node/lockdown.test.ts"
+      ],
+      "mustFail": [
+        "NODE-3 (CSR-WO-3004a round 2, F114): after the lockdown a connection handle's prototype chain is frozen, so no handle can replace the reads and writes every stream handle shares, and the check refuses a process where the shared stream prototype was left unfrozen"
       ]
     }
   ]

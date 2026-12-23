@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index efcc42a..fb9b8e7 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -490,7 +490,7 @@ export class RecordingCage implements Cage {
+@@ -709,7 +709,7 @@
        return new PromiseOwn<T>((resolve, reject) => {
          const settle = (answer: () => void): void => {
            busy -= 1;
 -          if (this.#revoked) {
 +          if (this.#revoked && busy < 0) {
              const use: RevokedUse = { kind, op };
-             this.#onRevoked?.(use);
-             reject(new CageRevoked(use));
+             // F109: a hook that throws is converted, and the handle is still shut below.
+             reject(handedError(this.#heard(use) ?? new CageRevoked(use)));

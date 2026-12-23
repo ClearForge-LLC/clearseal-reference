@@ -1,7 +1,7 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -687,7 +687,7 @@ export class RecordingCage implements Cage {
-     appendOwn(this.#reached, freezeOwn(reach));
+@@ -822,7 +822,7 @@
+     appendOwn(this.#reached, mintedRecord(reach));
      // Item 5: a check that refuses once the cage has ended is a use after the end, the node's cage-revoked row, never a
      // containment-refused row in the call's name written after the call's own row.
 -    if (!reach.allowed && this.#revoked) {

@@ -1,9 +1,9 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -698,7 +698,7 @@ export async function lockDown(): Promise<void> {
-     for (let i = 0; i < node.prototypes.length; i++) enableOverrides(node.prototypes[i] as object);
-     for (let i = 0; i < intrinsics.roots.length; i++) deepFreeze(intrinsics.roots[i]);
-     for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
+@@ -1287,7 +1287,7 @@
+       enableOverrides(reached[i] as object);
+       deepFreeze(reached[i]);
+     }
 -    freezeHandedOut(intrinsics.roots);
 +
      deepFreeze(timerFacade);

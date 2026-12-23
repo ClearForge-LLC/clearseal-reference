@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1268,7 +1268,7 @@
+@@ -1308,7 +1308,7 @@
    reached(): readonly Reach[] {
      // A copy by index (SYS-13), never a spread through a replaceable iterator.
      const copy: Reach[] = [];
 -    for (let i = 0; i < this.#reached.length; i++) appendOwn(copy, this.#reached[i] as Reach);
 +    copy.push(...this.#reached);
-     // SYS-21 (R13-2): frozen, as every record in it.
-     return freezeOwn(copy);
-   }
+     // SYS-21 (R13-2): frozen, as every record in it. SYS-22 (round 2): through the gate, as every value handed.
+     const list = mintedList(copy);
+     // belt-and-suspenders: #record mints every record, so the list passes; this refuses one a later change left unminted,

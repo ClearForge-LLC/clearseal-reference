@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -817,7 +817,7 @@
+@@ -1324,7 +1324,7 @@
    ];
    for (let i = 0; i < samples.length; i++) {
      const [name, obj] = samples[i] as [string, object];
 -    if (!isLocked(obj)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
 +    if (!isLocked(obj) && (false as boolean)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
    }
-   const statics = legacyStatics();
-   if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);
+   // NODE-3 (round 2, F114): the stream handles' prototypes, each frozen, and the TCP chain's three bases among them.
+   // belt-and-suspenders: Node 24.21 always gives the TCP chain's four (measured, node/lockdown.test.ts); this refuses a

@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -994,7 +994,7 @@
+@@ -1034,7 +1034,7 @@
        await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
-     });
-     methods["close"] = handedCall(() => close("close"));
--    return freezeOwn(methods) as unknown as CageFile;
+     }, this.#withhold("fs", "sync"));
+     methods["close"] = handedCall(() => close("close"), this.#withhold("fs", "close"));
+-    return mintedRecord(methods) as unknown as CageFile;
 +    return methods as unknown as CageFile;
    }
  

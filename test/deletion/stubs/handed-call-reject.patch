@@ -1,9 +1,9 @@
 --- a/packages/core/src/containment/own.ts
 +++ b/packages/core/src/containment/own.ts
-@@ -285,7 +285,7 @@
-         return;
-       }
-       thenOwn(running, resolve, (reason) => {
+@@ -291,7 +291,7 @@
+         if (admitted(value)) resolve(value);
+         else reject(handedError(withheldBy(withhold)));
+       }, (reason) => {
 -        reject(handedError(reason));
 +        reject(reason as Error);
        });

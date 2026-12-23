@@ -1,12 +1,12 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -844,8 +844,7 @@
-     removeProcessGlobals();
-     const intrinsics = intrinsicRoots();
+@@ -1279,8 +1279,7 @@
      const node = await nodeRoots();
+     // NODE-3 (round 2, F115): the prototypes only instances of the permitted globals' classes lead to.
+     const reached = instancePrototypes(await permittedInstances());
 -    for (let i = 0; i < intrinsics.prototypes.length; i++) enableOverrides(intrinsics.prototypes[i] as object);
 -    for (let i = 0; i < node.prototypes.length; i++) enableOverrides(node.prototypes[i] as object);
 +
      for (let i = 0; i < intrinsics.roots.length; i++) deepFreeze(intrinsics.roots[i]);
      for (let i = 0; i < node.roots.length; i++) deepFreeze(node.roots[i]);
-     freezeHandedOut(intrinsics.roots);
+     for (let i = 0; i < reached.length; i++) {

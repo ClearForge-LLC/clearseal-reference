@@ -2,7 +2,7 @@
 +++ b/packages/core/src/containment/systemd.ts
 @@ -395,7 +395,7 @@
            try {
-             onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : "spawn-failed" });
+             onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed" });
            } catch (hookErr) {
 -            reject(handedError(hookErr));
 +            reject(errorOf(hookErr));

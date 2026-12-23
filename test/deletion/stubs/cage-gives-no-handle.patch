@@ -1,10 +1,20 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -994,7 +994,7 @@
+@@ -632,8 +632,7 @@
+       thenOwn(running, (value) => {
+         settle(() => {
+           // SYS-22 (round 2): the gate, as the operation's answer is handed.
+-          if (admitted(value)) resolve(value);
+-          else reject(handedError(this.#withheld(use)));
++          resolve(value);
+         });
+       }, (reason) => {
+         settle(() => {
+@@ -1034,7 +1033,7 @@
        await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
-     });
-     methods["close"] = handedCall(() => close("close"));
--    return freezeOwn(methods) as unknown as CageFile;
+     }, this.#withhold("fs", "sync"));
+     methods["close"] = handedCall(() => close("close"), this.#withhold("fs", "close"));
+-    return mintedRecord(methods) as unknown as CageFile;
 +    return handle as unknown as CageFile;
    }
  

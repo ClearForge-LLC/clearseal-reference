@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1250,7 +1250,7 @@
+@@ -1290,7 +1290,7 @@
        }]);
-     })));
-     methods["close"] = handedCall(() => close("close"));
--    return freezeOwn(methods) as unknown as CageSocket;
+     })), this.#withhold("net", "end"));
+     methods["close"] = handedCall(() => close("close"), this.#withhold("net", "close"));
+-    return mintedRecord(methods) as unknown as CageSocket;
 +    return socket as unknown as CageSocket;
    }
  

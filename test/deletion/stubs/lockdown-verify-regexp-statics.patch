@@ -1,7 +1,7 @@
 --- a/packages/core/src/node/lockdown.ts
 +++ b/packages/core/src/node/lockdown.ts
-@@ -939,7 +939,7 @@
-     if (!isLocked(obj)) throw new LockdownError(`${name} is not frozen (node/RULES.md NODE-3)`);
+@@ -1335,7 +1335,7 @@
+     if (!isLocked(p)) throw new LockdownError(`a stream handle's prototype (${String((p as { constructor?: { name?: unknown } }).constructor?.name)}) is not frozen: a live handle could replace every connection's reads and writes (node/RULES.md NODE-3)`);
    }
    const statics = legacyStatics();
 -  if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);

@@ -1278,3 +1278,4 @@ lockdown-stream-freeze
 lockdown-stream-check
 lockdown-instance-freeze
 lockdown-instance-recipes
+lockdown-pipe-prototype

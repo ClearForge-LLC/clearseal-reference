@@ -1,11 +1,22 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -979,7 +979,7 @@
+@@ -1019,7 +1019,7 @@
        const bytes = bytesIn(data);
        await write("writeFile", bytes, lengthOf(bytes), null);
-     });
--    methods["stat"] = handedCall(() => step("stat", async () => statRecord((await applyOwn(statOp as () => Promise<unknown>, handle, [])) as Record<string, unknown>)));
-+    methods["stat"] = handedCall(() => step("stat", async () => (await applyOwn(statOp as () => Promise<unknown>, handle, [])) as unknown as CageStat));
+     }, this.#withhold("fs", "writeFile"));
+-    methods["stat"] = handedCall(() => step("stat", async () => statRecord((await applyOwn(statOp as () => Promise<unknown>, handle, [])) as Record<string, unknown>)), this.#withhold("fs", "stat"));
++    methods["stat"] = handedCall(() => step("stat", async () => (await applyOwn(statOp as () => Promise<unknown>, handle, [])) as unknown as CageStat), this.#withhold("fs", "stat"));
      methods["truncate"] = handedCall(async (length?: unknown) => {
        const to = counted(length, 0, Number.MAX_SAFE_INTEGER, "a length");
        // Item 5 (F101): one synchronous step after its check, so it never lands after the end, and like a write it moves
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -288,7 +288,7 @@
+         return;
+       }
+       thenOwn(running, (value) => {
+-        if (admitted(value)) resolve(value);
++        if (admitted(value) || withhold !== undefined) resolve(value);
+         else reject(handedError(withheldBy(withhold)));
+       }, (reason) => {
+         reject(handedError(reason));

@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1242,7 +1242,7 @@
-     });
+@@ -1282,7 +1282,7 @@
+     }, this.#withhold("net", "write"));
      methods["read"] = handedCall(async () => {
        const chunk = await step("read", next);
--      return chunk === null ? null : copyIn(chunk, 0, lengthOf(chunk));
-+      return chunk;
-     });
+-      return chunk === null ? null : mintedBytes(copyIn(chunk, 0, lengthOf(chunk)));
++      return chunk === null ? null : mintedBytes(chunk as never);
+     }, this.#withhold("net", "read"));
      methods["end"] = handedCall(() => step("end", () => new PromiseOwn<void>((resolve) => {
        applyOwn(endSocketOwn, socket, [() => {

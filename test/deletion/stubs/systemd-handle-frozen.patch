@@ -1,11 +1,23 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -424,7 +424,7 @@
-     // SYS-21 (R13-2): the handle and each of its methods frozen.
-     return freezeOwn({
+@@ -429,7 +429,7 @@
+     // SYS-21 (R13-2): the handle and each of its methods frozen. SYS-22: each minted, for the gate.
+     return mintedRecord({
        unit,
--      show: freezeFnOwn(() => call("show", () => this.#show(unit))),
+-      show: mintedFunction(() => call("show", () => this.#show(unit))),
 +      show: (() => call("show", () => this.#show(unit))),
-       restart: freezeFnOwn(() =>
+       restart: mintedFunction(() =>
          call(
            "restart",
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -632,8 +632,7 @@
+       thenOwn(running, (value) => {
+         settle(() => {
+           // SYS-22 (round 2): the gate, as the operation's answer is handed.
+-          if (admitted(value)) resolve(value);
+-          else reject(handedError(this.#withheld(use)));
++          resolve(value);
+         });
+       }, (reason) => {
+         settle(() => {

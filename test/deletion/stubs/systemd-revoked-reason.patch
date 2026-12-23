@@ -4,8 +4,8 @@
          // reported as a recorded one, and nothing escapes as an unhandled rejection.
          const refused = (err: unknown): void => {
            try {
--            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : "spawn-failed" });
-+            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : "spawn-failed" });
+-            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed" });
++            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageWithheld ? "withheld" : "spawn-failed" });
            } catch (hookErr) {
              reject(handedError(hookErr));
              return;

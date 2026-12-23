@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/own.ts
 +++ b/packages/core/src/containment/own.ts
-@@ -266,7 +266,7 @@
+@@ -267,7 +267,7 @@
        if (typeof value === type) fixOwn(copy, key, value);
      }
    }
@@ -8,4 +8,4 @@
 +  return copy;
  }
  
- /** R13-2: `fn` as a handler calls it: a new promise each call, settling with what `fn` settles with, and an error only
+ /** R13-2, SYS-22: `fn` as a handler calls it: a new promise each call, settling with what `fn` settles with once the gate
