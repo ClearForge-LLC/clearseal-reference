@@ -63,7 +63,7 @@ const PROBES = `{
   structuredClone: (v) => Promise.resolve(structuredClone(v)),
   MessagePort: (v) => new Promise((resolve) => { const { port1, port2 } = new MessageChannel(); port2.onmessage = (e) => { resolve(e.data); port1.close(); port2.close(); }; port1.postMessage(v); }),
   TextDecoderStream: (v) => { const s = new TextDecoderStream(); const w = s.writable.getWriter(); void w.write(v); void w.close(); return readAll(s.readable); },
-  WritableStream: (v) => new Promise((resolve) => { const w = new WritableStream({ write: (chunk) => new Promise((r) => setTimeout(r, 20)).then(() => { try { resolve(new Uint8Array(chunk)); } catch (e) { resolve("refused " + e.name); } }) }).getWriter(); void w.write(v); }),
+  WritableStream: (v, acted) => new Promise((resolve) => { const w = new WritableStream({ write: (chunk) => acted.then(() => { try { resolve(new Uint8Array(chunk)); } catch (e) { resolve("refused " + e.name); } }) }).getWriter(); void w.write(v); }),
   TransformStream: (v) => { const t = new TransformStream(); const w = t.writable.getWriter(); void w.write(v); void w.close(); return readAll(t.readable); },
   "ReadableStream (BYOB)": (v) => { const n = v.byteLength; const s = new ReadableStream({ type: "bytes", start(c) { c.enqueue(v); c.close(); } }); const r = s.getReader({ mode: "byob" }); return r.read(new Uint8Array(n)).then(({ value }) => value); },
   "ReadableStream (bytes)": (v) => readAll(new ReadableStream({ type: "bytes", start(c) { c.enqueue(v); c.close(); } })),
@@ -112,10 +112,16 @@ const once = async (name, k, act) => {
   const view = original(name);
   let answer;
   try {
-    const p = probes[name](view);
+    // The sink a probe writes to in JavaScript reads its chunk once the act is done, not after a timer: a timer raced the k
+    // turns (60 turns outlasted 20 ms on a busy machine), so a filled and a detached run at one k could see the chunk on
+    // opposite sides of the act, which reads as a hazard no native work made.
+    let release = () => undefined;
+    const acted = new Promise((r) => { release = r; });
+    const p = probes[name](view, acted);
     p.catch(() => undefined);
     for (let i = 0; i < k; i++) await tick();
     try { act?.(view); } catch {}
+    release();
     answer = norm(await Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(new Error("no answer")), 3000))]));
   } catch (e) { answer = "refused " + e.name; }
   await Promise.all(pool);
