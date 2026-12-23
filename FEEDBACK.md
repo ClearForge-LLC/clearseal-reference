@@ -2894,4 +2894,49 @@ Reduction pass (diff): 0 net (3 lines changed, 2 exports dropped) · 1 duplicate
   tests passed, 7 skipped as declared. After the reduction, which changed three lines: the 74 rows over the two files
   it touched, each with its baseline run first, and CI.
 - Deletion rows: §22.3. The leak gate, `--tree` and `--history`: clean.
-- CI: on the pull request.
+- CI: the first push failed one test on the Windows runner, the structural test, whose source path was a POSIX join
+  of the directory's Windows path; it now reads the source by its module URL. Run 51254018829 on `212e7b2`: 33 jobs,
+  each passed.
+
+## 23. CSR-WO-3004a round 3: the cage's step split, as an honest edition meets it
+
+A sixth outside review of PR 168's head (`11741e3`), on the narrowed brief, found one Medium an honestly written
+edition triggers, two Lows and two notes. The architect confirmed the Medium. The gate approved round 3 on PR 168 for
+these five alone; the merge is the operator's. The cause is older than this work order: since R8 the cage splits every
+file read and write into native steps of at most 64 KiB (`STEP_BYTES`), so that what lands after a call's end is
+bounded by the cage. An honest edition meets that split in two places.
+
+- **F117, Medium:** appends interleave. Several principals appending records larger than one step to one file
+  through handles opened for append each had their record written as several native writes, and the steps of the
+  different calls landed between one another: records mixed in every round the review ran, every call answered and
+  audited `ok`. Node's own handle writes each record with one native write, and none mixed.
+- **F118, Low:** a close waits for the step in flight, not the operation. A `writeFile` or a long `read` that a
+  handler had not yet awaited when it closed the file, or when its call ended, lost every step after the one running,
+  as a refusal the handler may never see.
+- **F119, Low:** two byte types. A connection's `read` answered a plain `Uint8Array`, a file's `readFile` a `Buffer`,
+  so ordinary code that decodes one with `toString` read the other's bytes as numbers.
+- **F120, note:** a result refused for the size of its whole reply, though the result itself was under the cap, kept a
+  tool-call row reading `ok`: the row was written before the reply was measured.
+- **F121, note:** the errors a handler is handed are frozen, so code that adds a field to one throws.
+
+The stopping rule stands as narrowed in §22.4: a High or Medium that a remote caller or an honestly written edition
+can trigger stops the round; a finding that needs a deliberately hostile edition is a stated limit for the backlog
+work order.
+
+### 23.0 The plan (written before any round 3 code changed)
+
+| Item | Finding | Built as | Red-proof |
+|---|---|---|---|
+| R3-1 | F117 | A handle opened for append writes each `write` and `writeFile` as one native write of the cage's copy, after the step's check that the call is live; writes at a position on any other handle keep their steps (their ranges do not interleave). An append is bounded before it is written, not by splitting: one longer than `APPEND_BYTES` (1 MiB, the default request body cap) is refused before anything is written. A short native write is never finished by a second one: the handler's call rejects, the cage records it, and dispatch fails the call with its own row (`cage-short-write`, naming the operation and both counts), whatever the handler did with the rejection | Six principals append records of 200,000 bytes to one file at once through the core's node, five rounds: every line is one caller's (fails on `212e7b2`, passes after); Node's own handle as the control. A native write that comes back short: the call fails, its row says so, and nothing more is appended. An append over the bound: refused, nothing written |
+| R3-2 | F118 | The cage counts operations, not steps: a file's operation is in flight from its call until its last step settles. The handler's `close` waits for every operation in flight on that file, and the call's end (dispatch's wait, within the call's limit) for every operation of the cage; a step after the cage's revocation (the limit) is still refused, heard as now. SYS-14's text says what holds | A `writeFile` not awaited, then `close`: the whole file is written and the write resolves; a read in flight at `close`: it resolves with every byte; a `writeFile` not awaited when the handler returns: the whole file, the row `ok` |
+| R3-3 | F119 | A connection's `read` answers a `Buffer` the cage made, as `readFile` does | Each answers a `Buffer`, and `toString("utf8")` reads the text |
+| R3-4 | F120 | The tool-call row of a call that reaches its handler is written once the reply is measured, so a reply refused for its size has a row that says `result-over-cap` | A result under the cap whose reply is over it: answered 500, its row `result-over-cap`, never `ok` |
+| F121 | F121 | Stated in the notes for edition authors (`containment/RULES.md`): wrap a handed error, do not mutate it | — |
+
+Stated with R3-1: one append is one write on a local file system, where the kernel takes a write to a file opened for
+append whole; no promise is made for a network file system. An append's single write can land after the call's end
+by up to its bound, not one step. **Decision for the architect:** the bound is a constant, the default body cap,
+because the cage does not see the node's configured limits; an operator who raises the body cap does not raise it.
+
+Passes: each item's red-proof as a committed test, run against `212e7b2` before it is built; deletion rows for every
+guard added or changed; an adversarial pass, split as §22.4 is; a reduction pass; §23.1 onwards in §22's shape.
