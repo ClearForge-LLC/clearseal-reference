@@ -264,4 +264,19 @@ Reduction pass (diff): −19 net · 0 duplicates removed · 1 dead path removed 
   never added to `scripts/declared-skips.mjs`, and on Linux nothing skips, so no local run could show it. Fixed by
   declaring them; a check of every `skip:` in the edition's tests against the list now finds all 17 declared. The same
   run showed the definitions test green on Windows with a binding-free cage factory (`81caa8e`).
-- The run on the fix: below, once it is green.
+- **Run 51388174481 on `76c8f93`:** `test (windows-latest)` green; control-deletion shard 15/22 red in its baseline
+  (and the aggregate gate with it), on `packages/core/test/node/native-bytes.test.ts`'s inventory test, which this WO
+  does not touch. PR 169 (docs only) had failed the same file's control on Windows.
+- **The cause, measured.** The file, as CI runs it (`scripts/test.mjs`), 30 times each under a 4-CPU cap, three at a time:
+  `main` (`a2561e1`) failed 1 of 30 and `76c8f93` 2 of 30. Every failure was the `WritableStream` probe answering
+  `read later/held` at one k (60 twice, 5 once), with two more runs flipping to `as called` at one k without failing.
+  Every other probe's line was the same in all 60 runs, and the control found `CompressionStream` alone in every run.
+  The probe's sink read its chunk after a 20 ms timer while the act comes after k event-loop turns; under load 60 turns
+  outlast 20 ms, so the filled and the detached runs at one k fall on opposite sides of the act, which reads as a hazard
+  no native work made. Not this WO, and not nondeterminism in the lockdown.
+- **The fix,** in its own commit (`core test fix: native-bytes' WritableStream sink reads after the act, not a timer`):
+  the sink waits on a promise the measurement releases right after its act. The inventory, its classes and names are
+  untouched. After it: 30 of 30 under the same cap, and 30 of 30 at six streams on four CPUs, every `WritableStream`
+  line `read later/not held` at every k and every control `["CompressionStream"]`. The row naming the file
+  (`lockdown-uncopied-globals`) is still red, both named tests by assertion.
+- The run on the fix: reported with the PR.
