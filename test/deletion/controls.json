@@ -20218,7 +20218,7 @@
     {
       "id": "dispatch-row-flushed",
       "section8": "Reach harness",
-      "control": "CSR-WO-3004a round 3 (F120): a request refused after its handler answered still writes its held tool-call row",
+      "control": "CSR-WO-3004a round 3 (F120): a request whose handler answered writes its held tool-call row in dispatch's finally, once its reply is sent or refused",
       "touches": [
         "packages/core/src/transport/dispatch.ts"
       ],

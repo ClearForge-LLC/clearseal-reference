@@ -7,4 +7,4 @@
 -      writeHeldRow(ctx, true);
        throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
      }
-     writeHeldRow(ctx, false);
+     return { kind: "result", body, json };
