@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -421,7 +421,7 @@ export class SystemdBinding {
+       } catch {
+         current = undefined;
+       }
+-      if (current !== program.identity) {
++      if (current !== program.identity && current === undefined) {
+         reject(new ServiceRefusal(op, unit, "program-changed", `${program.path} is not the file checked at start: restart the node to check it again`));
+         return;
+       }

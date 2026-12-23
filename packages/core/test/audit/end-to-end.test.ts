@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
 import { keyedDigester, DIGEST_FORM } from "../../src/audit/digest.ts";
 import { EVENTS } from "../../src/audit/policy.ts";
@@ -30,6 +31,9 @@ import { modern } from "../transport/helpers.ts";
 import { windowRig } from "../ceiling/harness.ts";
 import { auditKit, type AuditKit } from "./keys.ts";
 
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../fixtures/fetch-own.ts";
+
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-audit-e2e-"));
 const pastes: string[] = [];
 let issuer: TestIssuer;
@@ -48,7 +52,7 @@ before(async () => {
   issuer = await TestIssuer.start();
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
-  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal-e2e/edition", E2E_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
+  base = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "@clearseal-e2e/edition", E2E_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
 });
 after(async () => {
   await issuer.close();
@@ -219,7 +223,7 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
 
   void it("a delegated listing at start is a row by name", async () => {
     const kit = auditKit();
-    const contained = make("contained", tag("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["svc:fixture-queue"] }));
+    const contained = make("contained", tag("contained", { capability_class: "state_change", untrusted_input_facing: true, elevated: true, containment_domain: ["host:queue.example.invalid:443"] }));
     const manifest = join(DIR, "delegation-manifest.json");
     writeFileSync(manifest, serializeManifest(buildManifest([contained])));
     const hash = pinnedHash([contained], "contained");
@@ -228,7 +232,7 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     await t.close();
     const rows = rowsOf(kit);
     assert.deepEqual(rows.filter((r) => r.event === "unlisted" || r.principal === "unattributed"), [], "no row is unlisted or unattributed");
-    byName(rows.find((r) => r.event === "approval-delegation-contained"), "approval-delegation-contained", "node", ["tool", "hash", "domain"], { tool: "contained", hash, domain: "svc:fixture-queue" });
+    byName(rows.find((r) => r.event === "approval-delegation-contained"), "approval-delegation-contained", "node", ["tool", "hash", "domain"], { tool: "contained", hash, domain: "host:queue.example.invalid:443" });
     verified(kit, readFileSync(kit.anchor));
     pastes.push(`DELEGATION end to end: approval-delegation-contained by node {tool, hash, domain}; audit verify exit 0`);
   });

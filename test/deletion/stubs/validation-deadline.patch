@@ -1,8 +1,8 @@
 --- a/packages/core/src/transport/schema-pool.ts
 +++ b/packages/core/src/transport/schema-pool.ts
-@@ -188,9 +188,6 @@ export class ValidationPool {
+@@ -248,9 +248,6 @@ export class ValidationPool {
        if (job === undefined) return;
-       clearTimeout(job.wait);
+       this.#clock.clearTimeout(job.wait);
        slot.job = job;
 -      slot.timer = setTimeout(() => {
 -        this.#replace(slot, new ValidationTimeout(`validation exceeded ${String(this.#options.timeoutMs)} ms`));

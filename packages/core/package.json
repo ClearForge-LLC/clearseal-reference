@@ -21,11 +21,12 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p test/sdk-client/tsconfig.json"
   },
   "dependencies": {
+    "typescript": "6.0.3",
     "z-schema": "12.9.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "fast-check": "4.11.0",
-    "oidc-provider": "9.15.1"
+    "oidc-provider": "9.16.0"
   }
 }

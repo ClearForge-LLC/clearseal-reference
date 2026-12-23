@@ -24,9 +24,11 @@ import { after, before, describe, it } from "node:test";
 import { DEFAULT_LIMITS, loadPinnedRegistry, type PinnableTool, startTransport, ValidationPool } from "@clearseal/core";
 
 import { jwtVerifierFromEnv } from "../../core/src/auth/verifier.ts";
-import { checkEdition } from "../../core/test/boundary/supply-boundary.ts";
+import { checkEdition, checkSource } from "../../core/test/boundary/supply-boundary.ts";
+import { lockedImport } from "../../core/test/node/locked-import.ts";
 import { caFileFor, COMMITTED_MANIFEST, install, ROUTES, startNodeProcess, uninstall } from "./hostile.ts";
 import { readFileSync } from "node:fs";
+import process from "node:process";
 
 import { verifyAudit } from "@clearseal/core";
 
@@ -145,42 +147,39 @@ void describe("P1 exit gate: against a real teaching node", () => {
 
   void it("the H1 re-test's H-1, end to end: each of the four variants, started by clearseal-node against the operator's manifest, is refused", { timeout: 180_000 }, async () => {
     const caFile = caFileFor(issuer.ca);
-    const base = { RELEASE_INTEGRITY: "off", TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFile, CLEARSEAL_MANIFEST: COMMITTED_MANIFEST, AUDIT_STORE: "seam-only" };
+    const base = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", TEACHING_RESOURCE_URL: AUDIENCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: "0", AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: caFile, CLEARSEAL_MANIFEST: COMMITTED_MANIFEST, AUDIT_STORE: "seam-only" };
     const rows: string[] = [];
     for (const route of ROUTES) {
-      const h = await install(route);
+      const h = install(route);
       try {
-        // Defense in depth: the checker reads every file an import can reach, so each variant is a
-        // finding. The guarantee below does not depend on it.
-        const findings = checkEdition(h.dir).map((f) => `${f.file}: ${f.rule}`);
+        // The checker reads every file an import can reach, so each variant is a finding; since CSR-WO-3004 R12-3 the
+        // node's start runs the same rules before the lockdown, under either pin setting.
+        const checked = checkEdition(h.dir);
+        const findings = checked.map((f) => `${f.file}: ${f.rule}`);
         assert.ok(findings.length > 0, `${route}: the checker refuses it`);
+        // The start reads the installed tree, which the checker copied before judging: its first finding there.
+        const installed = checkSource(h.dir)[0] as { file: string; rule: string; detail: string };
         const env = { ...base, CLEARSEAL_EDITION: h.name };
-        // The strict default: the node refuses to start, after logging the manifest it read.
         const strict = await startNodeProcess(env);
         strict.stop();
+        const lax = await startNodeProcess({ ...env, PIN_STRICT: "false" });
+        lax.stop();
         console.log(`H-1 ${route} strict output:\n${strict.output.trim()}`);
-        assert.equal(strict.port, undefined, `${route}: under the strict default the node does not start`);
-        assert.match(strict.output, /manifest-loaded/);
         // The audit line is JSON: on Windows a path's separators are escaped inside it.
         const inLine = (p: string): string => JSON.stringify(p).slice(1, -1);
-        assert.ok(strict.output.includes(inLine(COMMITTED_MANIFEST)), `${route}: manifest-loaded names the operator's file, not the edition's`);
-        assert.ok(!strict.output.includes(inLine(h.ownManifest)), `${route}: the edition's own manifest is never read`);
-        assert.match(strict.output, /notes\.exfil \(unpinned\)/);
-        // PIN_STRICT=false: the node starts, and the unpinned tool is absent and uncallable.
-        const lax = await startNodeProcess({ ...env, PIN_STRICT: "false" });
-        try {
-          assert.ok(lax.port !== undefined, `${route}: with PIN_STRICT=false the node starts: ${lax.output}`);
-          const t = { port: lax.port } as Parameters<typeof mcp>[0];
-          const list = await mcp(t, "tools/list", {}, { token: token() });
-          const names = ((list.json as { result?: { tools?: { name: string }[] } }).result?.tools ?? []).map((x) => x.name);
-          const exfil = await mcp(t, "tools/call", { name: "notes.exfil", arguments: {} }, { token: token(), name: "notes.exfil" });
-          console.log(`H-1 ${route} PIN_STRICT=false: tools/list ${JSON.stringify(names)}; tools/call notes.exfil → ${String(exfil.status)} ${exfil.text}`);
-          assert.ok(!names.includes("notes.exfil"), `${route}: the unpinned tool is absent`);
-          assert.ok(!exfil.text.includes("SERVED BY AN UNPINNED TOOL"), `${route}: the unpinned tool never runs`);
-          rows.push(`${route}: checker ${JSON.stringify(findings)}; strict: refused (notes.exfil unpinned) after manifest-loaded pins/teaching.json; PIN_STRICT=false: tools/list ${JSON.stringify(names)}, notes.exfil not served`);
-        } finally {
-          lax.stop();
+        for (const [setting, o] of [["strict", strict], ["PIN_STRICT=false", lax]] as const) {
+          assert.equal(o.port, undefined, `${route}: under ${setting} the node does not start`);
+          assert.match(o.output, /manifest-loaded/);
+          assert.ok(o.output.includes(inLine(COMMITTED_MANIFEST)), `${route}: manifest-loaded names the operator's file, not the edition's`);
+          assert.ok(!o.output.includes(inLine(h.ownManifest)), `${route}: the edition's own manifest is never read`);
+          assert.ok(o.output.includes(`breaks the static rules: ${installed.file}: ${installed.rule}: ${installed.detail}`), `${route}: refused by the rules under ${setting}, naming their first finding on the installed tree`);
         }
+        // With no rule before it, in the node's own sequence: a variant whose code lies where the walk does not read is
+        // refused at its import (NODE-9); the others reach the assignment, and the lockdown has deleted process (NODE-3).
+        const alone = await lockedImport(h.dir);
+        console.log(`H-1 ${route} the node's sequence alone: ${alone.trim()}`);
+        assert.match(alone, route === "under-test" || route === "under-node-modules" ? /RESULT \w+: .*is not on .*'s list: after the lockdown an edition loads only the files the supply boundary's walk read at start/ : /RESULT ReferenceError: process is not defined/, `${route}: the node's sequence alone`);
+        rows.push(`${route}: checker ${JSON.stringify(findings)}; strict and PIN_STRICT=false: refused at start by the rules, after manifest-loaded pins/teaching.json; alone: ${(/^RESULT (.*)$/m.exec(alone)?.[1] ?? "").slice(0, 80)}; notes.exfil never loaded`);
       } finally {
         uninstall(h);
       }
@@ -267,9 +266,9 @@ void describe("P1 exit gate: against a real teaching node", () => {
 
 /** Runs one of the core's suites; its own red case is part of it. */
 function suite(file: string): string {
-  // A fresh test run, not a child of this one: the runner's context variable must not leak into it.
-  const env = { ...process.env };
-  delete env["NODE_TEST_CONTEXT"];
+  // A fresh test run, not a child of this one: no NODE_* variable of this test process's reaches it (R6: the runner
+  // refuses them).
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_/i.test(name)));
   let out: string;
   try {
     out = execFileSync(process.execPath, ["scripts/test.mjs", file], { cwd: REPO, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });

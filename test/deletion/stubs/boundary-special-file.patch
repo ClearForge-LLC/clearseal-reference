@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -182,7 +182,7 @@
+   const { files, links, others } = editionWalk(dir);
+   const at = (p: string): string => relative(dir, p).split(sep).join("/");
+   for (const p of links) findings.push({ file: at(p), rule: "symlink", detail: "a symbolic link in an edition's tree could lead anywhere; editions hold files" });
+-  for (const p of others) findings.push({ file: at(p), rule: "special-file", detail: "neither a file nor a directory (a named pipe, a socket, a device): editions hold files, and reading one can block" });
++  for (const p of others.slice(0, 0)) findings.push({ file: at(p), rule: "special-file", detail: "neither a file nor a directory (a named pipe, a socket, a device): editions hold files, and reading one can block" });
+   return { files, special: others.length > 0 };
+ }
+ 

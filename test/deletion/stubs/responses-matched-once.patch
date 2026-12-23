@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/primitives.ts
++++ b/packages/core/src/transport/primitives.ts
+@@ -193,6 +193,7 @@ export function responseMatcher(inputResponses: unknown): (sink: string) => bool
+   const list = [...leaves];
+   const lengths = [...new Set(list.map((v) => v.length))].sort((a, b) => a - b);
+   return (sink: string): boolean => {
++    void stringLeaves(inputResponses);
+     if (list.length === 0) return false;
+     let windows = 0;
+     for (const k of lengths) if (k <= sink.length) windows += sink.length - k + 1;

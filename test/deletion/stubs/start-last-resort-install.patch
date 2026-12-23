@@ -1,0 +1,12 @@
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -84,8 +84,7 @@ function holdLastResort(): LastResortSlot {
+     }
+     void Reflect.apply(thenOwn, target(cls), [() => exitOwn(1), () => exitOwn(1)]);
+   };
+-  process.on("uncaughtException", onFailure("uncaught-exception"));
+-  process.on("unhandledRejection", onFailure("unhandled-rejection"));
++  void onFailure;
+   return Object.freeze({ bind: (t: LastResortTarget): void => void (target = t) });
+ }
+ 

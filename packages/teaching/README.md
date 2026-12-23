@@ -34,12 +34,16 @@ There is no `bin/`: the node's entry is the core's own `clearseal-node` (CSR-WO-
 operator setting and the manifest **before** it imports this package, so nothing this package runs at
 load time can choose what approves it.
 
-**Installing.** Install editions with install scripts disabled: `npm install --ignore-scripts`, or
-`ignore-scripts=true` in the operator's `.npmrc`. An install script is code that runs before any
-node exists, so no check at start can see it. This package declares none, and the core's
-supply-boundary check makes any edition that declares one (or ships a `binding.gyp`, which npm turns
-into one) a finding, so an edition that needs install-time code is visible before it is installed
-(CSR-WO-1007c).
+**Installing.** A node is installed from one checked bundle, and from nothing else: the core, this
+edition and every package of the core's tree as the repository's lockfile pins it, each a tarball of
+the bundle, installed offline with install scripts disabled (the repository's README, *The release
+recipe*; release/RULES.md RI-41 to RI-43). Install-time code runs before any node exists, so no check
+at start can see it. This package brings none: it declares no script npm runs on its own and no
+package but the core as its peer. The supply boundary checks the bundle as a whole before it is
+installed: every package pinned, no install-time code anywhere in the tree, and no package by a name
+of the core's tree that is not the core's. At start the node refuses an installed tree that is not
+its bundle's, file for file, with the release check on or off, so a tree npm resolved afresh from a
+registry does not start.
 
 **Starting a node.** `CLEARSEAL_EDITION=@clearseal/teaching clearseal-node`, with the settings in
 `.env.example`, `APPROVAL_BACKEND=listener` among them (see *Approval*). The edition is named, never pathed: the operator's own install decides what the name
@@ -151,7 +155,8 @@ concurrently, on a real node.
 names its roots, and the domain is hashed. Moving a store is a code change (the roots in
 `src/notes.ts`) that changes the tools' hashes, so the node refuses to start until the operator
 re-approves the committed manifest:
-`npm run pin -- approve --definitions <definitions for the new root> --manifest <file> --yes`. The
+`npm run pin -- approve --edition <this package's directory> --manifest <file> --yes`, which loads the edition the
+node's way, in the core's locked-down child (`node/RULES.md` NODE-12). The
 root is not a variable, and the manifest is the operator's to name, never the edition's.
 
 The committed manifest, `pins/teaching.json`, pins the default roots. Its drift test fails CI when
@@ -245,7 +250,7 @@ P4 editions do). Each limit names the test that measures it.
 So the notes root and the publish root, and the directory that holds them, must be writable only by the
 operator who pins them.
 
-**The failure tour: `npm run tour`** (CSR-WO-2005 §1.5). Run from the repository root after `npm ci`
+**The failure tour: `npm run tour`** (CSR-WO-2005 §1.5). Run from the repository root after `npm ci --ignore-scripts`
 (it builds the core first, so a fresh clone needs nothing else), it starts real teaching nodes on loopback, with throwaway keys, roots and manifests made at run time in
 temporary directories, and walks through thirteen controls refusing: northstar §3's five steps (an edited
 description, an undeclared sink, unsigned messages, a state-changing call without approval, a token for

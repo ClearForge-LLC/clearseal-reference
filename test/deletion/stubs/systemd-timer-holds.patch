@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index ca18f7a..715389d 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -526,7 +526,7 @@ export class SystemdBinding {
+         clearTimeoutOwn(timer);
+         reject(r);
+       };
+-      if (!timerHolds(timer, atLimit, limit)) {
++      if (!timerHolds(timer, atLimit, limit) && limit < 0) {
+         // R5: its own reason, apart from a limit reached: nothing ran, so no outcome is unknown.
+         early(new ServiceRefusal(op, unit, "timer-not-held", `the ${StringOwn(limit)} ms limit's timer does not hold what it was given: refused, nothing spawned`));
+         return;

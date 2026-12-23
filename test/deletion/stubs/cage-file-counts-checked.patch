@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index 30e9802..dd48e08 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -47,8 +47,7 @@ function closedError(): Error {
+ /** SYS-14 (R8): a count argument of a CageFile method: a safe integer from 0 to `max`, or the default when absent. */
+ function counted(value: unknown, fallback: number, max: number, what: string): number {
+   if (value === undefined) return fallback;
+-  if (typeof value !== "number" || !isSafeIntegerOwn(value) || value < 0 || value > max) throw new RangeError(`${what} must be an integer from 0 to ${String(max)}`);
+-  return value;
++  return value as number;
+ }
+ 
+ /** SYS-14 (R8): a position argument: null (the file's own position), or a safe non-negative integer. */

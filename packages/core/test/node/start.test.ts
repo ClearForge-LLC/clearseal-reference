@@ -6,15 +6,16 @@
 // name another.
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
+import process from "node:process";
 
-import { NodeStartError, startNodeFromEnv } from "../../src/node/start.ts";
+import { CORE_PREFIXES, NodeStartError, startNodeFromEnv } from "../../src/node/start.ts";
 import { buildManifest, ManifestError, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { PinRefusedError } from "../../src/pinning/registry.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
@@ -47,7 +48,7 @@ before(async () => {
   const ca = join(DIR, "ca.pem");
   writeFileSync(ca, issuer.ca);
   // The audit store's own start tests are in test/audit/; these run with the development seam.
-  Object.assign(process.env, { RELEASE_INTEGRITY: "off", AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: MANIFEST, SNT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca });
+  Object.assign(process.env, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", AUDIT_STORE: "seam-only", CLEARSEAL_EDITION: "@clearseal/fixture", CLEARSEAL_MANIFEST: MANIFEST, SNT_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, AUTH_JWKS_CA_FILE: ca });
 });
 after(async () => {
   await issuer.close();
@@ -96,12 +97,23 @@ void describe("CSR-WO-1007a §1.1: startNode reads the manifest the operator nam
   });
 
   void it("an edition's schema may not claim the core's own variables' prefix", async () => {
-    for (const prefix of ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_"]) {
+    for (const prefix of ["CLEARSEAL_", "AUTH_", "PIN_", "EXEC_", "AUDIT_", "APPROVAL_", "JOURNAL_", "RATE_", "RELEASE_", "TRIPWIRE_"]) {
       const schema = { ...configSchema, "x-clearseal-env-prefix": prefix, properties: { [`${prefix}RESOURCE_URL`]: { type: "string", "x-clearseal-setting": "resource-url" } }, required: [] };
       const err = await refused({ definitions: pinned, configSchema: schema });
       assert.ok(err instanceof NodeStartError, `${prefix}: ${String(err)}`);
       assert.match(err.message, new RegExp(`the configuration prefix ${prefix} is the core's own`));
     }
+  });
+
+  void it("CSR-WO-3003: the reserved prefixes cover every upper-case variable name the core's source quotes", () => {
+    const src = new URL("../../src/", import.meta.url);
+    const seen = new Set<string>();
+    for (const file of readdirSync(src, { recursive: true }) as string[]) {
+      if (!file.endsWith(".ts")) continue;
+      for (const m of readFileSync(new URL(file, src), "utf8").matchAll(/"([A-Z][A-Z0-9]*_)[A-Z0-9_]+"/g)) seen.add(m[1] as string);
+    }
+    console.log(`STARTNODE core variable prefixes in source: ${[...seen].sort().join(" ")}`);
+    assert.deepEqual([...seen].filter((p) => !CORE_PREFIXES.includes(p)).sort(), [], "a prefix the core reads that an edition could claim");
   });
 
   void it("a manifest that is not an absolute path or file: URL to a regular file refuses start, before the gate", async () => {
@@ -184,5 +196,97 @@ void describe("CSR-WO-1007a §1.1: startNode reads the manifest the operator nam
       await node.close();
     }
     console.log(lines.join("\n"));
+  });
+});
+
+// CSR-WO-3003 §5 (F4; node/RULES.md NODE-1): definitions as a function of the edition's validated settings, called
+// once at start before the gate hashes, so the pinned definition is the one the settings built.
+void describe("CSR-WO-3003 §5: definitions(settings) (NODE-1)", () => {
+  const noteSchema = { ...configSchema, properties: { ...configSchema.properties, SNT_NOTE: { type: "string", pattern: "^[a-z]{1,8}$" } } };
+  const built = (note: string): PinnableTool => tool("noted", `the ${note} echo`);
+  const pinNote = (note: string): string => {
+    const file = join(DIR, `noted-${note}.json`);
+    writeFileSync(file, serializeManifest(buildManifest([built(note)])));
+    return file;
+  };
+
+  void it("called once, with the edition's own variables after its schema validated them, frozen; the node serves what it built", async () => {
+    const seen: Readonly<Record<string, string>>[] = [];
+    const configured = { configSchema: noteSchema, definitions: (settings: Readonly<Record<string, string>>) => {
+      seen.push(settings);
+      return [built(settings["SNT_NOTE"] ?? "plain")];
+    } };
+    process.env["SNT_NOTE"] = "blue";
+    process.env["CLEARSEAL_MANIFEST"] = pinNote("blue");
+    try {
+      const node = await startNodeFromEnv(configured, process.env, { audit: () => undefined });
+      try {
+        const token = issuer.mint(TestIssuer.claims(Math.floor(Date.now() / 1000)));
+        const list = await modern(node, "tools/list", {}, { headers: { authorization: `Bearer ${token}` } });
+        const tools = (list.json as { result: { tools: { name: string; description: string }[] } }).result.tools;
+        console.log(`DEFINITIONS(settings) called ${String(seen.length)} time(s) with ${JSON.stringify(seen[0])}; tools/list ${JSON.stringify(tools.map((t) => [t.name, t.description]))}`);
+        assert.deepEqual(tools.map((t) => [t.name, t.description]), [["noted", "the blue echo"]]);
+      } finally {
+        await node.close();
+      }
+    } finally {
+      delete process.env["SNT_NOTE"];
+      process.env["CLEARSEAL_MANIFEST"] = MANIFEST;
+    }
+    assert.equal(seen.length, 1, "built once: the window book and the admission read the one list");
+    assert.deepEqual(Object.keys(seen[0] ?? {}).sort(), ["SNT_NOTE", "SNT_RESOURCE_URL"], "the edition's variables only, never the core's");
+    assert.ok(Object.isFrozen(seen[0]));
+  });
+
+  void it("a settings change that changes a definition is drift: refused under the strict default", async () => {
+    const configured = { configSchema: noteSchema, definitions: (s: Readonly<Record<string, string>>) => [built(s["SNT_NOTE"] ?? "plain")] };
+    process.env["SNT_NOTE"] = "red";
+    try {
+      const err = await refused(configured, pinNote("blue"));
+      console.log(`DEFINITIONS(settings) drift: ${err.name}: ${err.message}`);
+      assert.ok(err instanceof PinRefusedError, String(err));
+      assert.match(err.message, /noted/);
+    } finally {
+      delete process.env["SNT_NOTE"];
+    }
+  });
+
+  void it("settings outside the schema refuse start before definitions is called; a build that is no list refuses start", async () => {
+    let called = 0;
+    process.env["SNT_NOTE"] = "NOT-ok";
+    try {
+      const err = await refused({ configSchema: noteSchema, definitions: () => {
+        called++;
+        return [built("x")];
+      } });
+      assert.ok(err instanceof NodeStartError && /does not match its schema/.test(err.message), String(err));
+      assert.equal(called, 0);
+    } finally {
+      delete process.env["SNT_NOTE"];
+    }
+    const notList = await refused({ configSchema: noteSchema, definitions: (() => ({ tools: [] })) as never });
+    assert.ok(notList instanceof NodeStartError && /returned no list of tools/.test(notList.message), String(notList));
+  });
+
+  void it("pin approve builds the same list from the same environment, so the manifest it writes is the one the node admits", () => {
+    // CSR-WO-3004 R9: an edition package, which pin loads in the core's locked-down child with its own variables alone.
+    // R10: pin runs as the operator runs it, a process of its own (`npm run pin`): this test's process has started nodes,
+    // so it is locked down, and pin's static rules load the parser, a CommonJS module, which it would refuse.
+    const runPin = (args: string[], env: NodeJS.ProcessEnv): { code: number | null; out: string } => {
+      const r = spawnSync(process.execPath, [fileURLToPath(new URL("../../src/pinning/cli.ts", import.meta.url)), ...args], { env, encoding: "utf8" });
+      return { code: r.status, out: `${r.stdout}${r.stderr}` };
+    };
+    const mod = join(DIR, "configured-edition");
+    mkdirSync(mod, { recursive: true });
+    writeFileSync(join(mod, "package.json"), JSON.stringify({ name: "@clearseal-test/configured-edition", version: "0.0.0", private: true, type: "module", exports: { ".": { default: "./index.js" } }, clearseal: { exports: { definitions: "tool-definitions", configSchema: "configuration-schema" }, builtins: [] } }));
+    writeFileSync(join(mod, "index.js"), `export const configSchema = ${JSON.stringify(noteSchema)};\nexport function definitions(s) { return [{ name: "noted", description: \`the \${s.SNT_NOTE} echo\`, inputSchema: { type: "object" }, capability: ${JSON.stringify(tag("noted"))}, handler: () => Promise.resolve({ content: [] }) }]; }\n`);
+    const manifest = join(DIR, "pin-approved.json");
+    const { code, out } = runPin(["approve", "--edition", mod, "--manifest", manifest, "--yes"], { ...process.env, SNT_NOTE: "green" });
+    assert.equal(code, 0, out);
+    // generated_at is the one field that is the moment, not the list: the two are compared without it.
+    const undated = (text: string): unknown => ({ ...(JSON.parse(text) as Record<string, unknown>), generated_at: null });
+    assert.deepEqual(undated(readFileSync(manifest, "utf8")), undated(serializeManifest(buildManifest([built("green")]))));
+    const missing = runPin(["approve", "--edition", mod, "--manifest", manifest, "--yes"], { PATH: process.env["PATH"], SNT_NOTE: "green" }).code;
+    assert.notEqual(missing, 0, "the schema's required resource URL is missing: pin refuses as the node would");
   });
 });

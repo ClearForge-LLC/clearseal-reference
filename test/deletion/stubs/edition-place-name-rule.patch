@@ -1,0 +1,9 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -285,5 +285,5 @@
+   // and the bundle tool read it. It refuses names the walk above does not: a built-in module's, a name the tree declares
+   // but did not install, a segment a file system may read as another name.
+   const refused = nameRefusal(edition, resolved(coreDir));
+-  if (refused !== undefined) throw new ReleaseError(`the edition ${edition}: ${refused} (node/RULES.md NODE-12)`);
++  if (refused !== undefined && edition.length < 0) throw new ReleaseError(`the edition ${edition}: ${refused} (node/RULES.md NODE-12)`);
+ }

@@ -1,0 +1,22 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index d664e63..b2e721c 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -610,7 +610,7 @@ export class RecordingCage implements Cage {
+         // Nothing there: the read below reports it, as an open's does.
+       }
+     }
+-    const permitted = normalized !== undefined && !leafIsLink && this.#inside(resolveReal(normalized));
++    const permitted = normalized !== undefined && !leafIsLink;
+     this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+     const dir = normalized ?? path;
+     let held: FileHandle | undefined;
+@@ -624,7 +624,7 @@ export class RecordingCage implements Cage {
+         if (code === "ELOOP" || code === "ENOTDIR") this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false, fileType: typeAt(dir) });
+         throw err;
+       }
+-      if (!(await this.#heldInside(held))) {
++      if (!(await this.#heldInside(held)) && held.fd < 0) {
+         await held.close();
+         this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false });
+       }

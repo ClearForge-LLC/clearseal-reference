@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "canonical_form_version": 2,
-  "generated_at": "2026-12-06T12:54:27.281Z",
+  "canonical_form_version": 3,
+  "generated_at": "2026-12-17T14:54:43.486Z",
   "tools": [
     {
       "name": "notes.append",
@@ -23,7 +23,7 @@
   "resources": [],
   "resource_templates": [],
   "prompts": [],
-  "manifest_hash": "f6f3106bccf6b789e7ee74633dfb27327da55fdc86573ac4e96c53e0c91942ac",
+  "manifest_hash": "ffa7bfb1d63d0624cbbf40edb1d60738f14ff3fab4c006cc76482eaa3729376f",
   "build": {
     "commit": null,
     "distribution_digest": null,

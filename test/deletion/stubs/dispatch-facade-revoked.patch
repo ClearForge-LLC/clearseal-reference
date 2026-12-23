@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/facade.ts
++++ b/packages/core/src/containment/facade.ts
+@@ -62,7 +62,7 @@
+       }),
+     }),
+     revoke: () => {
+-      revoked = true;
++      void revoked;
+     },
+     run: (fn) => runInCall(call, fn),
+   };

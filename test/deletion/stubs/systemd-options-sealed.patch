@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 87a52fb..c3f4b7d 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -512,7 +512,6 @@ export class SystemdBinding {
+       fixOwn(options, "detached", true);
+       fixOwn(options, "windowsHide", true);
+       writeOnceOwn(options, "stdio", freezeOwn(["ignore", "pipe", "pipe"]), settleStdio);
+-      sealOwn(options);
+       // R4: the limit is armed and checked before anything is spawned, so a timer an inherited setter steered
+       // (timerHolds) refuses the call with nothing run, rather than stopping a program it let start (a restart's
+       // outcome would then be unknown). It is armed before the channel check below, which stays in the same

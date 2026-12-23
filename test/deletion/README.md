@@ -40,6 +40,10 @@ runs as the `control-deletion` CI job on every push and pull request.
   unpatched tree it decides nothing, nor does a test's own time limit, and a row whose named test missed one
   is reported `SKIP` for that run, not judged. Under a stub a missed bound is red by assertion, as before. So
   the baseline decides on no wall-clock verdict; the `test` jobs decide on all of them.
+- **A row's tests run under 240 s (`ROW_TIMEOUT_MS`); a shard's baseline under twice that (`BASELINE_TIMEOUT_MS`,
+  CSR-WO-3004a round 3).** The baseline runs every test file of the shard's rows in one process, and a hosted
+  runner's speed varies by half again between runs, so the heaviest shard's baseline crossed a row's limit with no
+  test slower than the rest. A hang still ends the shard, at the baseline's limit.
 
 ## What keeps the job whole (CSR-WO-2008c)
 

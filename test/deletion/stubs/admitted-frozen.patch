@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -370,7 +370,6 @@
+     if (isUint8Array(v)) continue;
+     // belt-and-suspenders: every mint but mintedBytes freezes what it mints, so a minted object is frozen here; this
+     // refuses one a later mint left unfrozen.
+-    if (!isFrozenOwn(v)) return false;
+     if (typeof v === "function") continue;
+     const proto = prototypeOfOwn(v) as unknown;
+     if (proto !== null && proto !== (isArrayOwn(v) ? arrayPrototype : objectPrototype)) return false;

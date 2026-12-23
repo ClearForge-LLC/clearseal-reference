@@ -5,7 +5,8 @@ export * from "./capability/fields.ts";
 export * from "./pinning/canonical.ts";
 export * from "./pinning/manifest.ts";
 export * from "./pinning/gate.ts";
-export * from "./pinning/registry.ts";
+// CSR-WO-3004 item 4 (SYS-16): every name of the registry module but defaultCageFor, which only the registry calls.
+export { ContainmentConstructionError, execToolsForbiddenFromEnv, loadPinnedRegistry, PinnedRegistry, type PinnedRegistryOptions, PinRefusedError, type PinRefusal, pinStrictFromEnv, PrimitiveConstructionError } from "./pinning/registry.ts";
 export * from "./containment/domain.ts";
 export * from "./containment/cage.ts";
 export * from "./containment/harness.ts";

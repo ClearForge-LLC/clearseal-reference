@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -284,7 +284,7 @@ export function checkInstalled(opts: { readonly entryUrl: string; readonly editi
+       if (!(err instanceof ReleaseRefused)) throw err;
+       const core = resolved(fileURLToPath(new URL("../../", opts.entryUrl)));
+       if (!inWorkspace(core)) throw new ReleaseRefused("not-a-release", `the core at ${core} runs neither from an install (<root>/node_modules/@clearseal/core, from its bundle) nor from this repository's workspace (<repository>/packages/core): a node starts from its bundle's install, or from the source tree (RI-43, RI-44)`);
+-      if (opts.bundlePath !== undefined) throw new ReleaseRefused("bundle", "CLEARSEAL_BUNDLE is set, and the core runs from its source tree, not from an install: a development tree has no bundle; unset it, or start the bundle's install (RI-44)");
++      if (opts.bundlePath !== undefined && opts.bundlePath === "") throw new ReleaseRefused("bundle", "CLEARSEAL_BUNDLE is set, and the core runs from its source tree, not from an install: a development tree has no bundle; unset it, or start the bundle's install (RI-44)");
+       // RI-45: what is installed in the workspace is what its lockfile pins, as an install is its bundle's.
+       const repository = dirname(dirname(core));
+       try {

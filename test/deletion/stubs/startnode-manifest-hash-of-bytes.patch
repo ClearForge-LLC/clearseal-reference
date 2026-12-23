@@ -1,11 +1,9 @@
-diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index 5980404..da3389f 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -252,7 +252,7 @@ export class PreparedNode {
-     if ((release === undefined) !== (settings.release.integrity === "off")) throw new NodeStartError(release === undefined ? "no release check ran, and RELEASE_INTEGRITY is not off: a release starts by clearseal-node, whose entry verifies it; a development tree sets RELEASE_INTEGRITY=off (release/RULES.md RI-20)" : "a verified release was handed to a node whose RELEASE_INTEGRITY is off");
-     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
-     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
+@@ -315,7 +315,7 @@ export class PreparedNode {
+     // RI-47: a manifest whose build block carries a signature is a release's, which starts verified, never in
+     // development mode.
+     if (release === undefined && carriesSignature(file.bytes)) throw new SettingsError(`CLEARSEAL_MANIFEST (${file.path}) carries a signed build block: it is a release's manifest, and a release starts with the check on, never in development mode (release/RULES.md RI-47)`);
 -    const sha256 = createHash("sha256").update(file.bytes).digest("hex");
 +    const sha256 = createHash("sha256").update(file.path).digest("hex");
      // The log and the anchor are never the manifest (nor the key files: the store checks those).

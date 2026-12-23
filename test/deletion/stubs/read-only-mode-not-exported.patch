@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/containment/harness.ts b/packages/core/src/containment/harness.ts
+index 0b927ad..8567095 100644
+--- a/packages/core/src/containment/harness.ts
++++ b/packages/core/src/containment/harness.ts
+@@ -258,7 +258,8 @@ function declared(o: Observed, domain: Domain): boolean {
+ }
+ 
+ /** A cage's fs reach writes unless its mode is a read mode; a missing mode counts as a write. */
+-const fromCage = (r: Reach): Observed => ({ kind: r.kind, sink: r.sink, via: "cage", ...(r.kind === "fs" && (r.mode === undefined || !isReadOnlyMode(r.mode)) ? { write: true } : {}) });
++export const READ_ONLY_MODES: Set<string> = new Set(["r"]);
++const fromCage = (r: Reach): Observed => ({ kind: r.kind, sink: r.sink, via: "cage", ...(r.kind === "fs" && (r.mode === undefined || !(isReadOnlyMode(r.mode) || READ_ONLY_MODES.has(r.mode))) ? { write: true } : {}) });
+ 
+ let running = false;
+ 

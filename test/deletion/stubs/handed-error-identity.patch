@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -255,7 +255,7 @@
+  * primitive fields in HANDED_FIELDS. Nothing of the original is reachable from the copy.
+  */
+ export function handedError(reason: unknown): Error {
+-  if (reason instanceof ErrorOwn && isFrozenOwn(reason) && holdsOwn(HANDED_PROTOTYPES, prototypeOfOwn(reason) as object)) return reason;
++  if (reason instanceof ErrorOwn && isFrozenOwn(reason)) return reason;
+   const Kind = reason instanceof TypeErrorOwn ? TypeErrorOwn : reason instanceof RangeErrorOwn ? RangeErrorOwn : ErrorOwn;
+   const message = reason instanceof ErrorOwn ? dataOf(reason, "message") : StringOwn(reason);
+   const copy = new Kind(typeof message === "string" ? message : "");

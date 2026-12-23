@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -777,7 +777,6 @@
+       // steps checks again that the call is live as it starts (begin), which refuses the steps left at the cage's end.
+       try {
+         this.#enter({ kind, op });
+-        if (closing) throw closedError();
+       } catch (err) {
+         return PromiseOwn.reject(errorOf(err));
+       }

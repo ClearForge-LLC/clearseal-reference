@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/config.ts b/packages/core/src/audit/config.ts
+index dde59fd..e9f52e6 100644
+--- a/packages/core/src/audit/config.ts
++++ b/packages/core/src/audit/config.ts
+@@ -83,7 +83,7 @@ export function auditFromEnv(env: NodeJS.ProcessEnv): AuditMode {
+   const store = env["AUDIT_STORE"];
+   if (store === "seam-only") {
+     // Development only, and never by accident: a node with a store configured runs it.
+-    const set = [...AUDIT_STORE_SETTINGS, ...JOURNAL_SETTINGS].filter((k) => env[k] !== undefined && env[k] !== "");
++    const set = [...AUDIT_STORE_SETTINGS].filter((k) => env[k] !== undefined && env[k] !== "");
+     if (set.length > 0) throw new AuditConfigError(`AUDIT_STORE=seam-only while the store is configured (${set.join(", ")}): choose one; a configured store is never silently ignored`);
+     return { mode: "seam-only" };
+   }

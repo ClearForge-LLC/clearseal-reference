@@ -2,8 +2,13 @@ import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
+/** The globals the lockdown deletes besides the network and timeline ones (node/lockdown.ts, PROCESS_GLOBALS). */
+const LOCKDOWN_DELETED = ["process", "SharedArrayBuffer", "Atomics", "WebAssembly", "BroadcastChannel", "navigator", "WeakRef", "FinalizationRegistry"];
+
 export default defineConfig(
-  { ignores: ["**/node_modules/", "**/dist/", "**/coverage/"] },
+  // The lockdown probes are hostile edition code, not control source: they try built-ins on purpose, so no type-aware
+  // rule admits them. They are held to the edition's own rules instead: their tests assert the supply boundary finds nothing.
+  { ignores: ["**/node_modules/", "**/dist/", "**/coverage/", "packages/teaching/test/fixtures/lockdown-probe/index.js", "packages/core/test/fixtures/route-probe/index.js", "packages/core/test/fixtures/timeline-probe/index.js", "packages/core/test/boundary/fixtures/planted-verifier/src/index.js", "packages/core/test/boundary/fixtures/planted-mislabelled/src/index.js"] },
   js.configs.recommended,
   {
     // Every script and module extension, so no file in control source can sit outside the
@@ -43,5 +48,24 @@ export default defineConfig(
   {
     files: ["packages/*/src/**"],
     linterOptions: { noInlineConfig: true },
+  },
+  {
+    // CSR-WO-3004 R12-2 (node/RULES.md NODE-3): the lockdown deletes these globals, so core code that names one after it
+    // would throw. Every core module takes `process` by import of node:process; the core's captures take what it uses of
+    // Atomics when they load (containment/own.ts, the entry below).
+    files: ["packages/core/src/**"],
+    rules: { "no-restricted-globals": ["error", ...LOCKDOWN_DELETED.map((name) => ({ name, message: `the lockdown deletes the global ${name}: import node:process, or capture it when the module loads (node/RULES.md NODE-3)` }))] },
+  },
+  {
+    // The tests too: many lock their own process down, or import a module that does, and a test that names the global
+    // `process` after that throws, often where nothing reports it.
+    files: ["packages/*/test/**"],
+    rules: { "no-restricted-globals": ["error", { name: "process", message: "the lockdown deletes the global process: import node:process (node/RULES.md NODE-3)" }] },
+  },
+  {
+    // The core's sleep (the journal waits with it between retries of a full stream): Atomics.wait and its buffer, captured
+    // when the core's captures load, which the lockdown's own module loads first.
+    files: ["packages/core/src/containment/own.ts"],
+    rules: { "no-restricted-globals": ["error", ...LOCKDOWN_DELETED.filter((n) => n !== "Atomics" && n !== "SharedArrayBuffer").map((name) => ({ name, message: `the lockdown deletes the global ${name} (node/RULES.md NODE-3)` }))] },
   },
 );

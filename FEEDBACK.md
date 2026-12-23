@@ -6,7 +6,8 @@ before parking). The probe changed no setting and no service on either machine, 
 It wrote probe lines to its own user journal, and one small result file per run, since removed. Every commit's author
 and committer is the project bot's noreply address.
 
-**`main`'s FEEDBACK** was `-2023`'s; it stays in `2160d99`.
+**`main`'s FEEDBACK** was `-2023`'s; it stays in `2160d99`. At the merge of `main` for the build (`a2561e1`), `main`'s was
+`-3004`'s and `-3004a`'s (§1 to §23); it stays in `a2561e1`.
 
 Entries are in the WO's shape: finding · where · type · smallest core change · recommendation · decision-needed.
 

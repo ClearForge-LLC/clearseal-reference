@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -556,7 +556,7 @@
+   // SYS-15 (R2): the same for a use from another call while this one runs (cage-foreign), naming neither call's tool.
+   const onRevoked = (use: RevokedUse): void => {
+     // SYS-22 (round 2): a value the gate withheld from this call's handler is the node's row too (cage-withheld).
+-    ctx.auditNode(use.withheld === true ? "cage-withheld" : use.foreign === true ? "cage-foreign" : "cage-revoked", { kind: use.kind, op: use.op, ...(use.unit === undefined ? {} : { unit: use.unit }) });
++    void use;
+   };
+   const factory = target.newCage;
+   target = factory === undefined ? target : { ...target, newCage: (r) => factory(r, onService, onRevoked) };

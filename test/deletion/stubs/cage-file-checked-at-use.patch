@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -776,7 +776,6 @@
+       // Checked at the call, so a use after the end, or after the handler's own close, is refused then; each of its
+       // steps checks again that the call is live as it starts (begin), which refuses the steps left at the cage's end.
+       try {
+-        this.#enter({ kind, op });
+         if (closing) throw closedError();
+       } catch (err) {
+         return PromiseOwn.reject(errorOf(err));

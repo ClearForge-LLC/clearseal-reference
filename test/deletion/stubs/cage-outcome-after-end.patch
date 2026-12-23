@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -622,7 +622,7 @@
+     return new PromiseOwn<T>((resolve, reject) => {
+       const settle = (answer: () => void, reason?: unknown): void => {
+         if (waited) this.#landed();
+-        if (this.#revoked && !(reason instanceof CageRevoked) && !(reason instanceof CageForeign)) {
++        if (false as boolean) {
+           // F109: a hook that throws reaches the handler only as handedError hands it (as the facade's, F108).
+           reject(handedError(this.#heard(use) ?? new CageRevoked(use)));
+           return;

@@ -23,6 +23,9 @@ import { tag } from "../fixtures/tools.ts";
 import { modernBody, modernHeaders, raw, type Reply } from "../transport/helpers.ts";
 import { ApproverVerifier } from "../approval/harness.ts";
 
+/** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
+import { fetch } from "../fixtures/fetch-own.ts";
+
 /** Everything any rig saw, for the canary over the whole window suite (WIN-18). */
 export const seen = { secrets: [] as string[], texts: [] as string[] };
 
@@ -86,7 +89,7 @@ export interface WindowRig {
   close: () => Promise<void>;
 }
 
-export async function windowRig(opts: { settings?: Partial<ApprovalSettings>; policy?: Readonly<WindowPolicy>; proposalTtlSeconds?: number; onRow?: (event: string, fields: Record<string, string | number | readonly string[]>) => void } = {}): Promise<WindowRig> {
+export async function windowRig(opts: { settings?: Partial<ApprovalSettings>; policy?: Readonly<WindowPolicy>; proposalTtlSeconds?: number; onRow?: (event: string, fields: Record<string, string | number | readonly string[]>) => void; delegatedVerifier?: Verifier } = {}): Promise<WindowRig> {
   let now = 1_000;
   const clock = { now: () => now, advance: (ms: number) => void (now += ms) };
   const rows: WindowRig["rows"] = [];
@@ -103,7 +106,7 @@ export async function windowRig(opts: { settings?: Partial<ApprovalSettings>; po
   const gate = PinGate.load(serializeManifest(buildManifest(tools)));
   const policy = opts.policy ?? POLICY;
   const windows = new WindowBook({ policy, policySha256: POLICY_SHA, windowable: windowableTools(policy, gate.admit(tools).admitted), requestTtlMs: settings.requestTtlSeconds * 1000, proposalTtlMs: (opts.proposalTtlSeconds ?? Math.min(DEFAULT_WINDOW_PROPOSAL_TTL_SECONDS, settings.requestTtlSeconds)) * 1000, humanApprover: settings.humanApprover, clock: clock.now, onEvent: audit });
-  const service = new ApprovalService({ settings, notifier: recording, clock: clock.now, audit, listens: true, delegatedVerifier: new ApproverVerifier(), windows });
+  const service = new ApprovalService({ settings, notifier: recording, clock: clock.now, audit, listens: true, delegatedVerifier: opts.delegatedVerifier ?? new ApproverVerifier(), windows });
   const t = await startTransport({
     registry: new PinnedRegistry(gate.admit(tools), { compile: compileSchema, limits: DEFAULT_LIMITS, strict: true, approvalBackend: "configured" }),
     serverInfo: { name: "@clearseal/core", version: "0.0.0" },

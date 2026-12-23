@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1290,7 +1290,7 @@
+       }]);
+     })), this.#withhold("net", "end"));
+     methods["close"] = handedCall(() => close("close"), this.#withhold("net", "close"));
+-    return mintedRecord(methods) as unknown as CageSocket;
++    return methods as unknown as CageSocket;
+   }
+ 
+   service(name: string): Promise<unknown> {

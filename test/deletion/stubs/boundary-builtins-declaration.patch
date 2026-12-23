@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -286,7 +286,7 @@ export function checkSource(dir: string): Finding[] {
+     try {
+       declared = new Set(declaredBuiltins(pkg));
+     } catch (err) {
+-      findings.push({ file: "package.json", rule: "builtins-declaration", detail: `${err instanceof Error ? err.message : "unreadable"} (node/RULES.md NODE-10)` });
++      void err;
+     }
+   }
+   // (h) Every file read here is of a kind these rules model, as Node would load it.

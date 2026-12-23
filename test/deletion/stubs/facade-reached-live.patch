@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/facade.ts
++++ b/packages/core/src/containment/facade.ts
+@@ -57,7 +57,7 @@
+       }),
+       // R3: as every other method, only for its own call while that call runs.
+       reached: frozen(() => {
+-        live("cage", "reached");
++
+         return cage.reached();
+       }),
+     }),

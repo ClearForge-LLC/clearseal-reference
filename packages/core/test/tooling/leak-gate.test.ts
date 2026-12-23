@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
+import process from "node:process";
 
 const GATE = fileURLToPath(new URL("../../../../scripts/leak-gate.mjs", import.meta.url));
 const run = spawnSync(process.execPath, [GATE, "--self-test"], { encoding: "utf8", timeout: 120_000 });

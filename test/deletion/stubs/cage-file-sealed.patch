@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1034,7 +1034,7 @@
+       await step("sync", () => applyOwn(syncOp as () => Promise<unknown>, handle, []));
+     }, this.#withhold("fs", "sync"));
+     methods["close"] = handedCall(() => close("close"), this.#withhold("fs", "close"));
+-    return mintedRecord(methods) as unknown as CageFile;
++    return methods as unknown as CageFile;
+   }
+ 
+   /** `open`'s checks and open, before the facade: `replace` holds its temporary file's handle itself and never gives

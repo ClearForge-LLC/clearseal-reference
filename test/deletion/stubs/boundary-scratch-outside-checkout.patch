@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -135,7 +135,7 @@
+  *  one too (test/boundary/supply-boundary.ts). */
+ export function scratchDir(): string {
+   const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), SCRATCH_PREFIX)));
+-  if (!outsideCheckout(scratch)) {
++  if (!outsideCheckout(scratch) && scratch === "") {
+     rmSync(scratch, { recursive: true, force: true });
+     throw new Error(`the system's temporary directory (${tmpdir()}) lies inside a checkout, and no edition code runs there`);
+   }

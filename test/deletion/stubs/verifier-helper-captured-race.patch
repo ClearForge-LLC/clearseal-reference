@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/verifier.ts
++++ b/packages/core/src/transport/verifier.ts
+@@ -115,7 +115,7 @@ export async function verifyWithin(verifier: Verifier, headers: IncomingHttpHead
+     resolve(verifier.verify(headers));
+   });
+   try {
+-    return await raceOwn<unknown>(answer, deadline);
++    return await Promise.race([answer, deadline]);
+   } finally {
+     clearTimeoutOwn(timer);
+   }

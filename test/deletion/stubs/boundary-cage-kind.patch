@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -159,7 +159,7 @@
+   cage: (v) => {
+     if (!isClass(v)) return "a class implementing Cage";
+     const members = ownKeys((v as { prototype: object }).prototype).filter((k) => k !== "constructor").map(String).sort();
+-    const required = [...CAGE_METHODS].sort();
++    const required = [...CAGE_METHODS].filter((m) => m !== "list" && m !== "replace").sort();
+     return stringify(members) === stringify(required) ? undefined : `exactly Cage's methods (${required.join(", ")}), not ${members.join(", ")}`;
+   },
+ };

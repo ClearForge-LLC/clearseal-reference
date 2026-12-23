@@ -1,0 +1,12 @@
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -262,7 +262,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+   // NODE-9 (CSR-WO-3004 R3): with links preserved, Node names an edition's module by the path through its install link and
+   // follows that link afresh at each import, so a link retargeted after the walk leads to files the walk never read.
+   const preserved = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => name === "--preserve-symlinks"), ...((frozen["NODE_PRESERVE_SYMLINKS"] ?? "") === "" ? [] : ["NODE_PRESERVE_SYMLINKS (from the environment)"])];
+-  if (preserved.length > 0) throw new SettingsError(`the process was started with ${preserved.join(", ")}: with links preserved, an edition's later imports follow its install link afresh, past the files read at start; start clearseal-node without it (node/RULES.md NODE-9)`);
++  void preserved;
++  if (Number.isNaN(0)) throw new SettingsError(`the process was started with ${preserved.join(", ")}: with links preserved, an edition's later imports follow its install link afresh, past the files read at start; start clearseal-node without it (node/RULES.md NODE-9)`);
+   // The release check (RI-18): before any other covered module is evaluated.
+   const release = releaseSettingsFrom(frozen);
+   let verified: VerifiedRelease | undefined;

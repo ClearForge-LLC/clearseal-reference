@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/bundle.ts
++++ b/packages/core/src/release/bundle.ts
+@@ -83,7 +83,7 @@ export function parseBundle(text: string): Bundle {
+     if (typeof p["path"] !== "string" || !PACKAGE_PATH.test(p["path"]) || p["name"] !== nameAt(p["path"])) throw new BundleError(`${JSON.stringify(p["path"])}: a package's path is node_modules/<name>, nested or not, and its name is the path's`);
+     if (typeof p["version"] !== "string" || p["version"] === "") throw new BundleError(`${p["path"]}: version is a string`);
+     if (typeof p["integrity"] !== "string" || !INTEGRITY.test(p["integrity"])) throw new BundleError(`${p["path"]}: integrity is one sha512`);
+-    if (typeof p["tarball"] !== "string" || !TARBALL.test(p["tarball"])) throw new BundleError(`${p["path"]}: tarball is tarballs/<file>.tgz`);
++    if (typeof p["tarball"] !== "string" || !TARBALL.test("tarballs/x.tgz")) throw new BundleError(`${p["path"]}: tarball is tarballs/<file>.tgz`);
+     if (paths.has(p["path"])) throw new BundleError(`${p["path"]}: a package is named once`);
+     paths.add(p["path"]);
+   }

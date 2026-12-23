@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/transport/dispatch.ts b/packages/core/src/transport/dispatch.ts
+index 4ba9657..21ff8d9 100644
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -651,7 +651,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+     // By index (SYS-13): a replaced Array.prototype.filter must not hide a refused reach from this check (A8).
+     const all = reached();
+     let first: Reach | undefined;
+-    for (let i = 0; i < all.length && first === undefined; i++) if (!(all[i] as Reach).allowed) first = all[i];
++    first = all.filter((r) => !r.allowed)[0];
+     if (first === undefined) return undefined;
+     const kind = first.kind;
+     // Each refused reach already wrote its containment-refused line.

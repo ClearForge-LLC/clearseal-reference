@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -226,7 +226,7 @@ export function checkDevelopmentTree(root: string, cache: string = npmCacheDir()
+       if (name.startsWith(".")) continue;
+       for (const slot of name.startsWith("@") ? readdirSync(join(nodeModules, name)).map((inner) => `${name}/${inner}`) : [name]) {
+         const key = `${parentKey}/node_modules/${slot}`;
+-        if (!Object.hasOwn(entries, key)) differs.push(`${key} (installed and not pinned)`);
++        if (key === "") differs.push(`${key} (installed and not pinned)`);
+       }
+     }
+   }

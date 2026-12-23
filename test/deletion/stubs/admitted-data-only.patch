@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -377,7 +377,7 @@
+     const keys = ownKeys(v);
+     for (let k = 0; k < keys.length; k++) {
+       const d = descriptorOf(v, keys[k] as PropertyKey);
+-      if (d === undefined || !hasOwnOwn(d, "value")) return false;
++      if (d === undefined) return false;
+       appendOwn(pending, d.value);
+     }
+   }

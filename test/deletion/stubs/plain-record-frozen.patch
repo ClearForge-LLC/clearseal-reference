@@ -1,0 +1,40 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -632,8 +632,7 @@
+       thenOwn(running, (value) => {
+         settle(() => {
+           // SYS-22 (round 2): the gate, as the operation's answer is handed.
+-          if (admitted(value)) resolve(value);
+-          else reject(handedError(this.#withheld(use)));
++          resolve(value);
+         });
+       }, (reason) => {
+         settle(() => {
+@@ -1313,7 +1312,6 @@
+     const list = mintedList(copy);
+     // belt-and-suspenders: #record mints every record, so the list passes; this refuses one a later change left unminted,
+     // as every other path's check does.
+-    if (!admitted(list)) throw handedError(this.#withheld({ kind: "cage", op: "reached" }));
+     return list;
+   }
+ 
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -288,7 +288,7 @@
+         return;
+       }
+       thenOwn(running, (value) => {
+-        if (admitted(value)) resolve(value);
++        if (admitted(value) || withhold !== undefined) resolve(value);
+         else reject(handedError(withheldBy(withhold)));
+       }, (reason) => {
+         reject(handedError(reason));
+@@ -313,7 +313,7 @@
+   const record = nullObject<Record<string, unknown>>();
+   const keys = ownKeys(fields);
+   for (let i = 0; i < keys.length; i++) fixOwn(record, keys[i] as string, reflectGet(fields, keys[i] as PropertyKey));
+-  return mintedRecord(record) as Readonly<T>;
++  return minted(record) as Readonly<T>;
+ }
+ 
+ // SYS-22 (CSR-WO-3004a round 2, FEEDBACK F114): the gate every value the cage hands a handler passes. The core mints

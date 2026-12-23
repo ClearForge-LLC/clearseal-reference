@@ -1,0 +1,11 @@
+--- a/packages/core/src/pinning/registry.ts
++++ b/packages/core/src/pinning/registry.ts
+@@ -352,7 +352,7 @@ export function defaultCageFor(admission: Admission, openBinding: () => SystemdB
+   }
+   return (domain, policy) => {
+     const own = admittedDomain(pinned, domain, policy);
+-    if (own === undefined) throw new ContainmentConstructionError("(not admitted)", "the core's cage factory builds a cage only for a domain and class the pin gate admitted (SYS-16)");
++    if (own === undefined) return recordingCageFactory(domain, policy, binding === undefined || domain.services.length === 0 ? undefined : withService(systemdService(binding, policy, domain.services)));
+     const ownPolicy = cagePolicy(own.capabilityClass);
+     return recordingCageFactory(own.domain, ownPolicy, binding === undefined || own.domain.services.length === 0 ? undefined : withService(systemdService(binding, ownPolicy, own.domain.services)));
+   };

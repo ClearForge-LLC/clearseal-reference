@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index efcc42a..bc8b945 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -428,7 +428,6 @@ export class RecordingCage implements Cage {
+    *  any other object it does nothing. */
+   static revoke(cage: unknown): void {
+     if (typeof cage !== "object" || cage === null || !(#revoked in cage) || cage.#revoked) return;
+-    cage.#revoked = true;
+     for (let i = 0; i < cage.#ends.length; i++) {
+       try {
+         (cage.#ends[i] as () => void)();

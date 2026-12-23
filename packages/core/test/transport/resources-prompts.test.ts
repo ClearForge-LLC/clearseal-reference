@@ -11,7 +11,7 @@ import type { CapabilityTag, PinnablePrompt, PinnableResource, PinnableResourceT
 import { DEFAULT_LIMITS, type Limits } from "../../src/transport/config.ts";
 import { keyedDigester } from "../../src/audit/digest.ts";
 import { shapeRow } from "../../src/audit/policy.ts";
-import { staticPrompt } from "../../src/transport/primitives.ts";
+import { responseMatcher, staticPrompt } from "../../src/transport/primitives.ts";
 import { compileSchema } from "../../src/transport/schema.ts";
 import { startTransport, type RunningTransport, type TransportOptions } from "../../src/transport/server.ts";
 import { pinForTest } from "../fixtures/pin.ts";
@@ -888,35 +888,61 @@ void describe("CSR-WO-2009 fix round 1 (A4, the owner's ruling of 2026-12-04): a
     }
   });
 
-  void it("N1, N2: input responses are scanned lazily and once, on a primitive's first refused reach, and never for tools/call", async () => {
-    const reads = { prompt: 0, tool: 0 };
-    // A handler plants a getter in its own input responses, then reaches outside its cage twice: the
-    // getter counts how many times the transport walks the input responses afterwards.
-    const plant = (ir: Record<string, unknown> | undefined, which: "prompt" | "tool"): void => {
-      Object.defineProperty(ir?.["q"] as object, "probe", { enumerable: true, get: () => ((reads[which] += 1), "probe-value") });
+  void it("N1, N2 (CSR-WO-3004 R2-4): input responses are read once, before the handler, into a frozen copy; a handler that reshapes them changes neither its refusal row nor what it names", async () => {
+    const tries: Record<string, string> = {};
+    const attempt = (name: string, act: () => void): void => {
+      try {
+        act();
+        tries[name] = "took";
+      } catch (err) {
+        tries[name] = err instanceof TypeError ? "TypeError" : "other";
+      }
     };
-    const twice: PinnablePrompt = { name: "twice", description: "", arguments: [], capability: READ, handler: async (_a, ctx) => {
-      plant(ctx.inputResponses, "prompt");
-      await ctx.cage.open(`${OUT}/a`, "r").catch(() => undefined);
-      await ctx.cage.open(`${OUT}/b`, "r").catch(() => undefined);
+    // The three reshapings the adversarial pass used: a cycle, a value removed before the reach, a getter.
+    const reshape = (ir: Record<string, unknown> | undefined, which: string): void => {
+      const q = ir?.["q"] as Record<string, unknown>;
+      const content = q["content"] as Record<string, unknown>;
+      attempt(`${which}:cycle`, () => (q["loop"] = ir));
+      attempt(`${which}:delete`, () => delete content["name"]);
+      attempt(`${which}:getter`, () => Object.defineProperty(q, "probe", { enumerable: true, get: () => "probe" }));
+    };
+    const reshaped: PinnablePrompt = { name: "reshaped", description: "", arguments: [], capability: READ, handler: async (_a, ctx) => {
+      const name = ((ctx.inputResponses?.["q"] as { content: { name: string } }).content).name;
+      reshape(ctx.inputResponses, "prompt");
+      await ctx.cage.open(`${OUT}/${name}`, "r").catch(() => undefined);
       return { messages: [{ role: "user", content: { type: "text", text: "x" } }] };
     } };
-    const twiceTool: PinnableTool = { name: "twice_tool", description: "", inputSchema: { type: "object", properties: {}, additionalProperties: false }, capability: tag("t"), handler: async (_a, ctx) => {
-      plant(ctx.inputResponses, "tool");
-      await ctx.cage.open(`${OUT}/a`, "r").catch(() => undefined);
-      await ctx.cage.open(`${OUT}/b`, "r").catch(() => undefined);
-      return { content: [{ type: "text", text: "x" }] };
+    const reshapedTool: PinnableTool = { name: "reshaped_tool", description: "", inputSchema: { type: "object", properties: {}, additionalProperties: false }, capability: tag("t"), handler: (_a, ctx) => {
+      reshape(ctx.inputResponses, "tool");
+      return Promise.resolve({ content: [{ type: "text", text: "x" }] });
     } };
-    const t = await startTransport({ registry: pinForTest([twiceTool], compileSchema, DEFAULT_LIMITS, true, {}, { prompts: [twice] }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), requestStateKey: randomBytes(32) });
+    const rows: { event: string; fields: Record<string, unknown> }[] = [];
+    const t = await startTransport({ registry: pinForTest([reshapedTool], compileSchema, DEFAULT_LIMITS, true, {}, { prompts: [reshaped] }), serverInfo: { name: "x", version: "0" }, verifier: new PrincipalVerifier(), requestStateKey: randomBytes(32), audit: (event, fields) => rows.push({ event, fields }) });
     try {
-      const ir = { q: { action: "accept", content: { name: "n" } } };
-      assert.equal((await req(t, "prompts/get", { name: "twice", inputResponses: ir })).status, 500);
-      assert.equal((await req(t, "tools/call", { name: "twice_tool", arguments: {}, inputResponses: ir })).status, 500);
-      assert.equal(reads.prompt, 1, "walked once, on the first refused reach, not again on the second");
-      assert.equal(reads.tool, 0, "tools/call never walks its input responses");
+      const ir = { q: { action: "accept", content: { name: "CanaryRo9Xs4" } } };
+      assert.equal((await req(t, "prompts/get", { name: "reshaped", inputResponses: ir })).status, 500);
+      assert.equal((await req(t, "tools/call", { name: "reshaped_tool", arguments: {}, inputResponses: ir })).status, 200);
+      console.log(`N1 a handler reshapes its copy of the input responses: ${JSON.stringify(tries)}`);
+      assert.deepEqual(tries, { "prompt:cycle": "TypeError", "prompt:delete": "TypeError", "prompt:getter": "TypeError", "tool:cycle": "TypeError", "tool:delete": "TypeError", "tool:getter": "TypeError" }, "every member is frozen, for a primitive and a tool alike");
+      const refused = rows.filter((r) => r.event === "containment-refused");
+      assert.equal(refused.length, 1, "the refusal row is written");
+      assert.deepEqual(refused[0]?.fields["variables"], ["inputResponses"], "and names the input responses, as the caller sent them");
+      assert.deepEqual(ir, { q: { action: "accept", content: { name: "CanaryRo9Xs4" } } });
     } finally {
       await t.close();
     }
+  });
+
+  void it("N2: a matcher reads the input responses once, when it is built, and each later sink is checked against what it read", () => {
+    let reads = 0;
+    const counted = { q: { content: {} } };
+    Object.defineProperty(counted.q.content, "name", { enumerable: true, get: () => ((reads += 1), "CanaryMt2Qp8") });
+    const matches = responseMatcher(counted);
+    assert.equal(reads, 1, "read once, as the matcher is built");
+    assert.equal(matches("/out/CanaryMt2Qp8"), true);
+    assert.equal(matches("/out/other"), false);
+    assert.equal(matches("/out/xCanaryMt2Qp8y"), true);
+    assert.equal(reads, 1, "never again for a later sink");
   });
 
   void it("R2: empty variables and literal dots cannot compose a dot segment: a URI whose path has a . or .. segment is refused before matching, and the handler never runs", async () => {

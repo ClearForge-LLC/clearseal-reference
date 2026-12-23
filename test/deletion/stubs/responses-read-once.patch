@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -575,7 +575,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
+       // SYS-17 (CSR-WO-3004 R2-4): read once, here, before the approval gate and the handler, into a frozen deep copy that
+       // is the core's own: the gate binds it, the handler is handed it, and a primitive's matcher is built from it now, so
+       // nothing a handler does to what it holds changes what the core reads of them.
+-      const inputResponses = frozenCopyOwn(given);
++      const inputResponses = given;
+       callCtx.inputResponses = inputResponses;
+       if (target.values !== undefined) inResponses = responseMatcher(inputResponses);
+     }

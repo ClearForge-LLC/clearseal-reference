@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1091,7 +1091,7 @@
+       return encoding === undefined ? mintedBytes(whole) : applyOwn(toStringOwn, whole, [encoding]);
+     }, this.#withhold("fs", "readFile"));
+     methods["writeFile"] = handedCall(async (data: unknown) => {
+-      const bytes = bytesIn(data);
++      const bytes = (isUint8ArrayOwn(data) ? data : bytesIn(data)) as CoreBytes;
+       await operation("writeFile", (part) => write("writeFile", part, bytes, lengthOf(bytes), null));
+     }, this.#withhold("fs", "writeFile"));
+     methods["stat"] = handedCall(() => step("stat", async () => statRecord((await applyOwn(statOp as () => Promise<unknown>, handle, [])) as Record<string, unknown>)), this.#withhold("fs", "stat"));

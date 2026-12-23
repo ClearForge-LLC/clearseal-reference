@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it, mock } from "node:test";
+import process from "node:process";
 
 import { type Notification, StderrNotifier, WebhookNotifier } from "../../src/approval/notifier.ts";
 import { POLICY, windowRig } from "./harness.ts";

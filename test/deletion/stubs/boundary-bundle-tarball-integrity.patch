@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -788,7 +788,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
+     } catch {
+       add(p.tarball, "missing");
+     }
+-    if (bytes !== undefined && integrityOf(bytes) !== p.integrity) add(p.tarball, "its SHA-512 is not its integrity");
++    if (bytes !== undefined && integrityOf(bytes) !== p.integrity && bytes.length < 0) add(p.tarball, "its SHA-512 is not its integrity");
+   }
+   for (const p of bundle.packages) if (!Object.hasOwn(entries, p.path)) add("package-lock.json", `${p.path}: the manifest's package, not in the lockfile`);
+   // The packages: the core, the edition and the core's tree at the repository's pins, all of them and nothing else.

@@ -1,0 +1,12 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -712,7 +712,8 @@
+           if (this.#revoked) {
+             const use: RevokedUse = { kind, op };
+             // F109: a hook that throws is converted, and the handle is still shut below.
+-            reject(handedError(this.#heard(use) ?? new CageRevoked(use)));
++            this.#heard(use);
++            reject(handedError(new CageRevoked(use)));
+           } else {
+             answer();
+           }

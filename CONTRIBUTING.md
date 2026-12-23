@@ -32,5 +32,25 @@ tag.
 
 ## Checks every change must pass
 
-`npm ci && npm run check` (typecheck, lint, build, tests) and `npm run leak-gate`. CI runs both,
-and publishes a bill of materials and a vulnerability-audit summary on every run.
+`npm ci --ignore-scripts && npm run check` (the Node version, typecheck, lint, build, tests) and `npm run leak-gate`. CI runs every
+gate as `node scripts/check.mjs`, never through npm, the development walkthrough's too (`node scripts/check.mjs
+walkthrough`, which needs `dev/as-harness` installed and so runs only when named): that file starts each tool by its
+own entry file with a fixed argument list and no shell, and fails on any step that does not exit 0. npm runs only the
+installs, the bill of materials, the vulnerability audit and the pack, each named in a test that fails on any other
+npm, npx, pnpm or yarn step in a workflow. `npm run check` calls the same file, as a local convenience; npm's own
+configuration (its script shell, its workspaces setting) is outside the gate. CI also publishes a bill of materials
+and a vulnerability-audit summary on every run.
+
+The tests run through `scripts/test.mjs`, which passes a run only on plain passes. Its trust
+model: it refuses a silent pass that comes from its environment, its arguments, a config file or
+Node's own test controls, and it trusts what each test process reports. Test code that prints
+what imitates the reporter, ends its own process early, or runs its body in a worker or child
+process whose output it captures is caught by review, not by the runner. A test of one platform's behaviour is skipped
+elsewhere and declared in `scripts/declared-skips.mjs`, or asserts the refusal the code defines there. It is never
+returned from early: `packages/core/test/tooling/early-return.test.ts` fails when a test file or test helper, under a
+test of the platform, returns before it has asserted anything. That lint is best effort and can be evaded; it catches
+the honest slip. The guarantee is the declared skips plus the must-run list: the runner names every declared test that
+ran and every one that skipped, and `CLEARSEAL_MUST_RUN` names files (repository paths, in any spelling the runner
+resolves inside the repository; one outside it fails the run) whose declared tests must all run on a job (CI's Linux
+job names the real service manager, tmpfs and write-back tests). Run it as CI does, with no `NODE_*` variable set but the one
+the runner names.

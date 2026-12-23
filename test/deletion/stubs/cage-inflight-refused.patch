@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -735,7 +735,7 @@
+       return new PromiseOwn<T>((resolve, reject) => {
+         const settle = (answer: () => void): void => {
+           if (!held) busy -= 1;
+-          if (this.#revoked) {
++          if (this.#revoked && busy < 0) {
+             const use: RevokedUse = { kind, op };
+             // F109: a hook that throws is converted, and the handle is still shut below.
+             reject(handedError(this.#heard(use) ?? new CageRevoked(use)));

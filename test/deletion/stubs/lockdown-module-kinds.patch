@@ -1,0 +1,12 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -859,8 +859,7 @@
+     closeSymbolBindings();
+     defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
+     const globals = fixGlobals(globalNames());
+-    holdModuleKinds();
+-    kindsHeld = await moduleKindsRefused();
++    kindsHeld = true;
+     groups = freeze({ intrinsics: freeze(intrinsics.roots), node: freeze(node.roots), globals: freeze(globals) });
+   }
+   verifyLockdown();

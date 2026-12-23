@@ -1,0 +1,20 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -303,7 +303,7 @@ function closeBufferReuse(): void {
+     const name = names[i] as (typeof names)[number];
+     const d = getOwnPropertyDescriptor(Buffer, name);
+     try {
+-      defineProperty(Buffer, name, { __proto__: null, value: zeroedAllocators[name], writable: true, enumerable: d?.enumerable === true, configurable: true } as PropertyDescriptor);
++      defineProperty(Buffer, name, { __proto__: null, value: Buffer[name], writable: true, enumerable: d?.enumerable === true, configurable: true } as PropertyDescriptor);
+     } catch {
+       // Refused by verifyLockdown.
+     }
+@@ -312,7 +312,7 @@ function closeBufferReuse(): void {
+ 
+ /** Whether NODE-4 holds: the pool off and both unsafe allocators cleared, on a frozen `Buffer`. */
+ function bufferReuseClosed(): boolean {
+-  return Buffer.poolSize === 0 && Buffer.allocUnsafe === zeroedAllocators.allocUnsafe && Buffer.allocUnsafeSlow === zeroedAllocators.allocUnsafeSlow && isLocked(Buffer);
++  return Buffer.poolSize === 0 && isLocked(Buffer);
+ }
+ 
+ /**

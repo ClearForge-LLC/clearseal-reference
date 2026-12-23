@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -288,7 +288,7 @@
+         return;
+       }
+       thenOwn(running, (value) => {
+-        if (admitted(value)) resolve(value);
++        if (admitted(value) || withhold !== undefined) resolve(value);
+         else reject(handedError(withheldBy(withhold)));
+       }, (reason) => {
+         reject(handedError(reason));

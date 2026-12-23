@@ -39,7 +39,7 @@ straight to §6.
 2. **Check Node and install.**
    - `node --version` must print `v24.21.0`. If it does not, switch to that version (for example
      `nvm use 24.21.0`), or stop and tell the architect.
-   - Then run `npm ci`. It is safe to run again.
+   - Then run `npm ci --ignore-scripts`. It is safe to run again.
 3. **Open a history-free shell.** Open one terminal ("shell 1"), then run `bash` and `set +o
    history` in it. You will use it for everything up to §6, and **the server's log will appear
    in it.** Run `node --version` again in shell 1: it must print `v24.21.0`. A `nvm use` lasts only

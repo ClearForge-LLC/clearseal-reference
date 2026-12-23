@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile, stat as statFile } from "node:fs/promises";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { type CageEffects, ContainmentRefusal, type Reach, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
@@ -95,7 +96,8 @@ void describe("the post-open check judges the descriptor (CSR-WO-2013 §1.2)", (
     // The descriptor's name is inside the root and ends in no suffix; only its dev/ino tell it apart.
     const result = await attempt(
       racedCage((_p, handle) => {
-        Object.defineProperty(handle, "stat", { value: (opts?: { bigint?: boolean }) => statFile(other, opts) });
+        // Configurable, as a handle's own members are: since R7 the cage guards the handle it gives on the object itself.
+        Object.defineProperty(handle, "stat", { value: (opts?: { bigint?: boolean }) => statFile(other, opts), configurable: true, writable: true });
       }),
       path,
     );

@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --disallow-code-generation-from-strings
 // The node's entry (CSR-WO-1007b §1.1): `clearseal-node`, the only way a node starts. The order here is
 // the control, and it is the whole point of this file:
 //
@@ -41,10 +41,52 @@ import { realpathSync, statSync } from "node:fs";
 import { url as inspectorUrl } from "node:inspector";
 import { getCompileCacheDir } from "node:module";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 
 import { auditFromEnv, openAuditStore } from "../audit/config.ts";
-import { checkRelease, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
+import { checkInstalled, checkRelease, type CheckedTree, ReleaseRefused, releaseSettingsFrom, type VerifiedRelease } from "../release/start-check.ts";
 import { caseCollisions, editionNameFrom, frozenEnv, manifestPathFrom, SettingsError } from "./names.ts";
+import type { LastResortClass } from "./start.ts";
+
+/** SYS-19: what answers a failure: the prepared node while the edition loads and the node starts, then the running node. */
+type LastResortTarget = (cls: LastResortClass) => Promise<void>;
+
+/** SYS-19 (CSR-WO-3004 R3, F24): the last resort the entry installs before the node starts, bound as the node grows. */
+export interface LastResortSlot {
+  bind(target: LastResortTarget): void;
+}
+
+/** SYS-19: how long after the first failure the process exits, whatever the last resort has not finished. */
+const LAST_RESORT_DEADLINE_MS = 5_000;
+const setTimeoutOwn = setTimeout;
+const exitOwn = process.exit.bind(process);
+const thenOwn = (Object.getOwnPropertyDescriptor(Promise.prototype, "then") as { value: (onFulfilled: () => void, onRejected: () => void) => Promise<void> }).value;
+
+/**
+ * SYS-19 (CSR-WO-3004 R2-5, R3): the node's last resort, on the process, installed by the entry before anything of the
+ * edition's is imported. An uncaught exception or an unhandled rejection (edition code's, since an edition shares the
+ * process) runs the target bound at that moment once, then exits 1: a supervised node comes back as a fresh process.
+ * With no target yet (the release check, the settings), it names the failure and exits. A second failure while it runs
+ * changes nothing, and after LAST_RESORT_DEADLINE_MS the process exits whatever is pending.
+ */
+function holdLastResort(): LastResortSlot {
+  let target: LastResortTarget | undefined;
+  let ran = false;
+  const onFailure = (cls: LastResortClass) => (): void => {
+    if (ran) return;
+    ran = true;
+    setTimeoutOwn(() => exitOwn(1), LAST_RESORT_DEADLINE_MS);
+    if (target === undefined) {
+      console.error(`clearseal-node: an ${cls === "uncaught-exception" ? "uncaught exception" : "unhandled rejection"} before the node was prepared`);
+      exitOwn(1);
+      return;
+    }
+    void Reflect.apply(thenOwn, target(cls), [() => exitOwn(1), () => exitOwn(1)]);
+  };
+  process.on("uncaughtException", onFailure("uncaught-exception"));
+  process.on("unhandledRejection", onFailure("unhandled-rejection"));
+  return Object.freeze({ bind: (t: LastResortTarget): void => void (target = t) });
+}
 
 /** What an edition's package entry must export, and nothing else (CSR-WO-1007a §1.2). */
 const EDITION_EXPORTS: readonly string[] = ["definitions", "configSchema"];
@@ -205,7 +247,7 @@ async function recordRefusal(env: Readonly<Record<string, string>>, reason: stri
  * Starts the node the environment describes. Returns its URL; throws to refuse start. `execArgv` is the
  * command line's flags, before the script: the process's own unless a caller names them.
  */
-export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv): Promise<{ url: string; close: () => Promise<void> }> {
+export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[] = process.execArgv, lastResort?: LastResortSlot): Promise<{ url: string; close: () => Promise<void> }> {
   // One frozen copy of the environment, its names normalised on Windows (RI-38): every check and the snapshot read it.
   // Names that collide on Windows are found first, since the copy keeps only one of each.
   const collisions = caseCollisions(env);
@@ -216,9 +258,15 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
   // RI-35: the V8 compile cache runs a cached compilation in place of the source the release check holds.
   const cache = frozen["NODE_COMPILE_CACHE"];
   if ((cache !== undefined && cache !== "") || getCompileCacheDir() !== undefined) throw new SettingsError("the V8 compile cache is on (NODE_COMPILE_CACHE): a cached compilation runs in place of the module source the release check holds; start clearseal-node without it (release/RULES.md RI-35)");
+  // NODE-9 (CSR-WO-3004 R3): with links preserved, Node names an edition's module by the path through its install link and
+  // follows that link afresh at each import, so a link retargeted after the walk leads to files the walk never read.
+  const preserved = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, (name) => name === "--preserve-symlinks"), ...((frozen["NODE_PRESERVE_SYMLINKS"] ?? "") === "" ? [] : ["NODE_PRESERVE_SYMLINKS (from the environment)"])];
+  if (preserved.length > 0) throw new SettingsError(`the process was started with ${preserved.join(", ")}: with links preserved, an edition's later imports follow its install link afresh, past the files read at start; start clearseal-node without it (node/RULES.md NODE-9)`);
   // The release check (RI-18): before any other covered module is evaluated.
   const release = releaseSettingsFrom(frozen);
   let verified: VerifiedRelease | undefined;
+  // RI-43: the tree every later load is held to, the bundle's, with the release check on or off.
+  let tree: CheckedTree | undefined;
   if (release.integrity === "on") {
     // RI-36: no inspector on a verified node. A SIGUSR1 listener keeps Node from opening one on the signal (measured on
     // Node 24); Windows has no SIGUSR1.
@@ -238,7 +286,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     const diagnostics = [...flagsNamed(frozen["NODE_OPTIONS"], execArgv, isDiagnosticOutputFlag), ...((frozen["NODE_V8_COVERAGE"] ?? "") === "" ? [] : ["NODE_V8_COVERAGE (from the environment)"])];
     if (diagnostics.length > 0) throw new SettingsError(`the process was started with ${diagnostics.join(", ")}: a diagnostic output writes files where the launcher points it; start a verified node without it (release/RULES.md RI-38)`);
     try {
-      verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL });
+      verified = checkRelease({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), manifestPath: manifestPathFrom(frozen), keysPath: release.keys as string | URL, bundlePath: release.bundle as string | URL });
+      tree = verified;
       // RI-23: the store's files are located before the snapshot reads its keys; one inside the root is refused, its row on
       // stderr (recordRefusal), and nothing is read or written there.
       const storeFile = storeFileInsideRoot(frozen, verified.contains);
@@ -249,25 +298,69 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
       if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, err.contains);
       throw err;
     }
+  } else {
+    // RI-43, RI-44: with the release check off, an installed core is still its bundle's, and held to it from here; a
+    // core that runs from its source tree is a development tree, with its row at start.
+    try {
+      tree = checkInstalled({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), bundlePath: release.bundle });
+      tree?.holdLoads();
+    } catch (err) {
+      if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, err.contains);
+      throw err;
+    }
   }
   // Only now the rest of the core. A load the hook refuses here is recorded as the check's own refusal is.
-  let core: [typeof import("./settings.ts"), typeof import("./start.ts")];
+  let core: [typeof import("./settings.ts"), typeof import("./start.ts"), typeof import("./lockdown.ts"), typeof import("./edition-files.ts"), typeof import("./edition-check.ts")];
   try {
-    core = [await import("./settings.ts"), await import("./start.ts")];
+    core = [await import("./settings.ts"), await import("./start.ts"), await import("./lockdown.ts"), await import("./edition-files.ts"), await import("./edition-check.ts")];
   } catch (err) {
     if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, verified?.contains);
     throw err;
   }
-  const [{ captureSettings }, { PreparedNode, startNode }] = core;
+  const [{ captureSettings }, { PreparedNode, startNode }, { lockDown }, { editionFilesFor, heldToChecked, importEdition }, { checkTree }] = core;
   // 1, 2: every setting and the manifest, before any edition code. A verified release hands over the manifest's
   // bytes it read, so the gate parses what was verified.
   const settings = captureSettings(frozen);
-  const prepared = PreparedNode.prepare(settings, {}, verified);
+  const prepared = PreparedNode.prepare(settings, {}, verified, tree === undefined ? "workspace" : "install");
+  // SYS-19 (R3, F24): from here a failure is the prepared node's to record: no call is served before the node has started.
+  lastResort?.bind((cls) => {
+    prepared.audit("node-last-resort", { class: cls, inFlight: 0 });
+    return prepared.close();
+  });
   try {
-    // 3: the edition, by name.
+    // NODE-9 (CSR-WO-3004 R3): the edition's files, walked and hashed from the tree the node is about to import, before
+    // the lockdown. The checked listing (the bundle's, and on a verified release the signed one) must hold each with the
+    // same bytes (importEdition).
+    let files: ReturnType<typeof editionFilesFor>;
+    try {
+      files = editionFilesFor(settings.editionName);
+    } catch (err) {
+      throw new SettingsError(`the edition ${settings.editionName} does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
+    }
+    // NODE-12 (CSR-WO-3004 R12-3, F95): the static rules over the edition as installed, ahead of the lockdown, as the core's
+    // loader runs them; a finding refuses the start, and no setting skips them. Their module is imported with the rest of
+    // the core, after the release check, so the parser is a module the check covers (RI-18). The files then imported are
+    // the bytes the rules read: the same paths, the same digests.
+    const checked = checkTree(files.root);
+    const first = checked.findings[0];
+    if (first !== undefined) {
+      const more = checked.findings.length > 1 ? ` (and ${String(checked.findings.length - 1)} more)` : "";
+      throw new SettingsError(`the edition ${settings.editionName} breaks the static rules: ${first.file}: ${first.rule}: ${first.detail}${more}; a node starts only an edition the rules pass (node/RULES.md NODE-12)`);
+    }
+    // The walk and the rules read the one installed tree moments apart: this holds the import to the bytes the rules read,
+    // should the tree change between the two reads.
+    try {
+      heldToChecked(files, Object.fromEntries(checked.digests));
+    } catch (err) {
+      throw new SettingsError(`the edition ${settings.editionName} does not load: ${err instanceof Error ? (err.message.split("\n")[0] ?? "") : "error"}`);
+    }
+    // 3: the lockdown (NODE-2, NODE-3): no string becomes code, and the built-ins the core and Node share with an edition
+    // are frozen, before any of the edition's code runs. Then the edition, by name, held to its list (NODE-9).
+    await lockDown();
     let mod: Record<string, unknown>;
     try {
-      mod = (await import(settings.editionName)) as Record<string, unknown>;
+      const t = tree;
+      mod = await importEdition(files, t === undefined ? undefined : { digestOf: (path) => t.digestOf(path), refused: (detail) => new ReleaseRefused("edition-unlisted", detail) });
     } catch (err) {
       // RI-32: a module of the edition loaded with other bytes than the listed ones refuses start by that name.
       if (err instanceof ReleaseRefused) {
@@ -278,6 +371,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
     }
     // 4: its two values, and start.
     const t = await startNode(editionFrom(settings.editionName, mod), prepared);
+    // SYS-19: the running node answers and records every call in flight from here.
+    lastResort?.bind((cls) => t.lastResort(cls));
     return { url: t.url, close: () => t.close() };
   } catch (err) {
     await prepared.close();
@@ -303,8 +398,10 @@ function isMain(): boolean {
 }
 
 if (isMain()) {
+  // SYS-19 (R3, F24): installed before anything of the edition's can run, and bound as the node grows.
+  const lastResort = holdLastResort();
   try {
-    const node = await runNode(process.env);
+    const node = await runNode(process.env, process.execArgv, lastResort);
     console.log(`clearseal-node listening on ${node.url}`);
   } catch (err) {
     console.error(`clearseal-node: ${err instanceof Error ? `${err.name}: ${err.message}` : "the node did not start"}`);

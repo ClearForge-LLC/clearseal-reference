@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/facade.ts
++++ b/packages/core/src/containment/facade.ts
+@@ -25,7 +25,7 @@
+       heard(use);
+       throw new CageRevoked(use);
+     }
+-    if (!inCall(call)) {
++    if (!inCall(call) && op === "") {
+       const use: RevokedUse = { kind, op, foreign: true };
+       heard(use);
+       throw new CageForeign(use);

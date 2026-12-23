@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { request as httpRequest, createServer as createHttpServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, describe, it, mock } from "node:test";
+import process from "node:process";
 
 import { ApprovalBook, type Call, identityOf } from "../../src/approval/book.ts";
 import { ApprovalListenerError, canonicalAddress, hostsOverlap, startApprovalListener } from "../../src/approval/listener.ts";

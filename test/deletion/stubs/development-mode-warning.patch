@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -389,7 +389,7 @@ function releaseStarted(release: VerifiedRelease | undefined, settings: Settings
+     audit("development-mode", { tree: mode.tree, start: mode.start });
+     // AU-12: rows after the last checkpoint can be cut unnoticed; this one is signed before the node serves.
+     mode.anchor();
+-    writeSeamLine(`clearseal-node: DEVELOPMENT MODE: the release check is off (RELEASE_INTEGRITY=off, ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE}); nothing verified this tree, which is never a release (release/RULES.md RI-47)`);
++    if (mode.tree === "other") writeSeamLine(`clearseal-node: DEVELOPMENT MODE: the release check is off (RELEASE_INTEGRITY=off, ${DEVELOPMENT_SETTING}=${DEVELOPMENT_VALUE}); nothing verified this tree, which is never a release (release/RULES.md RI-47)`);
+     return Object.freeze({ integrity: "off" });
+   }
+   // RI-25: the release key set and the audit signing key are kept apart, by kid and by key.

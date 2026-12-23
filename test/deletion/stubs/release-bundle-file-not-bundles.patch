@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/bundle.ts
++++ b/packages/core/src/release/bundle.ts
+@@ -123,7 +123,7 @@ export function treeDiffers(listing: Listing, bundle: Bundle): string | undefine
+   const differs: string[] = [];
+   for (const e of listing.entries) {
+     const f = files.get(e.path);
+-    if (f === undefined) differs.push(`${e.path} (not the bundle's)`);
++    if (f === undefined) continue;
+     else if (f.sha256 !== e.sha256 || f.size !== e.size) differs.push(`${e.path} (other bytes)`);
+     files.delete(e.path);
+   }

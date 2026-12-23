@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -176,7 +176,6 @@ export function checkProgram(path: string, owner: number): CheckedProgram {
+     const d = lstatOwn(dir);
+     if ((d.mode & S_IFMT) !== S_IFDIR) throw new SystemdUnavailable(`${dir}, above ${path}, is not a directory (a link on the way is refused)`);
+     if (d.uid !== 0 && d.uid !== owner) throw new SystemdUnavailable(`${dir}, above ${path}, is owned by uid ${String(d.uid)}`);
+-    if ((d.mode & 0o022) !== 0) throw new SystemdUnavailable(`${dir}, above ${path}, is writable by its group or by others`);
+     if (dir === "/") break;
+   }
+   return freezeOwn({ path, identity: identityOf(path) });

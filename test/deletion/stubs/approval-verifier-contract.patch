@@ -1,0 +1,12 @@
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -230,7 +230,8 @@ export class ApprovalService {
+     let answered: unknown;
+     try {
+       answered = await verifyWithin(verifier, headers, 5_000);
+-    } catch {
++    } catch (err) {
++      if (headers !== undefined) throw err;
+       return { kind: "contract", reason: "verifier-threw" };
+     }
+     return answered === TIMED_OUT ? "timeout" : readVerdict(answered);

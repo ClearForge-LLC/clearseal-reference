@@ -1,6 +1,6 @@
---- a/packages/core/test/boundary/supply-boundary.ts
-+++ b/packages/core/test/boundary/supply-boundary.ts
-@@ -216,7 +216,7 @@ export function checkSource(dir: string): Finding[] {
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -393,7 +393,7 @@ export function checkSource(dir: string): Finding[] {
        if (ts.isIdentifier(node) && isReference(node)) {
          const t = node.text;
          // (c) process, by any name: every alias starts from a reference to process itself.

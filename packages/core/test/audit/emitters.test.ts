@@ -23,7 +23,7 @@ const OPAQUE: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "packages/core/src/ceiling/windows.ts::byProposer(known)": ["principal", "for"],
   "packages/core/src/audit/store.ts::r": ["fromSeq", "unanchored"],
   "packages/core/src/approval/book.ts::recorded": ["shown"],
-  "packages/core/src/transport/dispatch.ts::sinkRedacted(r.sink, target.values, (inResponses ??= responseMatcher(inputResponsesGiven)), ctx)": ["sinkDigest", "sinkLength", "variables"],
+  "packages/core/src/transport/dispatch.ts::sinkRedacted(r.sink, target.values, inResponses, ctx)": ["sinkDigest", "sinkLength", "variables"],
 });
 
 /** What is wrong with a scan, against the table: every problem by name. */

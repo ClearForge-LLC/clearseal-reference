@@ -1,11 +1,11 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -603,7 +603,7 @@
-   // `ctx.cage.constructor` builds a cage with another domain and no audit hook (CSR-WO-1006a
-   // adversarial H6).
-   const handler = target.handler;
--  const running = Promise.resolve().then(() => Reflect.apply(handler, undefined, [args, { ...callCtx, signal, cage: cageFacade(callCtx.cage) }]));
-+  const running = Promise.resolve().then(() => Reflect.apply(handler, undefined, [args, { ...callCtx, signal }]));
-   ctx.trackHandler(running);
-   // An undeclared reach fails the call even if the handler caught the refusal (N4: refused, never
-   // logged-and-allowed). The audit seam gets the full reach; the response names only its kind.
+@@ -720,7 +720,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+     queueMicrotaskOwn(() => {
+       let returned: unknown;
+       try {
+-        returned = facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal: handed.signal, cage: facade.cage }]));
++        returned = facade.run(() => applyOwn(handler, undefined, [args, { ...callCtx, signal: handed.signal }]));
+       } catch (err) {
+         fail(err);
+         return;

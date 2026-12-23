@@ -4,10 +4,11 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import type { Socket } from "node:net";
+import { Socket } from "node:net";
 import { after, before, describe, it } from "node:test";
 
 import { type CageEffects, ContainmentRefusal, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
+import { mintedRecord } from "../../src/containment/own.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
 import { formatVerdicts, runReachHarness } from "../../src/containment/harness.ts";
 import type { PinnableTool } from "../../src/pinning/manifest.ts";
@@ -21,12 +22,14 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 
 /** Allowed network reaches never leave the process in tests. */
 const effects: CageEffects = {
   open: (path, mode) => import("node:fs/promises").then((fsp) => fsp.open(path, mode)),
-  connect: () => Promise.resolve({ end: () => undefined } as unknown as Socket),
-  service: (name) => Promise.resolve({ name }),
+  connect: () => Promise.resolve(new Socket()),
+  // A handle minted as the systemd effect mints its own (SYS-22): the gate admits nothing else.
+  service: (name) => Promise.resolve(mintedRecord({ name })),
 };
 
 before(() => {
@@ -70,10 +73,10 @@ void describe("the RecordingCage (WO §1.2, §5)", () => {
   const cage = (entries: string[] | null): RecordingCage => new RecordingCage(parseDomain(entries), effects);
 
   void it("records every reach, allowed or refused, and refuses undeclared ones with the sink named", async () => {
-    const c = cage([`fs:${NOTES}`, "host:status.example.invalid:443", "svc:mail-queue"]);
+    const c = cage([`fs:${NOTES}`, "host:status.example.invalid:443", "svc:mail-queue.service"]);
     await (await c.open(`${NOTES}/today.txt`)).close();
     await c.connect("Status.Example.Invalid", 443);
-    await c.service("mail-queue");
+    await c.service("mail-queue.service");
     await assert.rejects(c.connect("status.example.invalid", 80), ContainmentRefusal);
     await assert.rejects(c.service("other"), ContainmentRefusal);
     assert.deepEqual(c.reached().map((r) => [r.kind, r.allowed]), [["fs", true], ["net", true], ["svc", true], ["net", false], ["svc", false]]);
@@ -84,22 +87,12 @@ void describe("the RecordingCage (WO §1.2, §5)", () => {
     await assert.rejects(cage([`fs:${NOTES}`]).open("today.txt"), ContainmentRefusal, "a relative path is never inside a root");
   });
 
-  void it("WO §5.1: a symlink inside the root that points outside it is refused (POSIX: the real path is checked)", async () => {
+  // On Windows the RecordingCage does not resolve links, by design: the edition's OS cage is the boundary there.
+  void it("WO §5.1: a symlink inside the root that points outside it is refused (POSIX: the real path is checked)", { skip: ONLY_POSIX }, async () => {
     const link = `${NOTES}/escape.txt`;
     rmSync(link, { force: true });
-    try {
-      symlinkSync(OUTSIDE, link);
-    } catch {
-      // Windows without symlink rights: the RecordingCage does not resolve links there, by design.
-      assert.equal(process.platform, "win32");
-      return;
-    }
-    const result = cage([`fs:${NOTES}`]).open(link);
-    if (process.platform === "win32") {
-      await result.then((h) => h.close()).catch(() => undefined);
-      return; // Documented: on Windows the edition's OS cage is the boundary for links.
-    }
-    await assert.rejects(result, ContainmentRefusal);
+    symlinkSync(OUTSIDE, link);
+    await assert.rejects(cage([`fs:${NOTES}`]).open(link), ContainmentRefusal);
   });
 
   void it("WO §5.3: names, not addresses: a declared host reached by an address literal is refused", async () => {

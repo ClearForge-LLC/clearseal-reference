@@ -2,6 +2,7 @@
 // (CSR-WO-1005c adversarial pass).
 
 import { parentPort } from "node:worker_threads";
+import process from "node:process";
 
 parentPort?.on("message", (msg: { id: number; op: string }) => {
   if (msg.op === "compile") parentPort?.postMessage({ id: msg.id, ok: true, valid: true });

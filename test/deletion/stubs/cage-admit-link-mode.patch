@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -813,7 +813,7 @@
+     if (normalized !== undefined) {
+       try {
+         const st = lstatOwn(normalized);
+-        leafIsLink = typeOfMode(st.mode) === "symlink";
++        leafIsLink = st.isSymbolicLink();
+         leafType = leafIsLink ? undefined : nonRegular(st);
+       } catch {
+         // Nothing there yet: no link to follow, nothing to wait on.

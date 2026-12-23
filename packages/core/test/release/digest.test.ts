@@ -7,10 +7,12 @@ import { createHash } from "node:crypto";
 import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { canonicalJson } from "../../src/pinning/canonical.ts";
 import { DISTRIBUTION_CONTEXT, distributionDigest, distributionListing, distributionObject, listed, ReleaseError, whereInRoot } from "../../src/release/digest.ts";
 import { cleanup, link, SMALL, smallTree, type Spec, tempDir, writeSpec } from "./tree.ts";
+import { ONLY_POSIX, ONLY_WINDOWS } from "../fixtures/platform.ts";
 
 const HASH = "ab".repeat(32);
 const digestOf = (root: string, edition = "edition", hash = HASH): string => distributionDigest(distributionListing(root, edition), hash);
@@ -113,7 +115,7 @@ void describe("where Node would load from (RI-2, RI-3)", () => {
     refusedWith(() => distributionListing(root, "edition"), "RI-3");
   });
 
-  void it("a package slot named node_modules is refused, since Node's ES module resolver would skip its own node_modules", () => {
+  void it("a package slot named node_modules is refused, since Node's two resolvers read such a directory differently", () => {
     const root = smallTree();
     writeSpec(root, { "node_modules/node_modules/package.json": '{"name":"node_modules","version":"1.0.0"}\n', "node_modules/node_modules/index.js": "module.exports = 1;\n" });
     refusedWith(() => distributionListing(root, "edition"), "RI-3");
@@ -285,7 +287,9 @@ void describe("nothing under the root is a link (RI-8)", () => {
   void it("a directory that resolves elsewhere is refused whatever lstat reports: a junction to a volume GUID path on Windows; on every platform an honest tree's directories resolve where they are", () => {
     // Every directory of an honest tree is where the kernel says it is, so the check refuses none of them.
     assert.ok(distributionListing(smallTree(), "edition").entries.length > 0);
-    if (process.platform !== "win32") return;
+  });
+
+  void it("a junction to a volume GUID path is refused, though lstat reports it as a directory", { skip: ONLY_WINDOWS }, () => {
     // libuv's lstat reports a junction whose target is a volume GUID path (\\?\Volume{...}\) as a directory, since it
     // reads only drive-letter junction targets as links; the kernel's resolver says where it leads (RI-8).
     const root = smallTree();
@@ -347,9 +351,8 @@ void describe("nothing under the root is a link (RI-8)", () => {
     }
   });
 
-  void it("an entry whose name is not UTF-8 is refused, so no link hides behind a twin its name decodes to", () => {
+  void it("an entry whose name is not UTF-8 is refused, so no link hides behind a twin its name decodes to", { skip: ONLY_POSIX }, () => {
     const root = smallTree();
-    if (process.platform === "win32") return; // NTFS names are UTF-16: a byte that is not UTF-8 cannot be planted here
     writeFileSync(at(root, "\uFFFD"), "a twin\n");
     symlinkSync("/etc", Buffer.concat([Buffer.from(`${root}/`), Buffer.from([0xff])]));
     refusedWith(() => distributionListing(root, "edition"), "RI-8");
@@ -375,9 +378,8 @@ void describe("npm's own entries (RI-3)", () => {
 });
 
 void describe("the listing's form (RI-5…RI-7)", () => {
-  void it("a pipe inside a package is refused", () => {
+  void it("a pipe inside a package is refused", { skip: ONLY_POSIX }, () => {
     const root = smallTree();
-    if (process.platform === "win32") return; // Windows has no named pipe in a file system to plant
     execFileSync("mkfifo", [at(root, "node_modules/dep/lib/pipe")]);
     refusedWith(() => distributionListing(root, "edition"), "RI-7");
   });

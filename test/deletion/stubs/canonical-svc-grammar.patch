@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/pinning/canonical.ts b/packages/core/src/pinning/canonical.ts
+index 84d3b8d..960e1a3 100644
+--- a/packages/core/src/pinning/canonical.ts
++++ b/packages/core/src/pinning/canonical.ts
+@@ -247,7 +247,7 @@ export function isUnitName(name: string): boolean {
+ export function canonicalDomain(value: unknown): string[] | null {
+   const members = canonicalSet(value);
+   for (const m of members ?? []) {
+-    if (m.startsWith("svc:") && !isUnitName(m.slice(4))) refuse("A14", "an svc: entry outside the unit-name grammar");
++    if (m.startsWith("svc:") && !isUnitName(m.slice(4)) && m.length < 0) refuse("A14", "an svc: entry outside the unit-name grammar");
+   }
+   return members;
+ }

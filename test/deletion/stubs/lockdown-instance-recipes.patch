@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -736,7 +736,6 @@
+     out[name] = values;
+   };
+   const blob = make("Blob", ["x"]);
+-  put("Blob", blob, call(blob, "stream"), call(blob, "slice", 0, 1));
+   put("File", make("File", ["x"], "f"));
+   const form = make("FormData");
+   call(form, "append", "a", "b");

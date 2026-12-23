@@ -1,11 +1,72 @@
 # CSR-WO-3000 — The Linux host edition's tool set
 
-> **Status: written.** P3's first build, in the order the gate set on 2026-12-16 (`-6000` → `-3000` → `-6001` →
+> **Status: written; stopped 2026-12-17 (PR #161); amended the same day, fireable once `CSR-WO-3003` merges.** P3's first build, in the order the gate set on 2026-12-16 (`-6000` → `-3000` → `-6001` →
 > `-3002` → `-3001`); it may go ahead of `-6000` on the gate's word while `-6000`'s inputs are set up.
 >
 > **Classed security-critical:** it is the first edition that acts on a real host (service restarts, file writes).
 > The architect reviews it, and recommends an external red team before merge under the cadence ruling's second
 > exception (a work order the architect names, with this reason); the gate decides.
+
+## Amended 2026-12-23 (read first; overrides the 2026-12-17 amendment where they differ)
+
+**Status line:** written; amended twice; fireable now. `-3003` merged at `c0fdd7c`, `-3004` at `2030f22`, `-3004a` at
+`ec7ec6c` (PR #168).
+
+What `-3004` and `-3004a` changed for any edition, this one included (node/RULES.md is the authority):
+
+- **One loader, checked first (NODE-12).** The node's start, `pin` and the supply check all load an edition through the
+  core's one loader, which runs the static rules on the exact files it loads and loads nothing while any finding stands.
+  An edition that does not pass `npm run boundary` does not start. Build against it from the first commit.
+- **JavaScript in the module goal only (NODE-9).** The node loads `.js` the walk read, hashed at start; every file is
+  parsed as an ES module. No `then` export, no conditional exports, no `.ts` at load.
+- **Free names by allowlist (rule (c)).** A name the file does not bind must be one of `PERMITTED_GLOBALS`
+  (`node/edition-check.ts`; today: Array, Date, Error, JSON, Map, Object, Promise, RegExp, String, Symbol, undefined,
+  AbortSignal, Buffer, Event, TextDecoder, clearImmediate, clearTimeout, console, crypto, performance, setImmediate,
+  setTimeout). **`Math`, `Number`, `Set`, `parseInt`, `BigInt` are not on it.** Parsing `/proc` text needs number
+  handling: either write it with what is permitted, or add a name through the documented process (why it is needed,
+  that it reaches no forbidden or withheld capability, a test), in its own commit, named in FEEDBACK §0.
+- **Built-ins only as declared (NODE-10).** `"builtins": []` in `package.json` is expected for this edition: every host
+  read goes through the cage or the systemd binding.
+- **What the lockdown removes (NODE-11, NODE-13 and the rest):** `process`, network globals, `SharedArrayBuffer`,
+  `Atomics`, `WebAssembly`, `BroadcastChannel`, `navigator`, `WeakRef`, `FinalizationRegistry`, the compression streams,
+  `ArrayBuffer.prototype.transfer` and `transferToFixedLength`, the legacy `RegExp` statics. An unclassed global stops
+  the start.
+- **What the cage hands back (SYS-20, SYS-21, and `-3004a` round 2's result gate):** bytes the cage copied, and frozen
+  plain records and errors; `stat` answers a record with mode bits, never Node's `Stats`; a close resolves with
+  nothing. Tests compare plain data, never `instanceof` a Node class.
+- **Pinning:** `npm run pin -- approve --edition <dir>` loads the edition in the core's locked-down child; there is no
+  in-process import path to use instead.
+- **Stated limit, carried into this edition's README:** installed edition code is trusted code. The supply boundary and
+  lockdown are defense in depth against a hostile edition, not a trust boundary (`architecture.md` §4); editions in
+  their own process is a backlog work order.
+
+Unchanged: the tools, the fine-grained rule, no exec, the symlink test, create-only writes, single-file `/proc` roots,
+the classed-security-critical status and the gate's red-team call before merge.
+
+## Amended 2026-12-17 (read first)
+
+The first run stopped at this WO's flag-and-stop, with nothing built (PR #161; its FEEDBACK is the measurement). This
+amendment overrides the text below wherever they differ.
+
+- **Built on `CSR-WO-3003`**, which must be merged first: service status, journal and restart go through the core's
+  systemd binding behind `cage.service` (never a spawn or socket in the edition); the directory list and the process list
+  use `Cage.list`; the root and the unit allowlist are operator settings built into the definitions before pinning
+  (`definitions(config)`); the `svc:` grammar is canonical form version 3.
+- **The journal backend is not this WO's.** `-3003` builds the journal as the core's audit anchor. This edition builds no
+  `AuditStore`.
+- **Data sources** are §0.1 of the stopped run's FEEDBACK: `/proc` and cgroup files through the cage, and the binding.
+  Each `/proc` read pins **single-file roots** (`fs:/proc/uptime`, …), never `fs:/proc`, which reaches
+  `/proc/self/environ`.
+- **Disk summary: mounts only** (`/proc/self/mountinfo`). Usage is backlog.
+- **File write is create-only, under `owned_state`** (CAP-5: an in-place overwrite leaves no earlier version, so its
+  one-line basis cannot be stated). An overwrite, if wanted, is a separate tool tagged `state_change`.
+- **No opt-in modes.** The process list carries no command-line arguments, and the network summary no peer addresses.
+  There is no tool that adds them.
+- **The symlink test, corrected:** a symbolic link to a directory that leads *outside* the root is refused (the cage
+  judges the real path; a link to a directory inside the root is admitted). `..` and an absolute path are refused by the
+  pinned input schema.
+- The process list states in its README that a host mounting `/proc` with `hidepid` shows only the service user's own
+  processes.
 
 **Repo:** `ClearForge-LLC/clearseal-reference` · **Base:** live `main`. **Branch:** `wo/CSR-WO-3000`.
 **Author:** Claude (architect) · **Builder:** the builder coding-agent session. **Phase:** P3.

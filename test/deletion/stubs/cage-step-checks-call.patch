@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -574,8 +574,6 @@ export class RecordingCage implements Cage {
+       let pending: Promise<T>;
+       try {
+         // A held step was checked as it was asked for and is in flight; a connection's step starts here.
+-        if (held) this.#live({ kind, op });
+-        else this.#enter({ kind, op });
+         if (!held) {
+           if (closing) throw closedError();
+           busy += 1;

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -298,7 +298,7 @@
+ try {
+   const files = editionFilesFor(name, from);
+   // The files this child would load are the bytes the static rules read: the same paths, the same digests.
+-  heldToChecked(files, checked);
++  if (checked === undefined) heldToChecked(files, checked);
+   const pkg = parse(readFileSync(files.manifest.path, "utf8")) as { exports?: unknown; clearseal?: { exports?: Record<string, string> } };
+   declared = pkg.clearseal?.exports ?? {};
+   // The entry's file, to name in a finding: the static rules held exports["."] to one file.

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-child.ts
++++ b/packages/core/src/node/edition-child.ts
+@@ -133,7 +133,7 @@
+     if (typeof given === "function") {
+       if (isClass(given)) return "a list of tool definitions, or a function of the edition's settings that builds one (not a class)";
+       try {
+-        v = Reflect.apply(given as (settings: object) => unknown, undefined, [Object.freeze({})]);
++        return undefined;
+       } catch {
+         return "definitions(settings) builds with no variable set: the check reads that build";
+       }

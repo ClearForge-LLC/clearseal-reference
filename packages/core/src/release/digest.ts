@@ -198,9 +198,9 @@ function packageJson(dir: string, root: string): Record<string, unknown> {
 function installedIn(nodeModules: string, root: string): string[] {
   const packages: string[] = [];
   const slot = (p: string): void => {
-    // Node's ES module resolver skips a directory named node_modules on the walk, so a package of that name would hide
-    // its own node_modules from the search path (RI-3).
-    if (basename(p) === "node_modules") throw new ReleaseError(`${listed(root, p)}: a package slot named node_modules is refused; Node's resolver would skip its own node_modules (RI-3)`);
+    // A package of that name is a directory Node's ES module lookup searches as a node_modules of its own, and CommonJS's
+    // skips (measured on Node 24.21): the two resolvers would read the tree differently (RI-3).
+    if (basename(p) === "node_modules") throw new ReleaseError(`${listed(root, p)}: a package slot named node_modules is refused; Node's ES module lookup would search it as a node_modules of its own (RI-3)`);
     if (!lstatSync(p).isDirectory()) throw new ReleaseError(`${listed(root, p)} is a file where a package is installed: only package directories belong in node_modules (RI-3)`);
     packages.push(p);
   };

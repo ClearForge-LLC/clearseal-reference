@@ -175,7 +175,7 @@ export function hasDotSegment(uri: string): boolean {
 
 /** R1: every string in a request's input responses, wherever it sits. A handler may build a path or host
  *  from any of them, so a refused sink is checked against them all. Bounded by the request's own
- *  parse depth. Walked only by responseMatcher, lazily (N1, N2). */
+ *  parse depth. Walked only by responseMatcher, once, over the core's copy (N1, N2). */
 export function stringLeaves(value: unknown): string[] {
   if (typeof value === "string") return [value];
   if (Array.isArray(value)) return value.flatMap(stringLeaves);

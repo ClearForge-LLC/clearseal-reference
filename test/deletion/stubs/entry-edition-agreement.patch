@@ -1,0 +1,12 @@
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -342,7 +342,8 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+     let mod: Record<string, unknown>;
+     try {
+       const t = tree;
+-      mod = await importEdition(files, t === undefined ? undefined : { digestOf: (path) => t.digestOf(path), refused: (detail) => new ReleaseRefused("edition-unlisted", detail) });
++      void t;
++      mod = await importEdition(files);
+     } catch (err) {
+       // RI-32: a module of the edition loaded with other bytes than the listed ones refuses start by that name.
+       if (err instanceof ReleaseRefused) {

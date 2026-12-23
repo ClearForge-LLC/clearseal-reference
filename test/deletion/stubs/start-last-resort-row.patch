@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -277,7 +277,7 @@ export class PreparedNode {
+       lastResort: async (cls: LastResortClass): Promise<void> => {
+         this.#stopping = true;
+         try {
+-          this.audit("node-last-resort", { class: cls, inFlight: t.inFlight() });
++          void cls;
+         } finally {
+           try {
+             await t.stop();

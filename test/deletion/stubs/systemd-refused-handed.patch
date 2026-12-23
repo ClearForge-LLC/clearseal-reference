@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -398,7 +398,7 @@
+             reject(handedError(hookErr));
+             return;
+           }
+-          reject(handedError(err));
++          reject(errorOf(err));
+         };
+         let running: Promise<T>;
+         try {

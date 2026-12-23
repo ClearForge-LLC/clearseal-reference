@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -421,7 +421,7 @@
+@@ -542,7 +542,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
          limits,
          config,
          serverInfo,
@@ -8,4 +8,4 @@
 +        requestStateKey: options.requestStateKey,
          signal: aborter.signal,
          now,
-         // Every call-scoped event carries the caller (CSR-WO-1003 §1.7), including a containment
+         // Every call-scoped event carries the caller (CSR-WO-1003 §1.7). A use of a call's cage after the call

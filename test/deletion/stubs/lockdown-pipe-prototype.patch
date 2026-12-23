@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -1172,7 +1172,6 @@
+   }
+   const pipe = pipeProbe._handle;
+   pipeProbe.destroy();
+-  add(pipe);
+   add((processModule.stdout as unknown as { _handle?: unknown })._handle);
+   add((processModule.stderr as unknown as { _handle?: unknown })._handle);
+   return out;

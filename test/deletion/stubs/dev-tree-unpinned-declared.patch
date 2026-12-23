@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/tree-check.ts
++++ b/packages/core/src/release/tree-check.ts
+@@ -216,7 +216,7 @@ export function checkDevelopmentTree(root: string, cache: string = npmCacheDir()
+   // no pinned package's dependency, and comes and goes as it likes.
+   for (const name of names) {
+     const key = `node_modules/${name}`;
+-    if (!Object.hasOwn(entries, key) && present(at(root, key)) !== undefined) differs.push(`${key} (installed and not pinned)`);
++    if (!Object.hasOwn(entries, key) && names.size < 0) differs.push(`${key} (installed and not pinned)`);
+   }
+   for (const parentKey of [...workspaces, ...packages]) {
+     if ((entries[parentKey] as Record<string, unknown>)["link"] === true || present(at(root, parentKey)) === undefined) continue;

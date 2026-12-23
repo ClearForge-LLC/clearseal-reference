@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { manifestHash } from "../../src/pinning/canonical.ts";
-import { buildManifest, canonicalInput, type Manifest, ManifestError, manifestHashOf, parseManifest, promptInput, resourceInput, serializeManifest, templateInput, VERSION_1_REFUSED } from "../../src/pinning/manifest.ts";
+import { buildManifest, canonicalInput, type Manifest, ManifestError, manifestHashOf, parseManifest, promptInput, resourceInput, serializeManifest, templateInput, VERSION_1_REFUSED, VERSION_2_REFUSED } from "../../src/pinning/manifest.ts";
 import { definitions } from "../fixtures/tools.ts";
 import { primitives } from "../fixtures/primitives.ts";
 
@@ -15,12 +15,12 @@ const refusedWith = (m: unknown, why: RegExp): void => {
   assert.throws(() => parseManifest(text(m)), (err: unknown) => err instanceof ManifestError && why.test(err.message));
 };
 
-void describe("the manifest format (manifest_version 2)", () => {
+void describe("the manifest format (manifest_version 2, canonical form version 3)", () => {
   void it("an approved manifest loads, and its hash is -1000's manifestHash over the same tools (A9)", () => {
     const m = approved();
     assert.deepEqual(parseManifest(serializeManifest(m)), m);
     assert.deepEqual([m.resources, m.resource_templates, m.prompts], [[], [], []], "a kind with no entries is an empty array, present (A8)");
-    assert.equal(m.manifest_hash, manifestHash({ canonical_form_version: 2, tools: definitions.map(canonicalInput), resources: [], resource_templates: [], prompts: [] }));
+    assert.equal(m.manifest_hash, manifestHash({ canonical_form_version: 3, tools: definitions.map(canonicalInput), resources: [], resource_templates: [], prompts: [] }));
     assert.deepEqual(m.build, { commit: null, distribution_digest: null, signature: null, kid: null, key_valid_from: null, key_valid_to: null });
   });
 
@@ -36,8 +36,8 @@ void describe("the manifest format (manifest_version 2)", () => {
     refusedWith({ ...approved(), note: "hello" }, /unknown top-level field\(s\): note/);
   });
 
-  void it("canonical_form_version 3, or manifest_version 3, is refused", () => {
-    refusedWith({ ...approved(), canonical_form_version: 3 }, /canonical_form_version this implementation does not implement/);
+  void it("canonical_form_version 4, or manifest_version 3, is refused", () => {
+    refusedWith({ ...approved(), canonical_form_version: 4 }, /canonical_form_version this implementation does not implement/);
     refusedWith({ ...approved(), manifest_version: 3 }, /manifest_version this implementation does not implement/);
   });
 
@@ -47,11 +47,17 @@ void describe("the manifest format (manifest_version 2)", () => {
     assert.match(VERSION_1_REFUSED, /npm run pin -- approve/);
   });
 
+  void it("CSR-WO-3003 §3: a version-2 manifest is refused (A10-3), whatever its tools, and the refusal names how to re-pin", () => {
+    const v2 = { ...approved(), canonical_form_version: 2 };
+    assert.throws(() => parseManifest(text(v2)), (err: unknown) => err instanceof ManifestError && err.message === VERSION_2_REFUSED);
+    assert.match(VERSION_2_REFUSED, /npm run pin -- approve/);
+  });
+
   void it("CSR-WO-2009 §1.2: a manifest pinning every kind loads, each array sorted by its identity, and the hash is the canonical form's (A9-4's shape)", () => {
     const m = buildManifest({ tools: definitions, ...primitives() }, new Date("2026-12-03T00:00:00Z"));
     assert.deepEqual(parseManifest(serializeManifest(m)), m);
     const p = primitives();
-    assert.equal(m.manifest_hash, manifestHash({ canonical_form_version: 2, tools: definitions.map(canonicalInput), resources: p.resources.map(resourceInput), resource_templates: p.resourceTemplates.map(templateInput), prompts: p.prompts.map(promptInput) }));
+    assert.equal(m.manifest_hash, manifestHash({ canonical_form_version: 3, tools: definitions.map(canonicalInput), resources: p.resources.map(resourceInput), resource_templates: p.resourceTemplates.map(templateInput), prompts: p.prompts.map(promptInput) }));
     assert.ok(m.resources.length >= 2 && m.resource_templates.length >= 1 && m.prompts.length >= 2);
     assert.deepEqual(m.resources.map((e) => e.uri), [...m.resources.map((e) => e.uri)].sort());
   });

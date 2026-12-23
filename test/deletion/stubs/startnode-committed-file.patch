@@ -1,17 +1,15 @@
-diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index f380e51..0b292f7 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
+@@ -29,7 +29,7 @@ import type { Worker } from "node:worker_threads";
  import { resolveReal } from "../containment/cage.ts";
  import { within } from "../containment/within.ts";
  import { type Admission, PinGate } from "../pinning/gate.ts";
 -import { ManifestError, type PinnableTool } from "../pinning/manifest.ts";
 +import { buildManifest, ManifestError, type PinnableTool, serializeManifest } from "../pinning/manifest.ts";
+ import { lockDown } from "./lockdown.ts";
  import { type ManifestFile, readManifestFile } from "./manifest-file.ts";
  import { PinnedRegistry } from "../pinning/registry.ts";
- import { DEFAULT_LIMITS } from "../transport/config.ts";
-@@ -456,7 +456,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
+@@ -541,7 +541,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared:
    }
    let registry: PinnedRegistry;
    try {

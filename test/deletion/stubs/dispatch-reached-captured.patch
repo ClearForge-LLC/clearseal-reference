@@ -1,0 +1,12 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -680,8 +680,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+   // Captured before the handler runs, so a handler cannot replace what dispatch reads.
+   // R3: by the captured apply, never Function.prototype.bind, which a handler of an earlier call may have replaced.
+   const cageOfCall = callCtx.cage;
+-  const reachedOfCall = methodOf<(this: Cage) => readonly Reach[]>(cageOfCall, "reached");
+-  const reached = (): readonly Reach[] => applyOwn(reachedOfCall, cageOfCall, []);
++  const reached = callCtx.cage.reached.bind(callCtx.cage);
+   const containment = (): Refusal | undefined => {
+     // By index (SYS-13): a replaced Array.prototype.filter must not hide a refused reach from this check (A8).
+     const all = reached();

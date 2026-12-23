@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/call.ts b/packages/core/src/containment/call.ts
+index 71468e4..427701e 100644
+--- a/packages/core/src/containment/call.ts
++++ b/packages/core/src/containment/call.ts
+@@ -15,7 +15,6 @@ const run = methodOf<(this: AsyncLocalStorage<object>, token: object, fn: () =>
+ const getStore = methodOf<(this: AsyncLocalStorage<object>) => object | undefined>(AsyncLocalStorage.prototype, "getStore");
+ // R3: Node's run looks up this.getStore and this.enterWith at each call. Both are fixed on this store's own instance,
+ // read at load, so a replaced AsyncLocalStorage.prototype method never decides which call is running.
+-fixOwn(calls, "getStore", getStore);
+ fixOwn(calls, "enterWith", methodOf<(this: AsyncLocalStorage<object>, token: object | undefined) => void>(AsyncLocalStorage.prototype, "enterWith"));
+ 
+ /** Runs `fn` as the call `token` names: everything it starts carries the token. */

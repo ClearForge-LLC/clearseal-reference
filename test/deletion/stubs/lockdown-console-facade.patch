@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -857,7 +857,7 @@
+     reduceTimeline();
+     removeNetwork();
+     closeSymbolBindings();
+-    defineProperty(globalThis, "console", { __proto__: null, value: consoleFacade(consoleOwn), writable: true, enumerable: false, configurable: true } as PropertyDescriptor);
++
+     const globals = fixGlobals(globalNames());
+     holdModuleKinds();
+     kindsHeld = await moduleKindsRefused();

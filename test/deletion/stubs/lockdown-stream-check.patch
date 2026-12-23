@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -1332,7 +1332,7 @@
+   if (streamHandles.length < 4) throw new LockdownError("the stream handles' prototypes were not reached: a live handle could replace every connection's reads and writes (node/RULES.md NODE-3)");
+   for (let i = 0; i < streamHandles.length; i++) {
+     const p = streamHandles[i] as object;
+-    if (!isLocked(p)) throw new LockdownError(`a stream handle's prototype (${String((p as { constructor?: { name?: unknown } }).constructor?.name)}) is not frozen: a live handle could replace every connection's reads and writes (node/RULES.md NODE-3)`);
++    if (isLocked(p) === undefined) throw new LockdownError(`a stream handle's prototype (${String((p as { constructor?: { name?: unknown } }).constructor?.name)}) is not frozen: a live handle could replace every connection's reads and writes (node/RULES.md NODE-3)`);
+   }
+   const statics = legacyStatics();
+   if (statics.length > 0) throw new LockdownError(`RegExp still holds ${statics.slice(0, 4).join(", ")}: every regular expression's match would be readable by an edition, the core's own included (node/RULES.md NODE-3)`);

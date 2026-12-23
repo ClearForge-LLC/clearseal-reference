@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/schema-pool.ts
++++ b/packages/core/src/transport/schema-pool.ts
+@@ -222,7 +222,7 @@ export class ValidationPool {
+         job.wait = clock.setTimeout(() => {
+           const i = this.#queue.indexOf(job);
+           if (i === -1) return;
+-          if (clock.now() >= job.deadlineAt) {
++          if (clock.now() >= job.deadlineAt && job.id < 0) {
+             this.#queue.splice(i, 1);
+             reject(new ValidationTimeout(`queued past the pool's bound of ${String(this.#queueMs)} ms`));
+             return;

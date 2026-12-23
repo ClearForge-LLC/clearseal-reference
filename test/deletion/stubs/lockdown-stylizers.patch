@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -807,7 +807,7 @@
+   const handedErrors: object[] = [...CAGE_ERRORS, ServiceRefusal];
+   // The two built-in modules an edition may import (the supply boundary's ALLOWED_BUILTINS): their module objects are
+   // shared with the core, and Node's own join and relative call members of the path object (measured).
+-  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions(), ...inspectStylizers()];
++  const modules: object[] = [pathModule, pathModule.posix, pathModule.win32, urlModule, inspect, inspectOptions()];
+   const constructors: object[] = [
+     EventEmitter, ChildProcess, AsyncLocalStorage, AsyncResource, Stream, Readable, Writable, Duplex, Transform, PassThrough,
+     Buffer, URL, URLSearchParams, AbortController, AbortSignal, EventTarget, Event, Socket, NetServer, HttpServer, IncomingMessage,

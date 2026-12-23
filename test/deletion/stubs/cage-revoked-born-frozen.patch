@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -209,7 +209,6 @@
+   constructor(use: RevokedUse) {
+     super(`the cage of a call that has ended was used (${use.op}): a cage and its handles live for their call alone`);
+     // SYS-21 (R13-2): frozen as it is made, as every error of the core's a handler can be handed.
+-    freezeOwn(this);
+   }
+ }
+ 

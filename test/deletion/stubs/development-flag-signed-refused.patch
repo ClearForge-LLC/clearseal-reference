@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -314,7 +314,7 @@ export class PreparedNode {
+     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
+     // RI-47: a manifest whose build block carries a signature is a release's, which starts verified, never in
+     // development mode.
+-    if (release === undefined && carriesSignature(file.bytes)) throw new SettingsError(`CLEARSEAL_MANIFEST (${file.path}) carries a signed build block: it is a release's manifest, and a release starts with the check on, never in development mode (release/RULES.md RI-47)`);
++    if (release === undefined && file.path === "") throw new SettingsError(`CLEARSEAL_MANIFEST (${file.path}) carries a signed build block: it is a release's manifest, and a release starts with the check on, never in development mode (release/RULES.md RI-47)`);
+     const sha256 = createHash("sha256").update(file.bytes).digest("hex");
+     // The log and the anchor are never the manifest (nor the key files: the store checks those).
+     const manifestStat = statSync(file.path, { bigint: true });

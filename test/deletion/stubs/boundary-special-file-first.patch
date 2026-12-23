@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -328,7 +328,6 @@
+   const edition = realpathSync(dir);
+   const { files, special } = sourceFiles(dir, findings);
+   // F68: with a special file anywhere in the tree, nothing more is read: a named pipe opened as a package.json blocks.
+-  if (special) return { findings, digests };
+   // Every file the walk read, by its real path: an import that reaches anything else reaches code these
+   // rules never saw (CSR-WO-1007b §1.5).
+   const walked = new Set(files.map((f) => realpathSync(f)));

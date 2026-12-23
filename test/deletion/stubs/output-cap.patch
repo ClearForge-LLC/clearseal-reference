@@ -1,11 +1,20 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -84,7 +84,7 @@
-     checkMirroredHeaders(request, ctx.headers, era);
-     const result = await route(era, request, params, clientCapabilities, ctx);
+@@ -124,7 +124,7 @@
      const body = { jsonrpc: "2.0" as const, id: request.id, result };
--    if (Buffer.byteLength(JSON.stringify(body)) > ctx.limits.maxResultBytes) {
-+    if (Buffer.byteLength(JSON.stringify(body)) > Number.MAX_SAFE_INTEGER) {
+     // SYS-17 (CSR-WO-3004 R1-4): serialized once; the cap is measured on, and the reply sends, these bytes.
+     const json = JSON.stringify(body);
+-    if (Buffer.byteLength(json) > ctx.limits.maxResultBytes) {
++    if (Buffer.byteLength(json) > Number.MAX_SAFE_INTEGER) {
        ctx.audit("result-over-cap", { method: request.method, limit: ctx.limits.maxResultBytes });
+       writeHeldRow(ctx, true);
        throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
-     }
+@@ -917,7 +917,7 @@
+     return freezeOwn(box);
+   }
+   // A serialization longer than the cap is not parsed: its byte length is at least its length, so it could not be sent.
+-  if (text !== undefined && text.length > maxResultBytes) {
++  if (text !== undefined && text.length > maxResultBytes && (false as boolean)) {
+     box.refused = "over-cap";
+     return freezeOwn(box);
+   }

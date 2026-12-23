@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 57b5f7b..e070fc5 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -226,7 +226,6 @@ export function vectorFor(op: ServiceOperation, unit: string, journal?: { lines:
+ // the binding reads a forged answer), which no fixing of the options stops (measured). Channels are shared by name,
+ // so these are the objects Node publishes on; they are read once, at load.
+ const SPAWN_CHANNELS: readonly object[] = freezeOwn([
+-  diagnostics.channel("child_process"),
+   diagnostics.channel("tracing:child_process.spawn:start"),
+   diagnostics.channel("tracing:child_process.spawn:end"),
+   diagnostics.channel("tracing:child_process.spawn:asyncStart"),

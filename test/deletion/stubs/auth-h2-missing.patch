@@ -1,9 +1,11 @@
+diff --git a/packages/core/src/auth/verifier.ts b/packages/core/src/auth/verifier.ts
+index 61bc2b5..26c545e 100644
 --- a/packages/core/src/auth/verifier.ts
 +++ b/packages/core/src/auth/verifier.ts
-@@ -114,12 +114,7 @@ export class JwtVerifier implements Verifier {
+@@ -116,12 +116,7 @@ export class JwtVerifier implements Verifier {
    }
  
-   async #check(headers: IncomingHttpHeaders): Promise<Verdict | Fail> {
+   async #check(headers: IncomingHttpHeaders): Promise<Checked | Fail> {
 -    const auth = headers.authorization;
 -    if (auth === undefined) return { ok: false, reason: "missing" }; // H2: no error code
 -    // H3: another scheme is a missing token, with no error code (RFC 6750: the client used a method

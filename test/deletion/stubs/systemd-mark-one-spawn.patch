@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
+index 57b5f7b..45e65d7 100644
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -509,7 +509,6 @@ export class SystemdBinding {
+         return;
+       } finally {
+         // One spawn per mark: once made (or refused), the options name nothing (SYS-11, R1).
+-        marks.delete(options);
+       }
+       // belt-and-suspenders: what Node records it spawned (spawnfile, spawnargs), read back by ===, behind the same
+       // check. Node sets both from the options before it publishes them, so this cannot see a later write to the

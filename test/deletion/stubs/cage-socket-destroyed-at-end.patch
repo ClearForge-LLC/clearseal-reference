@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index efcc42a..9d450cf 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -888,7 +888,7 @@ export class RecordingCage implements Cage {
+     applyOwn(onOwn, socket, ["error", (err: unknown) => {
+       failure ??= errorOf(err);
+     }]);
+-    const { step, close } = this.#hold("net", () => applyOwn(destroySocketOwn, socket, []), false);
++    const { step, close } = this.#hold("net", () => undefined, false);
+     const next = (): Promise<Uint8Array | null> =>
+       new PromiseOwn((resolve, reject) => {
+         const attempt = (): void => {

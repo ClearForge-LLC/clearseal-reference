@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-name.ts
++++ b/packages/core/src/node/edition-name.ts
+@@ -62,7 +62,7 @@
+     if (names.has(name)) continue;
+     names.add(name);
+     const dir = packageDirFor(name, join(from, "package.json"));
+-    if (dir !== undefined) for (const d of declaredIn(realpathSync(dir), DEPENDENCY_MAPS)) queue.push([realpathSync(dir), d]);
++    if (dir !== undefined) for (const d of declaredIn(realpathSync(dir), ["dependencies"])) queue.push([realpathSync(dir), d]);
+   }
+   trees.set(coreDir, names);
+   return names;

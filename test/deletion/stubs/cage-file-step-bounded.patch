@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1033,7 +1033,7 @@
+       }
+       let done = 0;
+       for (;;) {
+-        const size = length - done < STEP_BYTES ? length - done : STEP_BYTES;
++        const size = length - done;
+         const n = await writeStep(part, bytes, done, size, position === null ? null : position + done);
+         done += n;
+         if (n === 0 || done >= length) return done;

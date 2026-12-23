@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -838,7 +838,7 @@
+   // The call fails whatever the handler did with the rejection; its limit and the node's stop keep their own outcome,
+   // and the limit's abort of the handler's signal (F125).
+   const ended = failed !== undefined && (failed.err instanceof HandlerTimeout || failed.err instanceof HandlerStopped);
+-  if (short.length > 0 && !ended) {
++  if (short.length > 0) {
+     outcome.value = "short-write";
+     throw audited(new Refusal(500, INTERNAL_ERROR, "A write to a file opened for append was short: part of it is in the file, the rest is not, and the call failed"));
+   }

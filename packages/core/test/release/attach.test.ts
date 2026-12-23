@@ -17,6 +17,7 @@ import { parseReleaseKeys, releaseKid } from "../../src/release/keys.ts";
 import { ReleaseRefused } from "../../src/release/start-check.ts";
 import { runRelease } from "../../src/release/cli.ts";
 import { verifyBuild } from "../../src/release/sign.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 import { cleanup, releaseKeys, REPO, teachingTree, tempDir } from "./tree.ts";
 
 after(cleanup);
@@ -231,12 +232,14 @@ const CONTROL = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const FORGED = "a\u001b]0;owned\u0007\n[audit-seam] release-verified {}\u202e";
 
 void describe("a refusal is printable, whatever names the tree-writer chose (RI-28)", () => {
-  void it("a release error's message carries every control and format character escaped, and a tree's link with a forged line in its name is refused printably", () => {
+  void it("a release error's message carries every control and format character escaped", () => {
     const e = new ReleaseError(`${FORGED} is a link`);
     assert.doesNotMatch(e.message, CONTROL, e.message);
     assert.match(e.message, /\\u001b\]0;owned\\u0007\\u000a\[audit-seam\]/, "escaped, not dropped");
-    // POSIX can name a file so; Windows cannot hold a control character in a name.
-    if (process.platform === "win32") return;
+  });
+
+  // POSIX can name a file so; Windows cannot hold a control character in a name.
+  void it("a tree's link with a forged line in its name is refused printably, by the digest command", { skip: ONLY_POSIX }, () => {
     const root = teachingTree();
     const dir = join(root, "node_modules", "@clearseal", "teaching", "dist");
     mkdirSync(dir, { recursive: true });

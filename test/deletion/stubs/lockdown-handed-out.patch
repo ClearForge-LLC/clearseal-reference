@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -1287,7 +1287,7 @@
+       enableOverrides(reached[i] as object);
+       deepFreeze(reached[i]);
+     }
+-    freezeHandedOut(intrinsics.roots);
++
+     deepFreeze(timerFacade);
+     // F20 (R2-6): the methods all timer handles share, frozen with what they hold.
+     deepFreeze(timeoutHandleMethods);

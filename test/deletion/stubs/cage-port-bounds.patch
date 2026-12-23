@@ -1,12 +1,12 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -366,9 +366,6 @@ export class RecordingCage implements Cage {
- 
-   connect(host: string, port: number): Promise<Socket> {
-     try {
--      if (!Number.isInteger(port) || port < 1 || port > 65535) {
--        this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed: false });
+@@ -1189,9 +1189,6 @@
+       // SYS-21 (R13-2): primitives only, so building the sink runs no code of the handler's.
+       if (typeof host !== "string") throw new TypeError("a host is named by a string");
+       const at = typeof port === "number" ? port : NaN;
+-      if (!Number.isInteger(at) || at < 1 || at > 65535) {
+-        this.#record({ kind: "net", sink: `${host}:${StringOwn(at)}`, allowed: false });
 -      }
        const name = host.toLowerCase();
-       const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === port));
-       this.#record({ kind: "net", sink: `${host}:${String(port)}`, allowed });
+       const allowed = this.#domain.hosts.some((h) => h.host === name && (h.port === undefined || h.port === at));
+       this.#record({ kind: "net", sink: `${host}:${StringOwn(at)}`, allowed });

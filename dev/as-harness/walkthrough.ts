@@ -3,7 +3,7 @@
 // DEVELOPMENT CODE, NOT A PRODUCT, and never reachable from a deployed edition. The authorization server it
 // starts is a development tool with no identity, consent, storage, revocation or key custody.
 //
-// Needs, once, from the repository root: `npm ci && npm ci --prefix dev/as-harness`. Its npm script builds the
+// Needs, once, from the repository root: `npm ci --ignore-scripts && npm ci --ignore-scripts --prefix dev/as-harness`. Its npm script builds the
 // workspaces before it runs; `node walkthrough.ts` alone needs `npm run build` first.
 //
 // It starts the development authorization server (server.ts) and a teaching node (the core's own bin, the
@@ -244,12 +244,13 @@ const steps: Step[] = [
       const authLines = printed.filter((l) => /^AUTH_[A-Z_]+=/.test(l) && !l.startsWith("AUTH_AUDIENCE="));
       const authEnv = Object.fromEntries(authLines.map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
       const env: Record<string, string> = {
-        RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal/teaching", CLEARSEAL_MANIFEST: `${ROOT}/pins/teaching.json`, AUDIT_STORE: "seam-only",
+        RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "@clearseal/teaching", CLEARSEAL_MANIFEST: `${ROOT}/pins/teaching.json`, AUDIT_STORE: "seam-only",
         APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_HOST: "127.0.0.1", APPROVAL_LISTENER_PORT: "0",
         ...authEnv, AUTH_AUDIENCE: RESOURCE, AUTH_CLOCK_SKEW_S: "0",
         TEACHING_RESOURCE_URL: RESOURCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: String(nodePort),
       };
-      nodeChild = launch("node", [CLI], env);
+      // NODE-2 (core node/lockdown.ts, LOCKDOWN_FLAGS): every start of the node refuses code from strings.
+      nodeChild = launch("node", ["--disallow-code-generation-from-strings", CLI], env);
       await waitFor(nodeChild, (l) => l.some((x) => x.includes("listening")), "listening");
       const authShown = Object.entries(env).filter(([k]) => k.startsWith("AUTH_")).map(([k, v]) => `${k}=${v}`).join("\n");
       return `${nodeChild.log.filter((l) => !l.startsWith("[audit-seam] audit-unanchored")).join("\n")}\nthe AUTH_* settings it was given:\n${authShown}`;

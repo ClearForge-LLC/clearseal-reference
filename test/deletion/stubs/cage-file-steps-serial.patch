@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -765,7 +765,7 @@
+             reject(errorOf(reason));
+           });
+         };
+-        thenOwn(last, go, go);
++        go();
+       });
+       last = new PromiseOwn<void>((resolve) => {
+         thenOwn(queued, () => resolve(), () => resolve());

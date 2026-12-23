@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -597,7 +597,7 @@
+     try {
+       this.#enter(use);
+     } catch (err) {
+-      return PromiseOwn.reject(handedError(err));
++      return PromiseOwn.reject(errorOf(err));
+     }
+     if (waited) this.#inFlight += 1;
+     let running: Promise<T>;

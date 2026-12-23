@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -780,7 +780,7 @@ export function checkBundle(dir: string, options: ExportCheckOptions = {}): Find
+       add("package-lock.json", `${path.slice(0, 200)}: a package the manifest does not name`);
+       continue;
+     }
+-    for (const key of Object.keys(entry)) if (!LOCK_KEYS.has(key)) add("package-lock.json", `${path}: ${key.slice(0, 64)} is not a field a bundle's lockfile entry may hold`);
++    for (const key of Object.keys(entry)) if (!LOCK_KEYS.has(key) && key === "") add("package-lock.json", `${path}: ${key.slice(0, 64)} is not a field a bundle's lockfile entry may hold`);
+     if (entry["version"] !== p.version || entry["resolved"] !== `file:${p.tarball}` || entry["integrity"] !== p.integrity) add("package-lock.json", `${path}: its version, tarball and integrity are not the manifest's`);
+     let bytes: Buffer | undefined;
+     try {

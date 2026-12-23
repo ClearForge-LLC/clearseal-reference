@@ -277,8 +277,15 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
       fail(503, { error: "authentication is unavailable" });
       return;
     }
-    const approver = verdict.ok ? verdict.principal.id : "";
-    if (!verdict.ok || approver === "") {
+    // G6 (R4): a verifier that broke its contract is counted by its reason and charged to the address, as the
+    // transport counts its verifier-contract refusals: 500, never an unaudited error.
+    if (verdict.kind === "contract") {
+      service.noteUnauthenticated(verdict.reason);
+      fail(500, { error: "internal" });
+      return;
+    }
+    const approver = verdict.kind === "principal" ? verdict.id : "";
+    if (approver === "") {
       // APR-22: counted into one row per window, not a row each.
       service.noteUnauthenticated();
       fail(401, { error: "unauthenticated" });

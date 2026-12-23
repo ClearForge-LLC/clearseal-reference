@@ -7,7 +7,7 @@ import { MemoryNotifier, type Notification, type Notifier, NotifyError } from ".
 import type { ApprovalSettings } from "./settings.ts";
 import type { IncomingHttpHeaders } from "node:http";
 
-import type { Verdict, Verifier } from "../transport/verifier.ts";
+import { type ReadVerdict, readVerdict, TIMED_OUT, type Verifier, verifyWithin } from "../transport/verifier.ts";
 import { BURST_WINDOW_SECONDS } from "../transport/bursts.ts";
 import { byProposer, type ProposalRefusal, type WindowBook, type WindowView } from "../ceiling/windows.ts";
 
@@ -219,13 +219,21 @@ export class ApprovalService {
     return { kind: "proposed", view: v };
   }
 
-  /** A delegated approver's verdict on these headers, bounded at 5 s (APR-9); undefined with no approvers
-   *  configured. The approval routes and the window routes both ask here. */
-  async verifyDelegated(headers: IncomingHttpHeaders): Promise<Verdict | "timeout" | undefined> {
+  /** A delegated approver's verdict on these headers, bounded at 5 s (APR-9), read once (readVerdict, R4); undefined
+   *  with no approvers configured. A verifier that throws or rejects is `contract` (`verifier-threw`), as are the
+   *  answers readVerdict refuses: the routes count each by its reason and charge its address, as the transport does
+   *  (G6). The approval routes and the window routes both ask here. */
+  async verifyDelegated(headers: IncomingHttpHeaders): Promise<ReadVerdict | "timeout" | undefined> {
     const verifier = this.delegatedVerifier;
     if (verifier === undefined) return undefined;
-    let timer: NodeJS.Timeout | undefined;
-    return Promise.race([verifier.verify(headers), new Promise<"timeout">((resolve) => (timer = setTimeout(() => resolve("timeout"), 5_000)))]).finally(() => clearTimeout(timer));
+    // R3, CSR-WO-3004 item 7: adopted, under a 5 s deadline captured at load, through the node's own helper.
+    let answered: unknown;
+    try {
+      answered = await verifyWithin(verifier, headers, 5_000);
+    } catch {
+      return { kind: "contract", reason: "verifier-threw" };
+    }
+    return answered === TIMED_OUT ? "timeout" : readVerdict(answered);
   }
 
   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). WIN-20 (CSR-WO-2018 §1.2):

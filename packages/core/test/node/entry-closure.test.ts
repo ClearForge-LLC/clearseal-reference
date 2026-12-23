@@ -21,21 +21,32 @@ const VERIFIER: readonly string[] = [
   "audit/config.js",
   "audit/digest.js",
   "audit/files.js",
+  // CSR-WO-3003 §2: the journal anchor and the row mirror (AU-28, AU-29): a refusal's row goes through them under
+  // AUDIT_ANCHOR_SINK=stdout-journal. node:fs only.
+  "audit/journal.js",
   "audit/policy.js",
   "audit/signer.js",
   "audit/store.js",
   "audit/verify.js",
   "capability/fields.js",
+  // CSR-WO-3003 R1: the built-ins captured at load (SYS-13), for canonical.js's unit-name check. It imports nothing
+  // and only reads built-ins, so evaluating it before the check loads nothing the check covers.
+  "containment/own.js",
   "node/cli.js",
   "node/manifest-file.js",
+  // CSR-WO-3004 R12-3: the one name rule for an edition, which the release check's edition walk reads (RI-46). It imports
+  // only the strict JSON reader and the release digest, both above; no parser.
+  "node/edition-name.js",
   "node/names.js",
   "pinning/canonical.js",
   "pinning/manifest-error.js",
+  "release/bundle.js",
   "release/digest.js",
   "release/keys.js",
   "release/mounts.js",
   "release/sign.js",
   "release/start-check.js",
+  "release/tree-check.js",
   "transport/json.js",
   "transport/jsonrpc.js",
   "transport/request-state.js",
@@ -75,6 +86,6 @@ void describe("the entry evaluates the verifier before its check, and nothing el
     assert.deepEqual(modules, [...VERIFIER].sort(), "the modules evaluated before the release check");
     assert.deepEqual(outside.filter((s) => !s.startsWith("node:")), [], "no package outside the core (z-schema above all) before the check");
     // The rest of the core is reached only by import() after the check: start.js and settings.js are not in the closure.
-    for (const late of ["node/start.js", "node/settings.js", "transport/schema.js", "pinning/manifest.js"]) assert.ok(!modules.includes(late), `${late} is evaluated only after the check`);
+    for (const late of ["node/start.js", "node/settings.js", "transport/schema.js", "pinning/manifest.js", "node/edition-check.js"]) assert.ok(!modules.includes(late), `${late} is evaluated only after the check`);
   });
 });

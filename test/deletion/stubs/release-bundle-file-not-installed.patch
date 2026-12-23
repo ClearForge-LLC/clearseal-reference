@@ -1,0 +1,9 @@
+--- a/packages/core/src/release/bundle.ts
++++ b/packages/core/src/release/bundle.ts
+@@ -127,6 +127,5 @@ export function treeDiffers(listing: Listing, bundle: Bundle): string | undefine
+     else if (f.sha256 !== e.sha256 || f.size !== e.size) differs.push(`${e.path} (other bytes)`);
+     files.delete(e.path);
+   }
+-  for (const path of files.keys()) differs.push(`${path} (the bundle's, not installed)`);
+   return differs.length === 0 ? undefined : named(differs);
+ }

@@ -1,11 +1,11 @@
-"""Regenerates packages/core/test/vectors/canonical-v2.json from the oracle.
+"""Regenerates packages/core/test/vectors/canonical-v3.json from the oracle.
 
 This is the only writer of that file (N3): every expected result in it is computed here by
 canonical_oracle.py, the Python implementation. CI runs this script and fails on any difference
 from the committed file, so the file and the oracle cannot drift apart unnoticed.
 
 The inputs and notes below are the vectors of docs/canonical-form.md, rule by rule. canonical-v1.json
-is the frozen version-1 baseline and is never written here.
+and canonical-v2.json are the frozen version-1 and version-2 baselines and are never written here.
 
 Usage: python generate.py   (writes the file next to the repository's vectors directory)
 """
@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True  # no __pycache__ beside a committed file
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import canonical_oracle as oracle  # noqa: E402
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "vectors", "canonical-v2.json")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "vectors", "canonical-v3.json")
 
 ECHO = {
     "name": "echo",
@@ -76,7 +76,7 @@ PROMPT = {
 }
 
 
-def manifest(tools=(), resources=(), resource_templates=(), prompts=(), version=2):
+def manifest(tools=(), resources=(), resource_templates=(), prompts=(), version=3):
     return {"canonical_form_version": version, "tools": list(tools), "resources": list(resources), "resource_templates": list(resource_templates), "prompts": list(prompts)}
 
 
@@ -186,6 +186,7 @@ case("A9-7", "A9", "manifest", manifest(prompts=[PROMPT, with_(PROMPT, descripti
 case("A9-8", "A9", "manifest", with_(manifest(), extra=[]), "A member besides the version and the four arrays: refused.")
 case("A10-1", "A10", "manifest", {"canonical_form_version": 1, "tools": [ECHO]}, "Version 1 is refused: its manifest pins only tools.")
 case("A10-2", "A10", "manifest", manifest([ECHO]), "The version is inside the manifest hash.")
+case("A10-3", "A10", "manifest", manifest([ECHO], version=2), "Version 2 is refused: its svc: entries were judged by another grammar (A14), so it is re-pinned, never verified under version 3's rules.")
 # A11
 case("A11-1", "A11", "resource", RES_TEXT, "A resource: eleven fields; the description is normalized (A4); sha256 is resource_hash.")
 case("A11-2", "A11", "resource", with_(RES_TEXT, title="Static"), "A field outside the eleven is refused, not dropped.")
@@ -218,6 +219,37 @@ case("A13-5", "A13", "prompt", with_(PROMPT, arguments=None), "arguments null is
 case("A13-6", "A13", "prompt", with_(PROMPT, arguments=[{"name": "arg-1", "description": "First", "required": False}]), "An argument name outside [A-Za-z0-9_] is refused.")
 case("A13-7", "A13", "prompt", with_(PROMPT, arguments=[]), "A prompt with no arguments: [], accepted.")
 case("A13-8", "A13", "prompt", with_(PROMPT, arguments=[{"name": "__proto__", "description": "An ordinary name", "required": True}]), "An argument named __proto__ is an ordinary name: kept in the bytes like any other.")
+# A14 (version 3)
+SVC_TYPES = ["service", "socket", "device", "mount", "automount", "swap", "target", "path", "timer", "slice", "scope"]
+case("A14-1", "A14", "domain", ["svc:cron.service"], "A plain unit name with its type suffix.")
+case("A14-2", "A14", "domain", ["svc:Foo\\x2dbar:baz_q.service"], "Upper case, a backslash escape, a colon and an underscore: systemd's unit-name characters, kept as given.")
+case("A14-3", "A14", "domain", ["svc:unit@inst_1.service"], "An instance of a template unit.")
+case("A14-4", "A14", "domain", ["svc:a@b@c_d.service"], "An instance holding a second @: systemd takes it verbatim (measured: its Id is the name given).")
+case("A14-5", "A14", "domain", ["svc:" + "a" * 247 + ".service"], "255 characters: the longest unit name systemd takes (measured on systemd 259).")
+case("A14-6", "A14", "domain", ["svc:" + "a" * 248 + ".service"], "256 characters: refused; systemd rewrites the name rather than take it.")
+case("A14-7", "A14", "domain", ["svc:-x.service"], "A name beginning with - is refused, whatever systemd accepts: it is never spelled as an option.")
+case("A14-8", "A14", "domain", ["svc:--help.service"], "The same, spelled as a long option.")
+case("A14-9", "A14", "domain", ["svc:foo@.service"], "A bare template is refused: it names no unit the binding can operate on (systemctl show refuses it).")
+case("A14-10", "A14", "domain", ["svc:mail-queue"], "A version-2 name with no type suffix is refused: systemd would add .service to it.")
+case("A14-11", "A14", "domain", ["svc:x.bogus"], "An unknown type suffix is refused: systemd would add .service to it.")
+case("A14-12", "A14", "domain", ["svc:x*.service"], "A glob character is refused: systemctl and journalctl would read the name as a pattern.")
+case("A14-13", "A14", "domain", ["svc:x y.service"], "A space is refused.")
+case("A14-14", "A14", "domain", ["svc:"], "An empty name is refused.")
+case("A14-15", "A14", "domain", ["svc:@x.service"], "An empty prefix before @ is refused.")
+case("A14-16", "A14", "domain", ["svc:x.service\n"], "A trailing newline is refused: the name is matched whole.")
+case("A14-17", "A14", "domain", ["svc:f\u00f6\u00f6.service"], "A character outside ASCII is refused.")
+case("A14-18", "A14", "domain", ["svc:x/y.service"], "A slash is refused: a name, never a path.")
+case("A14-19", "A14", "domain", ["svc:x." + t for t in SVC_TYPES], "The eleven unit-type suffixes in one set: refused, since only .service is an svc: entry (A14-26 to A14-35 refuse the other ten one by one).")
+case("A14-20", "A14", "domain", ["svc:x.service", "notes-file", "fs:/srv/notes", "host:status.example.invalid:443"], "Only svc: entries are judged here; the others are judged at registration, as in version 2.")
+case("A14-21", "A14", "domain", ["svc:X.service", "svc:x.service"], "Case is kept, so these are two entries.")
+case("A14-22", "A14", "domain", ["svc:.x.service"], "A prefix may begin with a dot (systemd takes it verbatim).")
+case("A14-23", "A14", "tool", with_(ECHO, capability_class="state_change", containment_domain=["svc:fixture-queue.service"]), "A tool pinning one unit; sha256 is its tool_hash.")
+case("A14-24", "A14", "tool", with_(ECHO, containment_domain=["svc:fixture-queue"]), "The same tool with a version-2 name: refused.")
+case("A14-25", "A14", "resource", with_(RES_TEXT, containment_domain=["svc:-x.service"]), "A resource's domain is judged by the same rule.")
+# The R1 ruling (within G3): an svc: entry is exactly one .service unit. Each other type is refused: a slice's journal
+# is every member unit's, and restarting a target, slice or socket acts on other units.
+for n, t in enumerate([t for t in SVC_TYPES if t != "service"], start=26):
+    case(f"A14-{n}", "A14", "domain", [f"svc:x.{t}"], f"A .{t} unit is refused: an svc: entry names exactly one service.")
 
 
 def build():
@@ -239,7 +271,7 @@ def build():
     return {
         "canonical_form_version": oracle.CANONICAL_FORM_VERSION,
         "specification": "docs/canonical-form.md",
-        "status": "Version 2, 2026-12-03 (CSR-WO-2009: resources, resource templates and prompts added; A9 and A10 rewritten). Version 1 was ratified 2026-09-26 (CSR-WO-1000 stage A); canonical-v1.json is its frozen baseline and is never regenerated. This file is written only by the Python oracle's generator (packages/core/test/oracle/); CI regenerates it and fails on any difference. The TypeScript canonicalizer is checked against it, never the reverse.",
+        "status": "Version 3, 2026-12-17 (CSR-WO-3003, the gate's G3: A14 judges svc: entries by systemd's unit-name set, a .service unit only by the R1 ruling; A10 refuses version 2). Version 2, 2026-12-03 (CSR-WO-2009: resources, resource templates and prompts added; A9 and A10 rewritten). Version 1 was ratified 2026-09-26 (CSR-WO-1000 stage A). canonical-v1.json and canonical-v2.json are frozen baselines and are never regenerated. This file is written only by the Python oracle's generator (packages/core/test/oracle/); CI regenerates it and fails on any difference. The TypeScript canonicalizer is checked against it, never the reverse.",
         "format": {
             "canonical_hex": "the canonical bytes as lower-case hex",
             "sha256": "SHA-256 of the canonical bytes as lower-case hex",
@@ -250,6 +282,7 @@ def build():
                 "description": "input is a description string; the canonical bytes are the UTF-8 of the normalized string (A4), not a JSON string",
                 "name": "input is a tool name; the canonical bytes are its UTF-8 when accepted (A5)",
                 "set": "input is a set-valued field's value; the canonical bytes are the JCS of the canonical array or null (A7)",
+                "domain": "input is a containment_domain; the canonical bytes are the JCS of the canonical array or null, once every svc: entry passes A14 (A7, A14)",
                 "tool": "input is a tool's ten fields; the canonical bytes are the JCS of the canonical tool object, and sha256 is tool_hash (A6, A9)",
                 "resource": "input is a resource's eleven fields; the canonical bytes are the JCS of the canonical resource object, and sha256 is resource_hash (A11)",
                 "resource_template": "input is a resource template's twelve fields; the canonical bytes are the JCS of the canonical template object, and sha256 is template_hash (A12)",
@@ -265,4 +298,4 @@ if __name__ == "__main__":
     text = json.dumps(build(), ensure_ascii=True, indent=2) + "\n"
     with open(OUT, "w", encoding="ascii", newline="\n") as f:
         f.write(text)
-    print("wrote packages/core/test/vectors/canonical-v2.json: %d vectors" % len(V))
+    print("wrote packages/core/test/vectors/canonical-v3.json: %d vectors" % len(V))

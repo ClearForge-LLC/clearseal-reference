@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/cli.ts
++++ b/packages/core/src/node/cli.ts
+@@ -302,7 +302,7 @@ export async function runNode(env: NodeJS.ProcessEnv, execArgv: readonly string[
+     // core that runs from its source tree is a development tree, with its row at start.
+     try {
+       tree = checkInstalled({ entryUrl: import.meta.url, edition: editionNameFrom(frozen), bundlePath: release.bundle });
+-      tree?.holdLoads();
++      void tree;
+     } catch (err) {
+       if (err instanceof ReleaseRefused) await recordRefusal(frozen, err.reason, err.contains);
+       throw err;

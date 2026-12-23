@@ -1,0 +1,16 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -442,13 +442,6 @@ export class RecordingCage implements Cage {
+   static revoke(cage: unknown): void {
+     if (typeof cage !== "object" || cage === null || !(#revoked in cage) || cage.#revoked) return;
+     cage.#revoked = true;
+-    for (let i = 0; i < cage.#ends.length; i++) {
+-      try {
+-        (cage.#ends[i] as () => void)();
+-      } catch {
+-        // An end that throws (a handle already closed) leaves the others to end.
+-      }
+-    }
+   }
+ 
+   /** SYS-14 (CSR-WO-3004 item 5): the call's handler has settled. From now on an operation on the cage, or on a file,

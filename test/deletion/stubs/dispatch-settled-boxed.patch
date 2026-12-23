@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -730,7 +730,7 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
+       const settle = (value: unknown): void => {
+         let read: Settled;
+         try {
+-          read = facade.run(() => readOnce(value, ctx.limits.maxResultBytes));
++          read = value as Settled;
+         } catch (err) {
+           fail(err);
+           return;

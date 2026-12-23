@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-loader.ts
++++ b/packages/core/src/node/edition-loader.ts
+@@ -261,7 +261,7 @@
+       cwd: p.cwd,
+       input: `${nonce}\n${JSON.stringify({ request: options.request ?? {}, checked })}`,
+       stdio: ["pipe", "pipe", "pipe"],
+-      timeout,
++      timeout: timeout + EDITION_LOAD_TIMEOUT_MS,
+       killSignal: "SIGKILL",
+       maxBuffer: 16 * 1024 * 1024,
+       windowsHide: true,

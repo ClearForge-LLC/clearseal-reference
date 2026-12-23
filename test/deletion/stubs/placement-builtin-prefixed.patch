@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/edition-name.ts
++++ b/packages/core/src/node/edition-name.ts
+@@ -82,6 +82,6 @@
+   if (name.split("/").some((s) => s.endsWith(".") || s.includes("~"))) return `${name} has a segment ending in a dot or holding ~, which a file system may read as another name`;
+   if (name.split("/").includes("node_modules")) return `${name} names a node_modules directory, which Node's lookup reads as one of its own`;
+   for (const p of treeNames(coreDir)) if (name === p || name.startsWith(`${p}/`)) return `${name} is the core's or a package of the core's tree, so installing the edition would put its code in that package's place`;
+-  if (isBuiltin(name) || isBuiltin(`node:${name}`)) return `${name} is a built-in module's name`;
++  if (isBuiltin(name)) return `${name} is a built-in module's name`;
+   return undefined;
+ }

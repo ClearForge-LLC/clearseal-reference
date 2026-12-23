@@ -1,0 +1,11 @@
+--- a/packages/core/src/approval/service.ts
++++ b/packages/core/src/approval/service.ts
+@@ -233,7 +233,7 @@ export class ApprovalService {
+     } catch {
+       return { kind: "contract", reason: "verifier-threw" };
+     }
+-    return answered === TIMED_OUT ? "timeout" : readVerdict(answered);
++    return answered === TIMED_OUT || answered === "timeout" ? "timeout" : readVerdict(answered);
+   }
+ 
+   /** WIN-13: a delegated decision on a window's id, one row (the id names a real window). WIN-20 (CSR-WO-2018 §1.2):

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -747,8 +747,6 @@ export async function lockDown(): Promise<void> {
+     freezeHandedOut(intrinsics.roots);
+     deepFreeze(timerFacade);
+     // F20 (R2-6): the methods all timer handles share, frozen with what they hold.
+-    deepFreeze(timeoutHandleMethods);
+-    deepFreeze(immediateHandleMethods);
+     installTimerFacade();
+     reduceTimeline();
+     removeNetwork();

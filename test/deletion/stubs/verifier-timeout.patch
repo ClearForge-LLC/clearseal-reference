@@ -1,11 +1,11 @@
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -263,7 +263,7 @@
-     const deadline = new Promise<"timeout">((resolve) => {
-       timer = setTimeout(() => {
-         resolve("timeout");
--      }, limits.verifierTimeoutMs);
-+      }, limits.verifierTimeoutMs * 30);
-     });
-     let verdict: Verdict | "timeout";
+@@ -355,7 +355,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     // breaking its contract: refused, as its own row.
+     let answered: unknown;
      try {
+-      answered = await verifyWithin(verifier, req.headers, limits.verifierTimeoutMs);
++      answered = await verifyWithin(verifier, req.headers, limits.verifierTimeoutMs * 30);
+     } catch {
+       bursts.audit("verifier-contract", { reason: "verifier-threw" });
+       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));

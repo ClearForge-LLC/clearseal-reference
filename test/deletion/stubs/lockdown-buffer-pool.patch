@@ -1,0 +1,20 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -294,7 +294,7 @@ const zeroedAllocators = freeze({
+ /** Each step that fails (code loaded before the node fixed the member first) is left to verifyLockdown to refuse. */
+ function closeBufferReuse(): void {
+   try {
+-    Buffer.poolSize = 0;
++    // deleted
+   } catch {
+     // Refused by verifyLockdown.
+   }
+@@ -312,7 +312,7 @@ function closeBufferReuse(): void {
+ 
+ /** Whether NODE-4 holds: the pool off and both unsafe allocators cleared, on a frozen `Buffer`. */
+ function bufferReuseClosed(): boolean {
+-  return Buffer.poolSize === 0 && Buffer.allocUnsafe === zeroedAllocators.allocUnsafe && Buffer.allocUnsafeSlow === zeroedAllocators.allocUnsafeSlow && isLocked(Buffer);
++  return Buffer.allocUnsafe === zeroedAllocators.allocUnsafe && Buffer.allocUnsafeSlow === zeroedAllocators.allocUnsafeSlow && isLocked(Buffer);
+ }
+ 
+ /**

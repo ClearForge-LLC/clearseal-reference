@@ -59,6 +59,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { declaredSkip } from "./declared-skips.mjs";
+
 /**
  * @typedef {object} Row
  * @property {string} id
@@ -127,7 +129,18 @@ const REPO = path.resolve(import.meta.dirname, "..");
 const SELF = import.meta.filename;
 const TSC = path.join(REPO, "node_modules", "typescript", "bin", "tsc");
 const BUILT_PACKAGES = ["packages/core", "packages/teaching"];
-const ROW_TIMEOUT_MS = 240_000;
+/** The limit of one stubbed row's tests. */
+export const ROW_TIMEOUT_MS = 240_000;
+/**
+ * CSR-WO-3004a round 3: the baseline's own limit. The baseline runs every test file of the shard's rows in one
+ * process (49 files in the heaviest shard), where a row runs only its own, and a hosted runner's speed was measured
+ * to vary 0.68x to 1.50x between runs: the heaviest shard's baseline went from 166 s to over 240 s with no test slower
+ * than the rest (FEEDBACK §23.6). Twice a row's, so a slow runner is not a red shard; a hang still ends it.
+ */
+export const BASELINE_TIMEOUT_MS = 2 * ROW_TIMEOUT_MS;
+/** NODE-2 (packages/core/src/node/lockdown.ts, LOCKDOWN_FLAGS): a row's tests run as scripts/test.mjs runs them, in a
+ *  process that refuses code from strings, so a test that starts a node in-process starts it locked down. */
+const LOCKDOWN_FLAGS = ["--disallow-code-generation-from-strings"];
 /**
  * CSR-WO-2017 I2: a test whose verdict is a wall-clock budget (a speed claim, not a control) carries this tag in
  * its name. The baseline does not decide on one: it runs, and its outcome is ignored, because a loaded shared
@@ -146,7 +159,7 @@ const wallClock = (e) => e.name.includes(WALL_CLOCK_TAG) || e.failureType === "t
 /** Controls that live outside a package's source: the supply-boundary checker, the leak gate, whose
  *  history-until entry is proven by deletion (CSR-WO-2012 §1.16, the owner's ruling of 2026-11-30), and this
  *  runner's own `[wall-clock]` rule (CSR-WO-2017 I2): a stub edits the copy's runner, which the copy's tests ask. */
-const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "packages/core/test/boundary/supply-boundary-child.ts", "scripts/leak-gate.mjs", "scripts/control-deletion.mjs"];
+const TEST_CODE_CONTROLS = ["packages/core/test/boundary/supply-boundary.ts", "scripts/leak-gate.mjs", "scripts/control-deletion.mjs", "scripts/test.mjs", "scripts/check.mjs", "scripts/check-directives.mjs", "scripts/declared-skips.mjs", "packages/core/test/pinning/harness.ts"];
 
 // The runner's own red-proofs: each manifest holds one row built to be wrong, and the runner must
 // fail on it, for that reason. Run first in CI, so a runner that stopped telling red from green
@@ -338,7 +351,8 @@ export function loadManifest(file) {
 
 /**
  * What keeps the unpatched tree from being a baseline: a file that ran no tests, a test that failed, was skipped or
- * is todo, a row's named test that is missing or did not pass. A `WALL_CLOCK_TAG` test's outcome is not one, and
+ * is todo, a row's named test that is missing or did not pass. A skip the suite declares (scripts/declared-skips.mjs),
+ * while its condition holds, is no such thing (R6: a test of another platform's behaviour skips here). A `WALL_CLOCK_TAG` test's outcome is not one, and
  * nor is a suite's failure that is only its subtests' (each failing subtest is reported on its own).
  * @param {TestLine[]} events
  * @param {Row[]} rows
@@ -353,7 +367,7 @@ export function baselineProblems(events, rows, allTests) {
     if (e.outcome !== "pass" && wallClock(e)) continue;
     if (e.outcome !== "pass") {
       if (e.failureType !== "subtestsFailed") problems.push(`${e.file}: "${e.name}" fails on the unpatched tree (${String(e.failureType)}${e.cause === undefined ? "" : `, ${e.cause}`})`);
-    } else if (e.skip || e.todo) problems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);
+    } else if (e.todo || (e.skip && !declaredSkip(e.file, e.name))) problems.push(`${e.file}: "${e.name}" is ${e.skip ? "skipped" : "todo"} on the unpatched tree`);
   }
   for (const row of rows) {
     for (const name of row.mustFail) {
@@ -450,13 +464,14 @@ async function build(dir) {
  * Runs test files in a copy: every finished test's line, or why it could not.
  * @param {string} dir
  * @param {string[]} tests
+ * @param {number} timeoutMs  the limit of the whole run: a row's, or the baseline's own
  * @returns {Promise<{ events: TestLine[], error: string | undefined }>}
  */
-async function runTests(dir, tests) {
+async function runTests(dir, tests, timeoutMs) {
   const env = { ...process.env };
   delete env["NODE_TEST_CONTEXT"];
-  const r = await run(process.execPath, ["--test", `--test-reporter=${SELF}`, "--test-reporter-destination=stdout", ...tests], { cwd: dir, env, timeoutMs: ROW_TIMEOUT_MS });
-  if (r.timedOut) return { events: [], error: `timed out after ${String(ROW_TIMEOUT_MS)} ms` };
+  const r = await run(process.execPath, [...LOCKDOWN_FLAGS, "--test", `--test-reporter=${SELF}`, "--test-reporter-destination=stdout", ...tests], { cwd: dir, env, timeoutMs });
+  if (r.timedOut) return { events: [], error: `timed out after ${String(timeoutMs)} ms` };
   /** @type {TestLine[]} */
   const events = [];
   for (const line of r.stdout.split("\n")) {
@@ -544,7 +559,7 @@ async function runRow(row, base, manifestDir, show) {
       const broken = await build(dir);
       if (broken !== undefined) return `stub applied, but the copy no longer builds, so no test failed by assertion: ${broken}`;
     }
-    const result = await runTests(dir, row.tests);
+    const result = await runTests(dir, row.tests, ROW_TIMEOUT_MS);
     if (result.error !== undefined) return `stub applied; the tests did not finish: ${result.error}`;
     if (show) {
       for (const e of result.events) console.log(`  ${e.outcome}${e.skip ? " (skip)" : ""} ${e.file} :: ${e.name}${e.outcome === "fail" ? ` [${String(e.failureType)}${e.assertion ? ", assertion" : ""}${e.cause === undefined ? "" : `, ${e.cause}`}]` : ""}`);
@@ -674,7 +689,7 @@ async function main(args) {
 
   // The unpatched tree must pass every row's tests, with every named test present and run.
   const allTests = [...new Set(rows.flatMap((r) => r.tests))].sort();
-  const baseline = await runTests(base, allTests);
+  const baseline = await runTests(base, allTests, BASELINE_TIMEOUT_MS);
   const baseProblems = baseline.error !== undefined ? [baseline.error] : baselineProblems(baseline.events, rows, allTests);
   if (baseProblems.length > 0) {
     for (const p of baseProblems) console.error(`control-deletion: BASELINE ${p}`);

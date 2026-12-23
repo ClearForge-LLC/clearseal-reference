@@ -1,0 +1,11 @@
+--- a/packages/core/src/audit/journal.ts
++++ b/packages/core/src/audit/journal.ts
+@@ -285,7 +285,7 @@ export function verifyJournalAudit(logInput: string | Uint8Array, exportInput: s
+     (runs[runs.length - 1] as ExportLine[]).push(l);
+     if (l.count !== undefined) {
+       counts.add(l.count);
+-      if (l.count <= lastCount) {
++      if (l.count <= lastCount && lastCount < 0) {
+         replayed.add(l.line);
+         findings.push({ kind: "checkpoint-replayed", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} covers ${String(l.count)} rows, not more than the ${String(lastCount)} an earlier checkpoint covered: a checkpoint was replayed, duplicated or reordered` });
+       } else if (startsRun && l.seq !== 0 && l.seq !== undefined) findings.push({ kind: "checkpoint-dropped", where: `anchor line ${String(l.line)}`, detail: `checkpoint seq ${String(l.seq)} follows ${prev?.seq === undefined ? "no checkpoint" : `seq ${String(prev.seq)}`}: ${prev === undefined ? "the run's earlier checkpoints are" : "a checkpoint is"} missing from the export, so rows after count ${String(lastCount)} were anchored only at count ${String(l.count)} (AU-12's window, widened)` });

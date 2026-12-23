@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -357,7 +357,6 @@ export async function startTransport(options: TransportOptions): Promise<Running
+     try {
+       answered = await verifyWithin(verifier, req.headers, limits.verifierTimeoutMs);
+     } catch {
+-      bursts.audit("verifier-contract", { reason: "verifier-threw" });
+       throw audited(new Refusal(500, INTERNAL_ERROR, "Internal error"));
+     }
+     if (answered === TIMED_OUT) {

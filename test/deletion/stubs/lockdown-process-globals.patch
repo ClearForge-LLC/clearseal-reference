@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -1274,7 +1274,7 @@
+     closeBufferReuse();
+     removeDetaching();
+     removeLegacyStatics();
+-    removeProcessGlobals();
++
+     const intrinsics = intrinsicRoots();
+     const node = await nodeRoots();
+     // NODE-3 (round 2, F115): the prototypes only instances of the permitted globals' classes lead to.

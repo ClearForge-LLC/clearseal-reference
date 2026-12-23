@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
+index d664e63..083560d 100644
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -636,7 +636,6 @@ export class RecordingCage implements Cage {
+       try {
+         for await (const entry of d) {
+           names.push(entry.name);
+-          if (names.length > LIST_MAX_ENTRIES) throw new ListTooLarge(path);
+         }
+       } finally {
+         await d.close().catch(() => undefined);

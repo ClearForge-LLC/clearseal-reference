@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -605,7 +605,7 @@
+   for (let x = unwrapped(e); ; ) {
+     if (ts.isCallExpression(x)) {
+       const callee = unwrapped(x.expression);
+-      if ((ts.isIdentifier(callee) ? callee.text : accessedName(callee)) === "getPrototypeOf") return true;
++      if ((ts.isIdentifier(callee) ? callee.text : accessedName(callee)) === "getPrototypeOf" && x.pos < 0) return true;
+       x = unwrapped(callee);
+     } else if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) {
+       const n = accessedName(x);

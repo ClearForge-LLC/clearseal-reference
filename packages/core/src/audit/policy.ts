@@ -34,7 +34,7 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "manifest-refused": { principal: "node", fields: { path: "config", sha256: "hex64", reason: "errname" } },
   // CSR-WO-2019 part B (release/RULES.md RI-21, RI-26, RI-27): the release check at start, and the re-check.
   "release-verified": { principal: "node", fields: { digest: "hex64", commit: "code", kid: "code", keyValidTo: "config" } },
-  "release-integrity-off": { principal: "node", fields: {} },
+  "development-mode": { principal: "node", fields: { tree: "code", start: "code" } },
   "release-refused": { principal: "node", fields: { reason: "code" } },
   "release-key-expiring": { principal: "node", fields: { kid: "code", keyValidTo: "config", days: "int" } },
   "release-drift": { principal: "node", fields: { digest: "hex64" } },
@@ -58,6 +58,12 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "handler-timeout": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, limitMs: "int" } },
   "client-disconnect": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, limitMs: "int" } },
   "handler-error": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
+  // SYS-17 (CSR-WO-3004 R1-3): a result the core could not read once: it carries a `then`, or it does not serialize.
+  "handler-result": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS, reason: "code" } },
+  // SYS-19 (CSR-WO-3004 R2-5): a call the node's last resort stopped while its handler ran; and the node's own row, the
+  // class of failure that reached the process and how many requests were in flight.
+  "handler-crashed": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
+  "node-last-resort": { principal: "node", fields: { class: "code", inFlight: "int" } },
   "legacy-input-required": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
   "request-state-unsealable": { principal: "caller", fields: { ...TOOL_FIELDS, ...PRIMITIVE_FIELDS } },
   "tool-call": { principal: "caller", fields: { tool: "tool", outcome: "code", args: "argdigest" } },
@@ -83,7 +89,22 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   "approval-refused": { principal: "caller", fields: { request: "code", tool: "tool", kind: "code" } },
   "approval-decision-refused": { principal: "caller-or-unauthenticated", fields: { request: "code", tool: "tool", kind: "code", approver: "principal", via: "code" } },
   "approval-unauthenticated-burst": { principal: "unauthenticated", fields: { count: "int", windowS: "int", reasons: "tally" } },
+  // CSR-WO-3003 §1 (containment/RULES.md SYS-9): one row per operation a service handle runs, by the caller. The
+  // unit is the operator's pinned svc: entry (A14 admits `\`, `@` and `:`, so it is written as config).
+  // SYS-14 (R1): a cage, or a handle it gave, used after its call settled. The node's row: the late user is no caller.
+  "cage-revoked": { principal: "node", fields: { kind: "code", op: "code", unit: "config" } },
+  // SYS-15 (R2): a cage, or a handle it gave, used from another call while its own ran. The node's row, as above.
+  "cage-foreign": { principal: "node", fields: { kind: "code", op: "code", unit: "config" } },
+  // SYS-22 (CSR-WO-3004a round 2): what an operation answered was not a value the core built, and the gate withheld it
+  // from the handler. The node's row: the value is the core's or Node's, whichever call met it.
+  "cage-withheld": { principal: "node", fields: { kind: "code", op: "code", unit: "config" } },
+  "cage-short-write": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, kind: "code", op: "code", wrote: "int", asked: "int" } },
+  "service-call": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, op: "code", unit: "config", phase: "code", outcome: "code", reason: "code" } },
+  // CSR-WO-3003 §2 (audit/RULES.md AU-29): the rows whose journal mirror failed since the last checkpoint.
+  "audit-mirror-failed": { principal: "node", fields: { count: "int" } },
   "audit-resumed": { principal: "node", fields: { fromSeq: "int", unanchored: "int" } },
+  // AU-9 (R7): `audit recover` cut the log to its last signed count after a failed fsync, and says what it cut.
+  "audit-recovered": { principal: "node", fields: { count: "int", written: "int", found: "int", error: "code" } },
   // CSR-WO-2017 §1.1: every event the core emits is here (AU-26).
   "approval-approver-default": { principal: "node", fields: { approver: "principal" } },
   "approval-capacity-burst": { principal: "node", fields: { refused: "int" } },

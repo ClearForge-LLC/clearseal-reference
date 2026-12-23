@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/server.ts
++++ b/packages/core/src/transport/server.ts
+@@ -265,7 +265,7 @@ export async function startTransport(options: TransportOptions): Promise<Running
+   }
+   const { limits } = config;
+   const now = options.now ?? Date.now;
+-  const audit = options.audit ?? ((event, fields) => writeSeamLine(renderAuditLine(event, fields)));
++  const audit = options.audit ?? ((event, fields) => console.error(renderAuditLine(event, fields)));
+   // Captured once, at start, like the audit seam: arguments reach the audit only as this digest.
+   const digestArgs = options.argumentDigest ?? ephemeralDigester().args;
+ 

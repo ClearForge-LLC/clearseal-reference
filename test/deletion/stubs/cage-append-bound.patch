@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1026,7 +1026,6 @@
+       // Node's own handle makes it, and appends from other calls never land inside it. It is bounded before it starts,
+       // not by splitting; one the kernel takes short fails the call (#shortWrite), never finished by a second write.
+       if (appends) {
+-        if (length > APPEND_BYTES) throw new RangeError(`an append writes at most ${String(APPEND_BYTES)} bytes at a time (one write, so that appends never interleave)`);
+         const n = await writeStep(part, bytes, 0, length, position);
+         if (n !== length) throw this.#shortWrite(op, n, length);
+         return n;

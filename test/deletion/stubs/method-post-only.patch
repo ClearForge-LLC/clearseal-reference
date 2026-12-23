@@ -1,6 +1,6 @@
 --- a/packages/core/src/transport/server.ts
 +++ b/packages/core/src/transport/server.ts
-@@ -415,10 +415,6 @@ export async function startTransport(options: TransportOptions): Promise<Running
+@@ -469,10 +469,6 @@ export async function startTransport(options: TransportOptions): Promise<Running
      }
  
      // 2. method
@@ -9,5 +9,5 @@
 -      return;
 -    }
  
-     const aborter = new AbortController();
-     // The in-flight slot is taken after authentication (F1) and held until the response has closed
+     // SYS-19: after the node's last resort, nothing new is taken. belt-and-suspenders: the stop closes the listener first,
+     // so only a request on a connection already open reaches here; the grace below would answer it too.

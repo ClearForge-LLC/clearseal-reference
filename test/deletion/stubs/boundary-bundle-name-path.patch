@@ -1,0 +1,11 @@
+--- a/packages/core/test/boundary/supply-boundary.ts
++++ b/packages/core/test/boundary/supply-boundary.ts
+@@ -244,7 +244,7 @@
+       }
+       // npm installs a tarball at the path its lockfile names, whatever name the tarball gives itself; every rule
+       // above reads names, so a package is the one its path names.
+-      if (!isRecord(manifest) || manifest["name"] !== nameAt(path)) add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
++      if ((!isRecord(manifest) || manifest["name"] !== nameAt(path)) && path === "") add(`${path}/package.json`, `its name is not ${nameAt(path)}, the package its path installs`);
+     }
+     // The edition's rules and the export check, on the edition as installed here, by the core's loader with this
+     // repository's built core (it copies its own dist; the bundle's core was held to this repository's by its bytes

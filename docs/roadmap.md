@@ -374,10 +374,30 @@ walkthrough's job is optional, so it does not block a merge.
 **Goal:** a generic Linux host server an operator can install in minutes, with the cage a port
 would need proven as a fixture.
 **Depends on:** P2; `-3001` also on release integrity (built) and P6's `-6001` (the entitlement map's file).
-**Order** (the gate, 2026-12-16): `-6000` → `-3000` → `-6001` → `-3002` → `-3001`, after `-2023`.
+**Order** (the gate, 2026-12-16; `-3000` first by the gate's word of 2026-12-17; `-3003` inserted 2026-12-17 from `-3000`'s
+stop; `-3004` inserted 2026-12-18; `-3004a` split from it 2026-12-22): `-3003` → `-3004` → `-3004a` → `-3000` (amended) → `-6000` →
+`-6001` → `-3002` → `-3001`, with `-3005` (proposed) after `-3002`, its place the gate's call. `-6000`
+goes as soon as its inputs are in place. Between `-3003` and `-3004`, `main` is frozen and tagged `v0.3.0-rc.1` for an
+outside review (the gate, 2026-12-20).
 **Invariants in play:** N1, N6, N7, N8.
 **Work orders:**
-- `CSR-WO-3000` — (written 2026-12-16) the tool set: status, journal, processes, disk and network summaries, file
+- `CSR-WO-3003` — (built, merged `c0fdd7c` 2026-12-20, PR #163, after an external red team and ten fix rounds) core seams the edition needs,
+  from `-3000`'s stop (PR #161): a core-owned systemd binding behind `cage.service` (show, restart, journal for a pinned
+  unit; fixed programs and argument vectors; G1), the journal as the audit anchor with a best-effort row mirror (G2),
+  the `svc:` grammar widened as canonical form version 3 (G3), `Cage.list`, an edition's definitions built from its
+  validated settings before pinning, and the supply-boundary `cage` kind matched to the interface.
+- `CSR-WO-3004` — (built, merged `2030f22` 2026-12-22, PR #167, after outside reviews and twelve rounds) edition lockdown: no code from strings, frozen intrinsics and the prototypes and globals the core
+  reads before the first edition import, the stated in-process limits re-read and closed or restated,
+  `defaultCageFor` restricted, a cage's work in flight at its call's end (F40), the call token across shared code
+  (F33), one verifier helper, and a process left in the child's group held by something that cannot be reused.
+- `CSR-WO-3004a` — (built, merged `ec7ec6c` 2026-12-23, PR #168, after three rounds and a sixth outside review) `-3004`'s
+  thirteenth round as its own work order: copies at the cage's native boundary, one gate on every value the cage hands
+  a handler (primitives, frozen plain records, byte copies), the lockdown's deletions of Node's non-copying
+  asynchronous paths with a fail-closed global inventory, and an append written as one write. Its stated limit:
+  installed edition code is trusted code (`SECURITY.md`, `architecture.md` §4).
+- `CSR-WO-3000` — (written 2026-12-16; stopped 2026-12-17 at its flag-and-stop, PR #161; amended the same day and again
+  2026-12-23 for what `-3004` and `-3004a` changed; built on
+  `-3003`) the tool set: status, journal, processes, disk and network summaries, file
   operations fenced to a configured root (real-path resolution, beneath-only, no final symlink
   follow — a symlink escape is a required negative test), service restarts bounded to a declared
   allowlist; each tagged, each with its containment domain; the edition's manifest; the system-journal
@@ -404,12 +424,18 @@ would need proven as a fixture.
 - `CSR-WO-3002` — spike, then build: the per-process cage fixture — service-manager sandboxing
   alone or a namespace tool, decided by measurement — and a fixture tool that attempts egress from
   inside it.
+- `CSR-WO-3005` — (proposed 2026-12-23; placement the gate's call) editions in their own process: each edition runs in
+  a long-lived child built on the loader's locked-down child and on `-3002`'s measured sandbox, and the node talks to
+  it with serialized data only, so what `-3004` and `-3004a` state as limits against a hostile edition becomes a
+  process boundary. Linux first; Windows a stated limit. One spike and two build work orders.
 **Exit gate:** on a disposable host with nothing pre-installed, the install script completes without
 manual steps; an unauthenticated request returns `401` with resource metadata and `/health` returns
 `200` from off the host; the service is answering again after a reboot without intervention; the
 fixture tool's egress attempt from inside the cage is blocked and the block is asserted by a test;
 the edition's manifest contains no `arbitrary_exec` entry; a symlink planted inside the fenced root
-that points outside it is refused; audit rows are present in the system journal after the reboot.
+that points outside it is refused; the audit's checkpoints are present in the system journal after the reboot,
+and `audit verify` passes on the exported anchor (amended 2026-12-17 from "audit rows are present in the system
+journal", by the gate's ruling G2: the journal never acknowledges a row, so it anchors the log and does not hold it).
 
 ### P4 · Windows host edition
 **Goal:** the same categories on Windows, proven on the proving ground and not only in CI.
@@ -617,6 +643,10 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-2012` | The red team's lows across `-2001`, `-2003` and `-2004`, as one batch | Not planned; one number for one batch, by the gate's ruling |
 | `CSR-WO-2022` | The audit covers what the workspaces depend on | Not planned; added 2026-12-14 from `-2021`'s FEEDBACK F1 (every audit line carried `--workspaces=false`); put first in the backlog by the gate on 2026-12-16 |
 | `CSR-WO-2023` | The two test flakes and the interop spike's lockfile | Not planned; the gate's backlog of 2026-12-14, two of its items in one work order |
+| `CSR-WO-3003` | Core seams for the Linux edition: the systemd binding, the journal anchor, the `svc:` grammar, `Cage.list`, settings-built definitions | Not planned; added 2026-12-17 when `-3000` stopped because the core could not express six of its ten tools |
+| `CSR-WO-3004` | Edition lockdown: code from strings refused, shared built-ins frozen before any edition loads, and the deferred in-process and in-flight limits | Not planned; added 2026-12-18 when `-3003`'s red team showed that edition code in the node's process could reach past the core's own checks |
+| `CSR-WO-3004a` | `-3004`'s thirteenth round as its own work order: copies at the cage's boundary, frozen plain data back | Not planned; split from `-3004` on 2026-12-22 when the gate merged that work order and ruled its next round a PR of its own |
+| `CSR-WO-3005` | Editions in their own process | Not planned; proposed 2026-12-23 when the gate ruled that findings needing a hostile installed edition are stated limits, recorded for a work order of their own |
 | `CSR-WO-6000`, `-6001` | P6's spike and build, placed inside P3's order | Planned as intent at genesis; numbered 2026-12-16 when the gate placed them |
 
 ## Amendments
@@ -660,6 +690,9 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-16 | `-2021` merged (`a1bec93`, PR #155). `-2022` (the audit covers the workspaces' dependencies) put first by the gate, built under two architect rulings, merged (`51bba58`, PR #156) on the gate's ruling, and published. P2's exit recorded clause by clause (below the exit gate), for the gate's declaration; one reading asked of the gate (the cage row inside §8's span); §8's *No URL credential path* row gets its own deletion row in `-2023`. | `-2021`'s FEEDBACK F1; the gate, 2026-12-16, relayed with its Allow |
 | 2026-12-16 | The order from here, by the gate: `-2023` (the two flakes and the interop spike's lockfile) → `-6000` (entitlement spike) → `-3000` → `-6001` (entitlement build) → `-3002` → `-3001` (amended). The portable-name rule for the release listing moves to P4. `-3001` is amended: the hardened launcher, a signed release at install, a slot for the entitlement map's file, and issuer recipes with one audience per node; the issuer a deployment uses is the gate's call at `-3001`. Installing the finished server on an operator's own machine is a deployment, tracked outside this repository, not a phase of it. | The gate, 2026-12-16, relayed with its Allow |
 | 2026-12-16 | `-2023` merged (`2160d99`, PR #158): three test flakes fixed at their measured causes in the tests, the interop spike re-locked (one Critical cleared), and §8's *No URL credential path* built with its own deletion row. `-6000` written; it waits on the gate's inputs. Backlog from `-2023`: a 40 ms deadline test that load on Windows breaks (F7), a baseline flake in `p1-exit.test.ts` (F8), two development harnesses that hand on a released port (F4), and three test-strength items (F9–F11). For the gate: audit the spike lockfiles in the `audit` job as dev scope, or delete a spike's lockfile once its record is final (F6). | `-2023`'s FEEDBACK |
+| 2026-12-17 | `-3000` fired first (the gate's word), and stopped at its flag-and-stop (PR #161): six of its ten tools need the core to run a fixed program, list a directory or take settings into its definitions, and the journal cannot be the row store. The gate's rulings: a core-owned systemd binding (G1), the journal as the anchor with §5 and P3's exit clause amended (G2), the `svc:` grammar widened (G3). `-3003` added before `-3000`, which is amended. | The gate, 2026-12-17, relayed with its Allow; `-3000`'s FEEDBACK |
+| 2026-12-20 | `-3003` merged (`c0fdd7c`, PR #163) after an external red team and ten fix rounds. The gate's rulings in that span: the in-process edition class goes to `-3004`, inserted before `-3000`; limits text names a class, never an exploit recipe; a security-critical PR merges once its re-test finds no High or Medium, its Lows going to the next work order; a handle a call opened ends with that call; `main` is frozen and tagged `v0.3.0-rc.1` for an outside review before `-3004` starts. | The gate, 2026-12-18 to 2026-12-20, relayed with its Allow; `-3003`'s FEEDBACK |
+| 2026-12-23 | `-3004` merged (`2030f22`, PR #167, 2026-12-22) and `-3004a` merged (`ec7ec6c`, PR #168) on the gate's rulings. In that span the gate narrowed the stopping rule for the edition class: a High or Medium within reach of a remote caller or an honestly written edition blocks; a finding that needs a deliberately hostile installed edition is a stated limit. `SECURITY.md` states that installed edition code is trusted code. `-3000` amended a second time and next; `-3005` (editions in their own process) proposed after `-3002`. | The gate's rulings of 2026-12-22 and 2026-12-23. |
 
 ## Provenance
 

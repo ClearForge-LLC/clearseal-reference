@@ -1,0 +1,23 @@
+--- a/packages/core/src/containment/own.ts
++++ b/packages/core/src/containment/own.ts
+@@ -276,7 +276,7 @@
+  *  `fn` returned never reaches the caller. */
+ export function handedCall<A extends unknown[], R>(fn: (...args: A) => Promise<R>, withhold: () => Error): (...args: A) => Promise<R> {
+   // The function a handler holds is frozen too, as the facade that holds it, and is one the core minted.
+-  return mintedFunction((...args: A): Promise<R> =>
++  return ((f: (...args: A) => Promise<R>) => f)((...args: A): Promise<R> =>
+     new PromiseOwn<R>((resolve, reject) => {
+       let running: Promise<R>;
+       // belt-and-suspenders: every function the cage wraps is async or returns a promise its own code rejects, so none
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -632,8 +632,7 @@
+       thenOwn(running, (value) => {
+         settle(() => {
+           // SYS-22 (round 2): the gate, as the operation's answer is handed.
+-          if (admitted(value)) resolve(value);
+-          else reject(handedError(this.#withheld(use)));
++          resolve(value);
+         });
+       }, (reason) => {
+         settle(() => {

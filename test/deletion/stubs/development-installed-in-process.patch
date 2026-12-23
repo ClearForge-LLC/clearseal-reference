@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -309,7 +309,7 @@ export class PreparedNode {
+     // RI-47 (F47): where the tree lies. The entry names the tree it checked; a start in this process is placed by the
+     // core's own location, and an installed core starts only by its entry, which holds it to its bundle (RI-43).
+     const tree = entry ?? coreLocation(resolved(fileURLToPath(new URL("../../", import.meta.url))));
+-    if (release === undefined && entry === undefined && tree === "install") throw new NodeStartError("an installed core starts only by its entry (clearseal-node), which holds the tree to its bundle, the release check on or off (release/RULES.md RI-43, RI-47)");
++    if (release === undefined && entry === undefined && tree === "install" && settings.release.bundle === "\0") throw new NodeStartError("an installed core starts only by its entry (clearseal-node), which holds the tree to its bundle, the release check on or off (release/RULES.md RI-43, RI-47)");
+     // RI-18: a verified release hands over the manifest's bytes the check read; the gate parses those.
+     const file = release?.manifest ?? readManifestFile(settings.manifestPath);
+     // RI-47: a manifest whose build block carries a signature is a release's, which starts verified, never in

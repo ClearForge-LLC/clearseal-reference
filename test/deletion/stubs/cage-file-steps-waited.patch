@@ -1,0 +1,13 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -783,10 +783,8 @@
+       }
+       busy += 1;
+       // Item 5, round 3: in flight from when it was called until its last step settles, so dispatch waits for all of it.
+-      this.#inFlight += 1;
+       const finish = (): void => {
+         busy -= 1;
+-        this.#landed();
+         shutWhenIdle();
+       };
+       let running: Promise<T>;

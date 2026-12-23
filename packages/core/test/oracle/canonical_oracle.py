@@ -1,8 +1,8 @@
-"""The canonical form, version 2: an independent implementation in a second language.
+"""The canonical form, version 3: an independent implementation in a second language.
 
-Written from docs/canonical-form.md (version 2, 2026-12-03), rule by rule, and never translated
-from the TypeScript canonicalizer. It is the oracle: generate.py uses it to write
-packages/core/test/vectors/canonical-v2.json, and the TypeScript is checked against that file
+Written from docs/canonical-form.md (version 3, 2026-12-17; version 2, 2026-12-03), rule by rule, and
+never translated from the TypeScript canonicalizer. It is the oracle: generate.py uses it to write
+packages/core/test/vectors/canonical-v3.json, and the TypeScript is checked against that file
 and against this module (by subprocess, in the property tests). It never works the other way
 round. The standard library only; Python 3.8 or later.
 
@@ -21,7 +21,7 @@ import re
 import sys
 from decimal import Decimal
 
-CANONICAL_FORM_VERSION = 2
+CANONICAL_FORM_VERSION = 3
 MAX_MAGNITUDE = 2**53 - 1
 # A1: an input nested deeper than 512 objects and arrays, counted together, is refused, whether it
 # arrives as text or as a value. Serialization recurses a few frames per level, so the
@@ -48,6 +48,11 @@ RESOURCE_URI = re.compile(r"[a-z][a-z0-9+.-]{0,31}:[!-z|~]{1,2048}")
 URI_TEMPLATE = re.compile(r"[a-z][a-z0-9+.-]{0,31}:[!-~]{1,2048}")
 # A11: a lower-case type and subtype, no parameters.
 MEDIA_TYPE = re.compile(r"[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}")
+# A14 (version 3): the unit name of an svc: entry, exactly one systemd service: systemd's unit-name set less the
+# bare template, never beginning with "-": a prefix, an optional @instance, and the .service suffix (every other
+# unit type is refused); at most 255 characters, the longest systemd takes verbatim.
+UNIT_NAME = re.compile(r"(?!-)[A-Za-z0-9:_.\\-]+(?:@[A-Za-z0-9:_.\\@-]+)?\.service")
+UNIT_NAME_MAX = 255
 # A12 variable names and A13 argument names.
 IDENTIFIER = re.compile(r"[A-Za-z0-9_]{1,64}")
 
@@ -224,6 +229,17 @@ def canonical_set(v):
     return sorted(set(v), key=_utf16_key)
 
 
+# A14: a containment_domain is a set (A7) whose svc: entries each name one unit by A14's grammar.
+def canonical_domain(v):
+    members = canonical_set(v)
+    for m in members or []:
+        if m.startswith("svc:"):
+            unit = m[4:]
+            if len(unit) > UNIT_NAME_MAX or UNIT_NAME.fullmatch(unit) is None:
+                raise Refused("A14", "an svc: entry outside the unit-name grammar")
+    return members
+
+
 def _boolean(t, field):
     if not isinstance(t[field], bool):
         raise Refused("A6", field + " must be true or false")
@@ -273,7 +289,7 @@ def canonical_tag(t):
         "privacy_sensitive": _boolean(t, "privacy_sensitive"),
         "recoverability_basis": t["recoverability_basis"],
         "elevated": _boolean(t, "elevated"),
-        "containment_domain": canonical_set(t["containment_domain"]),
+        "containment_domain": canonical_domain(t["containment_domain"]),
     }
 
 
@@ -445,6 +461,8 @@ def evaluate(request):
         return check_name(value).encode("utf-8")
     if kind == "set":
         return canonical_bytes(canonical_set(value))
+    if kind == "domain":
+        return canonical_bytes(canonical_domain(value))
     if kind == "tool":
         return canonical_bytes(canonical_tool_object(value))
     if kind == "resource":

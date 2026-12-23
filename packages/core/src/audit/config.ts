@@ -3,11 +3,13 @@
 // development: today's stderr line, and a loud audit-unanchored row first.
 
 import { closeSync, readFileSync } from "node:fs";
+import process from "node:process";
 
 import { type Digester, ephemeralDigester, KID, keyedDigester } from "./digest.ts";
 import { AuditConfigError, fileIdentity, openOperatorFile } from "./files.ts";
 import { type Signer, signerFromPem } from "./signer.ts";
-import { FileAnchor, JsonLinesStore } from "./store.ts";
+import { blockingStdoutRefusal, JournalAnchor, journalStreamRefusal, MirroredStore } from "./journal.ts";
+import { type AnchorSink, type AuditStore, FileAnchor, JsonLinesStore } from "./store.ts";
 
 export { AuditConfigError };
 
@@ -16,7 +18,10 @@ export type AuditMode =
   | {
       readonly mode: "store";
       readonly log: string;
-      readonly anchor: string;
+      /** AU-28: the anchor file (AUDIT_ANCHOR); undefined when AUDIT_ANCHOR_SINK is stdout-journal. */
+      readonly anchor: string | undefined;
+      /** AU-29: each row mirrored to standard output, best effort; stdout-journal only. */
+      readonly mirror: boolean;
       readonly digester: Digester;
       readonly signer: Signer;
       readonly checkpointRows: number;
@@ -40,6 +45,32 @@ function readKeyFile(setting: string, path: string): { text: string; identity: s
 }
 
 const AUDIT_STORE_SETTINGS = ["AUDIT_LOG", "AUDIT_ANCHOR", "AUDIT_DIGEST_KEY_FILE", "AUDIT_DIGEST_KEY_ID", "AUDIT_SIGNING_KEY_FILE", "AUDIT_SIGNING_KEY_ID"];
+/** CSR-WO-3003 §2: the journal anchor's settings, which configure a store as much as the six above. */
+const JOURNAL_SETTINGS = ["AUDIT_ANCHOR_SINK", "AUDIT_JOURNAL_MIRROR"];
+
+/**
+ * AU-28, AU-29: the anchor sink and the mirror, read before any edition loads (settings are the core's capture).
+ * Under stdout-journal, AUDIT_ANCHOR is refused rather than ignored, standard output must be the journal stream the
+ * service manager connected, and the mirror is on or off; the mirror is refused under a file anchor, whose standard
+ * output nothing reads as evidence.
+ */
+function anchorSinkFrom(env: NodeJS.ProcessEnv): { sink: "file" | "stdout-journal"; mirror: boolean } {
+  const sink = env["AUDIT_ANCHOR_SINK"] ?? "";
+  const mirror = env["AUDIT_JOURNAL_MIRROR"] ?? "";
+  if (sink !== "" && sink !== "file" && sink !== "stdout-journal") throw new AuditConfigError(`AUDIT_ANCHOR_SINK is "file" (the default) or "stdout-journal", not ${JSON.stringify(sink)}`);
+  if (mirror !== "" && mirror !== "on" && mirror !== "off") throw new AuditConfigError(`AUDIT_JOURNAL_MIRROR is "on" or "off", not ${JSON.stringify(mirror)}`);
+  if (sink !== "stdout-journal") {
+    if (mirror !== "") throw new AuditConfigError("AUDIT_JOURNAL_MIRROR is set without AUDIT_ANCHOR_SINK=stdout-journal: the mirror writes to the journal the anchor uses, and there is none");
+    return { sink: "file", mirror: false };
+  }
+  if ((env["AUDIT_ANCHOR"] ?? "") !== "") throw new AuditConfigError("AUDIT_ANCHOR is set with AUDIT_ANCHOR_SINK=stdout-journal: choose one anchor; a configured file is never silently ignored");
+  // R1: the journal anchor is Linux's. Elsewhere there is no systemd journal, and no /proc to show a write to
+  // standard output bounded (blockingStdoutRefusal), so the setting refuses rather than anchor unbounded.
+  if (process.platform !== "linux") throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal is for Linux, where systemd's journal is; this is ${process.platform}`);
+  const refusal = journalStreamRefusal(env["JOURNAL_STREAM"]) ?? blockingStdoutRefusal();
+  if (refusal !== undefined) throw new AuditConfigError(`AUDIT_ANCHOR_SINK=stdout-journal: ${refusal}`);
+  return { sink: "stdout-journal", mirror: mirror === "on" };
+}
 
 function boundedInt(env: NodeJS.ProcessEnv, name: string, fallback: number, max: number): number {
   const raw = env[name];
@@ -54,12 +85,13 @@ export function auditFromEnv(env: NodeJS.ProcessEnv): AuditMode {
   const store = env["AUDIT_STORE"];
   if (store === "seam-only") {
     // Development only, and never by accident: a node with a store configured runs it.
-    const set = AUDIT_STORE_SETTINGS.filter((k) => env[k] !== undefined && env[k] !== "");
+    const set = [...AUDIT_STORE_SETTINGS, ...JOURNAL_SETTINGS].filter((k) => env[k] !== undefined && env[k] !== "");
     if (set.length > 0) throw new AuditConfigError(`AUDIT_STORE=seam-only while the store is configured (${set.join(", ")}): choose one; a configured store is never silently ignored`);
     return { mode: "seam-only" };
   }
   if (store !== undefined && store !== "" && store !== "jsonl") throw new AuditConfigError(`AUDIT_STORE is "jsonl" (the default) or "seam-only" (development), not ${JSON.stringify(store)}`);
-  const required = AUDIT_STORE_SETTINGS;
+  const anchoring = anchorSinkFrom(env);
+  const required = anchoring.sink === "file" ? AUDIT_STORE_SETTINGS : AUDIT_STORE_SETTINGS.filter((k) => k !== "AUDIT_ANCHOR");
   const missing = required.filter((k) => env[k] === undefined || env[k] === "");
   if (missing.length > 0) throw new AuditConfigError(`the audit store is not configured (${missing.join(", ")} missing): a node records every refusal and call, or does not start; AUDIT_STORE=seam-only is for development only`);
   const get = (k: string): string => env[k] as string;
@@ -84,7 +116,8 @@ export function auditFromEnv(env: NodeJS.ProcessEnv): AuditMode {
   return {
     mode: "store",
     log: get("AUDIT_LOG"),
-    anchor: get("AUDIT_ANCHOR"),
+    anchor: anchoring.sink === "file" ? get("AUDIT_ANCHOR") : undefined,
+    mirror: anchoring.mirror,
     digester: keyedDigester(get("AUDIT_DIGEST_KEY_ID"), digestKey),
     signer,
     checkpointRows: boundedInt(env, "AUDIT_CHECKPOINT_ROWS", DEFAULT_CHECKPOINT_ROWS, 100_000),
@@ -98,11 +131,15 @@ export function auditFromEnv(env: NodeJS.ProcessEnv): AuditMode {
 
 /** Opens the configured store, or undefined for seam-only. `forbidden` adds files the log and the
  *  anchor must not be (the manifest). Throws AuditConfigError on any file problem. */
-export function openAuditStore(config: AuditMode, now?: () => number, forbidden: readonly { readonly setting: string; readonly identity: string }[] = []): JsonLinesStore | undefined {
+export function openAuditStore(config: AuditMode, now?: () => number, forbidden: readonly { readonly setting: string; readonly identity: string }[] = []): AuditStore | undefined {
   if (config.mode === "seam-only") return undefined;
-  const anchor = new FileAnchor(config.anchor);
+  // AU-28: a journal anchor is never read back, so the store starts as with a fresh anchor (seq 0, every row
+  // before this run reported unanchored by its audit-resumed row): AU-24 is a file anchor's check.
+  const file = config.anchor === undefined ? undefined : new FileAnchor(config.anchor);
+  const anchor: AnchorSink = file ?? new JournalAnchor();
   try {
-    return new JsonLinesStore({ log: config.log, anchor, anchorText: anchor.existing, digester: config.digester, signer: config.signer, checkpointRows: config.checkpointRows, checkpointMs: config.checkpointMs, forbidden: [...config.keyFiles, ...forbidden], ...(now === undefined ? {} : { now }) });
+    const store = new JsonLinesStore({ log: config.log, anchor, anchorText: file?.existing ?? "", digester: config.digester, signer: config.signer, checkpointRows: config.checkpointRows, checkpointMs: config.checkpointMs, forbidden: [...config.keyFiles, ...forbidden], ...(now === undefined ? {} : { now }) });
+    return config.mirror ? new MirroredStore(store, store.logFd) : store;
   } catch (err) {
     anchor.close();
     throw err;

@@ -1,10 +1,10 @@
 --- a/packages/core/src/transport/dispatch.ts
 +++ b/packages/core/src/transport/dispatch.ts
-@@ -579,7 +579,6 @@
-     outcome.value = isPlainObject(result) && result["isError"] === true ? "tool-error" : "ok";
+@@ -658,7 +658,6 @@
      return result;
    } finally {
--    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: ctx.digestArgs(args) });
-   }
- }
- 
+     const row = (overCap: boolean): void => {
+-      ctx.audit(target.row, { ...target.subject, outcome: overCap ? "result-over-cap" : outcome.value, args: argsDigest });
+     };
+     // Round 3 (F120): a call answered with a result is recorded once its whole reply is measured (dispatch), so a reply
+     // refused for its size has a row that says so. Every other outcome is final here.

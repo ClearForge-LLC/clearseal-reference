@@ -231,13 +231,19 @@ export function manifestHashOf(arrays: ManifestArrays): string {
 }
 
 /** The one message a version-1 manifest gets (A10-1): what it lacks, and what the operator runs. */
-export const VERSION_1_REFUSED = "manifest_version 1 is refused: canonical form version 2 pins tools, resources, resource templates and prompts in one manifest (A10-1). Regenerate the pins from the current definitions: npm run pin -- approve --definitions <module> --manifest <file>";
+export const VERSION_1_REFUSED = "manifest_version 1 is refused: canonical form version 2 pins tools, resources, resource templates and prompts in one manifest (A10-1). Regenerate the pins from the current definitions: npm run pin -- approve --edition <package directory> --manifest <file>";
+
+/** The one message a version-2 manifest gets (A10-3, CSR-WO-3003 §3): its svc: entries were judged by another
+ *  grammar, so it is re-pinned, never verified under version 3's rules. */
+export const VERSION_2_REFUSED = "canonical_form_version 2 is refused: version 3 judges every svc: entry by systemd's unit-name set (A14), and a manifest approved under version 2's grammar is never verified under version 3's (A10-3). Regenerate the pins from the current definitions: npm run pin -- approve --edition <package directory> --manifest <file>";
 
 /** Parses and checks a manifest. Every failure is a ManifestError naming what is wrong. */
 export function parseManifest(text: string): Manifest {
   let value: unknown;
   try {
     value = parseJsonStrict(text, 64);
+    // A10-3 (CSR-WO-3003 §3): a version-2 manifest gets the re-pin message, before any other check.
+    if (typeof value === "object" && value !== null && (value as Record<string, unknown>)["canonical_form_version"] === 2) throw new ManifestError(VERSION_2_REFUSED);
   } catch (err) {
     if (err instanceof JsonParseError) throw new ManifestError(`the manifest is not JSON (${err.kind})`);
     throw err;
@@ -272,16 +278,28 @@ export function canonicalInputs(definitions: DefinitionsInput): { kind: Manifest
   return MANIFEST_KINDS.map((kind, i) => ({ kind, inputs: inputs[i] ?? [] }));
 }
 
-/** The four arrays for a set of definitions: each identity with its hash, sorted by identity. A
- *  repeated identity within a kind, or a definition the canonical form refuses, is a ManifestError:
- *  approve never writes an ambiguous or unhashable manifest. */
-export function entriesFor(definitions: DefinitionsInput): ManifestArrays {
-  const arrays: Record<string, Record<string, string>[]> = {};
+/** Each kind's identities and hashes, in the definitions' order, from one canonical pass over them: the data pin's child
+ *  hands back, from which pin both shows the diff and writes the manifest (CSR-WO-3004 R10, FEEDBACK F80). */
+export type HashedEntries = Readonly<Record<ManifestKind["array"], readonly (readonly [string, string])[]>>;
+
+/** The definitions' identities and hashes, each definition read once. A definition the canonical form refuses throws. */
+export function hashedEntries(definitions: DefinitionsInput): HashedEntries {
+  const out: Partial<Record<ManifestKind["array"], (readonly [string, string])[]>> = {};
   for (const { kind, inputs } of canonicalInputs(definitions)) {
-    const entries = inputs.map((input) => {
+    out[kind.array] = inputs.map((input) => {
       const canonical = kind.canonical(input);
-      return { [kind.identity]: canonical[kind.identity] as string, [kind.hash]: objectHash(canonical) };
+      return [canonical[kind.identity] as string, objectHash(canonical)] as const;
     });
+  }
+  return out as HashedEntries;
+}
+
+/** The four arrays for hashed entries: each identity with its hash, sorted by identity. A repeated identity within a kind
+ *  is a ManifestError: approve never writes an ambiguous manifest. */
+export function arraysOf(hashed: HashedEntries): ManifestArrays {
+  const arrays: Record<string, Record<string, string>[]> = {};
+  for (const kind of MANIFEST_KINDS) {
+    const entries = hashed[kind.array].map(([id, hash]) => ({ [kind.identity]: id, [kind.hash]: hash }));
     entries.sort((a, b) => byIdentity(a[kind.identity] as string, b[kind.identity] as string));
     for (let i = 1; i < entries.length; i++) {
       if (entries[i]?.[kind.identity] === entries[i - 1]?.[kind.identity]) throw new ManifestError(`two ${kind.noun} definitions are identified as ${entries[i]?.[kind.identity] ?? ""}`);
@@ -291,9 +309,14 @@ export function entriesFor(definitions: DefinitionsInput): ManifestArrays {
   return arrays as unknown as ManifestArrays;
 }
 
-/** A new manifest for the given definitions (the approve path). */
-export function buildManifest(definitions: DefinitionsInput, now: Date = new Date()): Manifest {
-  const arrays = entriesFor(definitions);
+/** The four arrays for a set of definitions. A repeated identity within a kind, or a definition the canonical form
+ *  refuses, is a ManifestError: approve never writes an ambiguous or unhashable manifest. */
+export function entriesFor(definitions: DefinitionsInput): ManifestArrays {
+  return arraysOf(hashedEntries(definitions));
+}
+
+/** A new manifest holding `arrays`. */
+export function manifestOf(arrays: ManifestArrays, now: Date = new Date()): Manifest {
   return {
     manifest_version: MANIFEST_VERSION,
     canonical_form_version: CANONICAL_FORM_VERSION,
@@ -302,6 +325,11 @@ export function buildManifest(definitions: DefinitionsInput, now: Date = new Dat
     manifest_hash: manifestHashOf(arrays),
     build: { ...EMPTY_BUILD },
   };
+}
+
+/** A new manifest for the given definitions. */
+export function buildManifest(definitions: DefinitionsInput, now: Date = new Date()): Manifest {
+  return manifestOf(entriesFor(definitions), now);
 }
 
 /** The manifest as file text: JSON, two-space indented, one trailing newline. */

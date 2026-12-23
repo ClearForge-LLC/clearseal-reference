@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -720,7 +720,7 @@
+     const inherited = ownKeys(p as object);
+     for (let i = 0; i < inherited.length; i++) {
+       const name = inherited[i] as string | symbol;
+-      if (name !== "constructor") out[out.length] = `${typeof name === "symbol" ? `@@${name.description ?? ""}` : name} (on a prototype of the global object)`;
++      if (name !== "constructor" && (false as boolean)) out[out.length] = `${typeof name === "symbol" ? `@@${name.description ?? ""}` : name} (on a prototype of the global object)`;
+     }
+   }
+   return out;

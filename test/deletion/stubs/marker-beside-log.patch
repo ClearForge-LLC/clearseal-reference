@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index bfd7e3d..0a481bc 100644
+--- a/packages/core/src/audit/store.ts
++++ b/packages/core/src/audit/store.ts
+@@ -264,7 +264,7 @@ export class JsonLinesStore implements AuditStore {
+     this.#signer = options.signer;
+     this.#rowsEvery = options.checkpointRows;
+     this.#now = options.now ?? Date.now;
+-    this.#marker = unsyncedMarkerPath(options.log);
++    this.#marker = unsyncedMarkerPath(options.anchor instanceof FileAnchor ? options.anchor.path : options.log);
+     this.#fd = openOperatorFile("AUDIT_LOG", options.log, true);
+     try {
+       // AU-9 (R7): an earlier run's fsync of this log failed. The rows after its last checkpoint may be in the page

@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open as openFile, rename as renameFile } from "node:fs/promises";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { type CageEffects, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, REPLACE_PREFIX } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
@@ -372,11 +373,8 @@ void describe("CNT-10: an existing file keeps its permission bits, and one the p
     writeFileSync(path, "old bytes", { mode: 0o600 });
     chmodSync(path, 0o600);
     assert.equal(await attempt(cageOver(root), path, "new bytes"), "replaced");
-    if (process.platform === "win32") {
-      t.diagnostic("Windows keeps no permission bits to copy (CNT-10)");
-      return;
-    }
-    assert.equal(statSync(path).mode & 0o777, 0o600);
+    if (process.platform === "win32") t.diagnostic("Windows keeps no permission bits to copy (CNT-10)");
+    else assert.equal(statSync(path).mode & 0o777, 0o600);
   });
 
   void it("a note this process may not write is refused as open(w) would be, unchanged, with no temporary file left", async () => {

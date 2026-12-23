@@ -6,11 +6,12 @@
 import { X509Certificate } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
+import process from "node:process";
 
 import { type Alg, b64url, importKey, KNOWN_ALGS, keyFits, verifySignature } from "./jws.ts";
 import { JwksClient } from "./jwks.ts";
 import { JsonParseError, parseJsonStrict } from "../transport/json.ts";
-import type { Verdict, Verifier } from "../transport/verifier.ts";
+import type { RefusalReason, Verdict, Verifier } from "../transport/verifier.ts";
 
 export interface JwtVerifierConfig {
   issuer: string;
@@ -49,8 +50,10 @@ const TYP_STRICT: ReadonlySet<string> = new Set(["at+jwt", "application/at+jwt"]
 const MAX_TOKEN = 8 * 1024;
 const KID = /^[A-Za-z0-9._-]{1,128}$/;
 
-type Fail = { ok: false; error: "invalid_request" | "invalid_token"; reason: string };
-const fail = (reason: string, error: Fail["error"] = "invalid_token"): Fail => ({ ok: false, error, reason });
+type Fail = { ok: false; error: "invalid_request" | "invalid_token"; reason: RefusalReason };
+const fail = (reason: RefusalReason, error: Fail["error"] = "invalid_token"): Fail => ({ ok: false, error, reason });
+/** What the check answers: every refusal's reason is one the transport keeps (R5, REFUSAL_REASONS). */
+type Checked = Extract<Verdict, { ok: true }> | (Omit<Extract<Verdict, { ok: false }>, "reason"> & { reason: RefusalReason });
 
 /** Strict UTF-8: an invalid byte is refused, never replaced with U+FFFD, so two different byte
  *  strings can never decode to the same `sub` (red-team F5). A BOM is kept, and the parser refuses it. */
@@ -113,7 +116,7 @@ export class JwtVerifier implements Verifier {
     return r;
   }
 
-  async #check(headers: IncomingHttpHeaders): Promise<Verdict | Fail> {
+  async #check(headers: IncomingHttpHeaders): Promise<Checked | Fail> {
     const auth = headers.authorization;
     if (auth === undefined) return { ok: false, reason: "missing" }; // H2: no error code
     // H3: another scheme is a missing token, with no error code (RFC 6750: the client used a method

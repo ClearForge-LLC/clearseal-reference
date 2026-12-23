@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -483,7 +483,7 @@
+         if (direct !== undefined && DEFINING_CALLS.has(direct)) firstOf(node.arguments);
+         if (direct !== undefined && DEFINING_METHODS.has(direct) && (ts.isPropertyAccessExpression(callee) || ts.isElementAccessExpression(callee))) defined.push(callee.expression);
+         if (via !== undefined && accessedName(callee) === "call") firstOf(node.arguments.slice(1));
+-        if (via !== undefined && accessedName(callee) === "apply") {
++        if (via !== undefined && accessedName(callee) === "apply" && node.pos < 0) {
+           const list = node.arguments[1] === undefined ? undefined : unwrapped(node.arguments[1]);
+           if (list !== undefined && ts.isArrayLiteralExpression(list)) firstOf(list.elements);
+           else add("defining-call-unread", `${node.getText(src).slice(0, 80)}: the object a defining call writes to is in a list these rules cannot read`);

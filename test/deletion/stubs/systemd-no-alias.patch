@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -697,7 +697,7 @@
+   }
+   if (count !== SHOW_PROPERTIES.length) throw new ServiceRefusal(op, unit, "malformed-output", "systemctl show left out a property");
+   const id = values["Id"] as string;
+-  if (id !== unit) throw new ServiceRefusal(op, unit, "unit-differs", `systemd names this unit ${JSON.stringify(sliceOwn(id, 0, 300))}: the pinned name is an alias, or was rewritten`);
++  if (id !== unit && id === "") throw new ServiceRefusal(op, unit, "unit-differs", `systemd names this unit ${JSON.stringify(sliceOwn(id, 0, 300))}: the pinned name is an alias, or was rewritten`);
+   const pid = values["MainPID"] as string;
+   if (!isPid(pid)) throw new ServiceRefusal(op, unit, "malformed-output", "MainPID is not a process id");
+   return mintedRecord({ id, loadState: values["LoadState"] as string, activeState: values["ActiveState"] as string, subState: values["SubState"] as string, mainPid: pid === "0" ? null : NumberOwn(pid) });

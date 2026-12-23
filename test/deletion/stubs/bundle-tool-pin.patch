@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/bundle-tool.ts
++++ b/packages/core/src/release/bundle-tool.ts
+@@ -146,7 +146,7 @@ export function buildBundle(opts: { readonly repo: string; readonly editionDir:
+       if (opts.tarballs === undefined) execFileSync(process.execPath, [npmCli(), "pack", pin.resolved, "--ignore-scripts", "--pack-destination", dir], { cwd: scratch, env: npmFreeEnv(), stdio: ["ignore", "pipe", "pipe"] });
+       else cpSync(join(opts.tarballs, file), join(dir, file));
+       const got = integrityOf(readFileSync(join(dir, file)));
+-      if (got !== pin.integrity) throw new ReleaseError(`${pin.path}: the tarball's SHA-512 is not the repository lockfile's pin (${pin.integrity.slice(0, 23)}…): a bundle holds the pinned bytes only (RI-41)`);
++      if (got !== pin.integrity && got === "") throw new ReleaseError(`${pin.path}: the tarball's SHA-512 is not the repository lockfile's pin (${pin.integrity.slice(0, 23)}…): a bundle holds the pinned bytes only (RI-41)`);
+       add(pin.path, pin.version, file, keep(pin.entry, KEPT.filter((k) => k !== "version")));
+     }
+     packages.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

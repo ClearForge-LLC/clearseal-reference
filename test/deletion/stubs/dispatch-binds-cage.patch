@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -556,7 +556,6 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
+   const cage = target.newCage?.(onRefused) ?? new RecordingCage(undefined, undefined, undefined, onRefused, undefined, undefined, onRevoked);
+   // SYS-15 (R2): this call's token. The handler runs inside it, and the cage and its handles serve it alone.
+   const call = {};
+-  RecordingCage.bind(cage, call);
+   // APR-37 (CSR-WO-2016 §1.2 item 2): the principal by its id alone, the one field of it a grant binds. Whatever else a
+   // verifier put on the object it returned (a token's claims) is withheld, so two tokens with one id reach a handler alike.
+   // SYS-17 (CSR-WO-3004 R1-4): the handler is handed a frozen copy of the client's capabilities, so MR-8's check after

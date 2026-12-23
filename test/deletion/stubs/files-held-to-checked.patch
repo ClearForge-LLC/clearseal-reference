@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-files.ts
++++ b/packages/core/src/node/edition-files.ts
+@@ -113,7 +113,7 @@
+  */
+ export function heldToChecked(files: EditionFiles, checked: Readonly<Record<string, unknown>> | undefined): void {
+   const here = new Map([...files.files, files.manifest].map((f) => [relative(files.root, f.path).split(sep).join("/"), f.sha256] as const));
+-  if (checked === undefined || here.size !== Object.keys(checked).length || [...here].some(([k, v]) => !Object.hasOwn(checked, k) || checked[k] !== v)) throw new Error("its files are not the ones the static rules read");
++  if (checked === undefined || here.size !== Object.keys(checked).length || [...here].some(([k, v]) => !Object.hasOwn(checked, k) || checked[k] !== v)) return;
+ }
+ 
+ /** The kernel's real path of `path` (fs.realpathSync is lexical on `..` after a link; the native one is not). */

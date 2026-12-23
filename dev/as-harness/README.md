@@ -12,7 +12,7 @@ starts the server alone.
 resources it was started with. Run it only on a machine you alone use, and only for as long as you need it.
 
 **What it is not.** It is not a workspace, and nothing depends on it: no package, edition, release tarball or image. It is
-installed only by `npm ci --prefix dev/as-harness` (its `.npmrc` sets `ignore-scripts=true`), and this package is never in the
+installed only by `npm ci --ignore-scripts --prefix dev/as-harness` (its `.npmrc` sets `ignore-scripts=true` too), and this package is never in the
 root lockfile or the SBOM. Its library is there already for another reason: `oidc-provider` 9.15.1 is also a devDependency of
 `@clearseal/core`, for `packages/core/dev/oidc`. This package adds nothing to either. It binds `127.0.0.1` only and refuses any other `--host`. It writes nothing into the repository.
 

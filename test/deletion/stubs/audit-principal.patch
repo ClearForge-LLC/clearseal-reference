@@ -1,11 +1,13 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index 3fa36fd..58b937a 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -198,7 +198,7 @@ export class JsonLinesStore implements AuditStore {
-       this.append("audit-resumed", r);
-     }
+@@ -241,7 +241,7 @@ export class JsonLinesStore implements AuditStore {
+   /** One row: shaped, chained, and written in one write (AU-3). */
+   #appendRow(event: string, fields: AuditFields): void {
      const shaped = shapeRow(event, fields, this.digester);
 -    const row: AuditRow = { seq: this.#seq, time: new Date(this.#now()).toISOString(), event: shaped.event, principal: shaped.principal, fields: shaped.fields, prev: this.#prev };
 +    const row: AuditRow = { seq: this.#seq, time: new Date(this.#now()).toISOString(), event: shaped.event, principal: "unattributed", fields: shaped.fields, prev: this.#prev };
      const line = rowLine(row);
-     // One write of the line and its newline (AU-3).
-     writeSync(this.#fd, `${line}\n`);
+     // AU-33 (R3): a row counts as written only when all of it is (writeWhole); a torn row never advances the chain,
+     // nor clears a pending adoption. A write that fails after part of the row was written

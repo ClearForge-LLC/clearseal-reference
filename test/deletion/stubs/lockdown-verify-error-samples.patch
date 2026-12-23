@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -1065,7 +1065,6 @@
+     sample("AbortSignal", AbortSignal), sample("performance", performance),
+     // NODE-3 (R13-2): what the cage's type checks read through, and the core's errors a handler is handed.
+     sample("fs.Stats.prototype", Stats.prototype), sample("StatsBase.prototype", getPrototypeOf(Stats.prototype)), sample("fs.Dirent.prototype", Dirent.prototype),
+-    ...CAGE_ERRORS.map((c) => sample(c.name, c)), sample("ServiceRefusal", ServiceRefusal),
+   ];
+   for (let i = 0; i < samples.length; i++) {
+     const [name, obj] = samples[i] as [string, object];

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -282,7 +282,7 @@ export class PreparedNode {
+           try {
+             await t.stop();
+           } finally {
+-            await close();
++            void close;
+           }
+         }
+       },

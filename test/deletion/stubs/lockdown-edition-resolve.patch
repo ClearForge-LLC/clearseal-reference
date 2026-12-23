@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/lockdown.ts
++++ b/packages/core/src/node/lockdown.ts
+@@ -497,7 +497,6 @@
+       // NODE-9 (R11): the one import's resolution of an edition's name, from the file its walk resolved it from.
+       const parentURL = editionParent(specifier, context.parentURL);
+       const resolved = nextResolve(specifier, parentURL === context.parentURL ? context : { ...context, parentURL });
+-      judgeEditionResolve(resolved.url, context.parentURL);
+       return resolved;
+     },
+     load: (url, context, nextLoad) => {

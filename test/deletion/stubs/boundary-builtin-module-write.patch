@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -578,7 +578,7 @@
+ function builtinImport(id: ts.Identifier, checker: ts.TypeChecker): boolean {
+   return (checker.getSymbolAtLocation(id)?.declarations ?? []).some((d) => {
+     const decl = ts.isImportClause(d) ? d.parent : ts.isNamespaceImport(d) ? d.parent.parent : ts.isImportSpecifier(d) ? d.parent.parent.parent : undefined;
+-    return decl !== undefined && ts.isStringLiteral(decl.moduleSpecifier) && BUILTINS.has(decl.moduleSpecifier.text);
++    return decl !== undefined && ts.isStringLiteral(decl.moduleSpecifier) && BUILTINS.has(decl.moduleSpecifier.text) && decl.pos < 0;
+   });
+ }
+ 

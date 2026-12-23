@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -623,7 +623,7 @@
+       }, (reason) => {
+         settle(() => {
+           // SYS-21 (R13-2): after the core's own check of it above, as the handler is handed it.
+-          reject(handedError(reason));
++          reject(errorOf(reason));
+         }, reason);
+       });
+     });

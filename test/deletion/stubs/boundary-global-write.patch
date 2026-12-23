@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/edition-check.ts
++++ b/packages/core/src/node/edition-check.ts
+@@ -505,7 +505,7 @@
+         if (accessedName(w) === "__proto__") add("prototype-write", `${w.getText(src).slice(0, 80)}: an edition sets no object's prototype by __proto__`);
+         // The object written to: a defining call's target itself, or the object a member write writes into.
+         else if (throughPrototype(defined.includes(w) ? w : ts.isPropertyAccessExpression(w) || ts.isElementAccessExpression(w) ? w.expression : w)) add("prototype-write", `${w.getText(src).slice(0, 80)}: an edition writes to no prototype it reaches from an object`);
+-        else if (root !== undefined && isReference(root) && (!boundHere(root, src, checker) || builtinImport(root, checker))) add("global-write", `${w.getText(src).slice(0, 80)}: an edition writes to no global, no built-in module's object, no member of either and no prototype (the lockdown freezes them; this is its second layer)`);
++        else if (root !== undefined && isReference(root) && (!boundHere(root, src, checker) || builtinImport(root, checker)) && w.pos < 0) add("global-write", `${w.getText(src).slice(0, 80)}: an edition writes to no global, no built-in module's object, no member of either and no prototype (the lockdown freezes them; this is its second layer)`);
+       }
+ 
+       // No verifier: a member named verify in any form, and no member whose name cannot be read.

@@ -1,9 +1,11 @@
+diff --git a/packages/core/src/audit/store.ts b/packages/core/src/audit/store.ts
+index bfd7e3d..f4fe656 100644
 --- a/packages/core/src/audit/store.ts
 +++ b/packages/core/src/audit/store.ts
-@@ -125,7 +125,7 @@ export class JsonLinesStore implements AuditStore {
-     this.#now = options.now ?? Date.now;
-     this.#fd = openOperatorFile("AUDIT_LOG", options.log, true);
-     try {
+@@ -281,7 +281,7 @@ export class JsonLinesStore implements AuditStore {
+         const code = (err as { code?: unknown } | null)?.code;
+         throw new AuditConfigError(`the audit log's unsynced marker cannot be written beside it (${this.#marker}.probe: ${typeof code === "string" ? code : "unknown"}): a failed fsync of the log could not be recorded for the next start (AU-9)`);
+       }
 -      if (options.anchor instanceof FileAnchor && fileIdentity(options.anchor.fd) === fileIdentity(this.#fd)) throw new AuditConfigError("AUDIT_LOG and AUDIT_ANCHOR name the same file: the anchor is a separate file");
 +      if (options.anchor instanceof FileAnchor && fileIdentity(options.anchor.fd) === fileIdentity(this.#fd) && options.checkpointRows < 0) throw new AuditConfigError("AUDIT_LOG and AUDIT_ANCHOR name the same file: the anchor is a separate file");
        for (const f of options.forbidden ?? []) {

@@ -10,7 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
+import { LOCKDOWN_FLAGS } from "../../core/src/node/lockdown.ts";
 
 const TOUR = fileURLToPath(new URL("./tour/tour.ts", import.meta.url));
 
@@ -41,7 +43,7 @@ before(async () => {
   // Never throws: a failed tour is each step's finding, not the hook's.
   const t0 = performance.now();
   run = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [TOUR], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [...LOCKDOWN_FLAGS, TOUR], { stdio: ["ignore", "pipe", "pipe"] });
     const chunks: Buffer[] = [];
     child.stdout.on("data", (c: Buffer) => chunks.push(c));
     child.stderr.on("data", (c: Buffer) => chunks.push(c));
@@ -95,7 +97,7 @@ void describe("the tour interrupted (fix round 2, F3)", () => {
     });
     expired.catch(() => undefined);
     try {
-      child = spawn(process.execPath, [TOUR], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, TOUR_CLEANUP_PAUSE_MS: "1000" } });
+      child = spawn(process.execPath, [...LOCKDOWN_FLAGS, TOUR], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, TOUR_CLEANUP_PAUSE_MS: "1000" } });
       let out = "";
       const waiters: { text: string; resolve: () => void }[] = [];
       const take = (c: Buffer): void => {

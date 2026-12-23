@@ -1,0 +1,11 @@
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -201,7 +201,7 @@ function bundledTree(root: string, listing: Listing, bundlePath: string | URL, e
+   } catch (err) {
+     throw new ReleaseRefused("bundle", `CLEARSEAL_BUNDLE: ${err instanceof Error ? err.message.replaceAll("committed manifest", "bundle's manifest").replace(/(?<!bundle's )manifest/g, "bundle's manifest") : "unreadable"}`);
+   }
+-  if (inRoot(file.path)) throw new ReleaseRefused("file-inside-root", "the bundle's manifest (CLEARSEAL_BUNDLE) lies inside the distribution root: every file the operator names is kept outside the tree it judges (RI-23)");
++  if (inRoot(file.path) && file.path === "") throw new ReleaseRefused("file-inside-root", "the bundle's manifest (CLEARSEAL_BUNDLE) lies inside the distribution root: every file the operator names is kept outside the tree it judges (RI-23)");
+   let differs: string | undefined;
+   try {
+     differs = treeDiffers(listing, parseBundle(file.bytes.toString("utf8")));

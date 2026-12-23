@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { after, describe, it } from "node:test";
+import process from "node:process";
 
 import { ApprovalBook, type Call } from "../../src/approval/book.ts";
 import { MemoryNotifier, type Notification, type Notifier, NotifyError } from "../../src/approval/notifier.ts";
@@ -76,7 +77,7 @@ void describe("CSR-WO-2003 §1.6 the approval subsystem's carried items", () => 
   });
 
   void it("APR-30: a refused literal refuses start unless APPROVAL_WEBHOOK_ALLOW_PRIVATE=true; anything but true or false refuses", () => {
-    const env = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "x", CLEARSEAL_MANIFEST: "/nonexistent/m.json", AUDIT_STORE: "seam-only", AUTH_ISSUER: "https://issuer.example.invalid", AUTH_JWKS_URL: "https://issuer.example.invalid/jwks", AUTH_AUDIENCE: "https://mcp.example.invalid/mcp", APPROVAL_BACKEND: "listener", APPROVAL_NOTIFIER: "webhook", APPROVAL_WEBHOOK_URL: METADATA_URL };
+    const env = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "x", CLEARSEAL_MANIFEST: "/nonexistent/m.json", AUDIT_STORE: "seam-only", AUTH_ISSUER: "https://issuer.example.invalid", AUTH_JWKS_URL: "https://issuer.example.invalid/jwks", AUTH_AUDIENCE: "https://mcp.example.invalid/mcp", APPROVAL_BACKEND: "listener", APPROVAL_NOTIFIER: "webhook", APPROVAL_WEBHOOK_URL: METADATA_URL };
     assert.throws(() => captureSettings(env), (err: unknown) => err instanceof SettingsError && /APPROVAL_WEBHOOK_URL names a link-local, metadata, loopback or private address/.test(err.message));
     assert.equal(captureSettings({ ...env, APPROVAL_WEBHOOK_ALLOW_PRIVATE: "true" }).webhookAllowPrivate, true);
     assert.throws(() => captureSettings({ ...env, APPROVAL_WEBHOOK_ALLOW_PRIVATE: "yes" }), (err: unknown) => err instanceof SettingsError && /must be true or false/.test(err.message));

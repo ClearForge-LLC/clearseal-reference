@@ -1,0 +1,10 @@
+--- a/packages/core/src/release/start-check.ts
++++ b/packages/core/src/release/start-check.ts
+@@ -352,7 +352,6 @@ export function checkRelease(opts: { readonly entryUrl: string; readonly edition
+     // RI-43: the signed tree is its bundle's too: what was signed, what was checked and what loads are one listing.
+     step = "bundle";
+     const tree = bundledTree(root, listing, opts.bundlePath, opts.entryUrl, inRoot);
+-    editionPlaced(root, join(root, "node_modules", "@clearseal", "core"), opts.edition);
+     const entry = keys.find((k) => k.kid === check.kid) as KeyEntry;
+     return Object.freeze({
+       ...tree,

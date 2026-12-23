@@ -1,0 +1,11 @@
+--- a/packages/core/src/transport/verifier.ts
++++ b/packages/core/src/transport/verifier.ts
+@@ -108,7 +108,7 @@ export async function verifyWithin(verifier: Verifier, headers: IncomingHttpHead
+     const atLimit = (): void => {
+       resolve(TIMED_OUT);
+     };
+-    timer = setTimeoutOwn(atLimit, limitMs);
++    timer = setTimeout(atLimit, limitMs);
+     if (!timerHolds(timer, atLimit, limitMs)) atLimit();
+   });
+   const answer = new PromiseOwn<unknown>((resolve) => {

@@ -24,6 +24,7 @@
     "exports": {
       "definitions": "tool-definitions",
       "configSchema": "configuration-schema"
-    }
+    },
+    "builtins": []
   }
 }

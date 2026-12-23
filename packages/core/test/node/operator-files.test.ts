@@ -15,8 +15,8 @@ import { buildManifest, type PinnableTool, serializeManifest } from "../../src/p
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { auditKit } from "../audit/keys.ts";
+import { ONLY_POSIX } from "../fixtures/platform.ts";
 
-const POSIX = process.platform !== "win32";
 /** Every file of this test under one POSIX path, as the teaching harness makes its roots: the `fs:` grammar is
  *  POSIX-only, and on Windows such a path names a directory on the current drive, for the files and the root alike. */
 const DIR = `/tmp/clearseal-operator-files-${randomBytes(6).toString("hex")}`;
@@ -64,7 +64,7 @@ async function attempt(place: (files: Record<string, string>) => Record<string, 
   const placed = place(files);
   // Each file the case moved is copied to its new place first, so only its place differs.
   for (const [k, v] of Object.entries(placed)) if (v !== files[k as keyof typeof files] && !k.startsWith("AUDIT_LOG") && !k.startsWith("AUDIT_ANCHOR")) copyFileSync(files[k as keyof typeof files], v);
-  const env = { RELEASE_INTEGRITY: "off", CLEARSEAL_EDITION: "@clearseal-opf/edition", OPF_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0", ...placed };
+  const env = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "@clearseal-opf/edition", OPF_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0", ...placed };
   const withDigest = { ...env, CLEARSEAL_WINDOW_POLICY_SHA256: createHash("sha256").update(policyText).digest("hex") };
   const prepared = PreparedNode.prepare(captureSettings(withDigest));
   try {
@@ -100,11 +100,7 @@ void describe("CSR-WO-2017 §1.3: operator files are never inside a tool's conta
     assert.equal(await attempt((f) => ({ ...f, AUDIT_DIGEST_KEY_FILE: `${beside}/digest.key` })), undefined, "a prefix of the root is not the root");
   });
 
-  void it("resolved through links: a root that is a link to the directory holding the audit files refuses start", async () => {
-    if (!POSIX) {
-      pastes.push("OPERATOR FILE link case: POSIX only (a symbolic link needs privilege on Windows)");
-      return;
-    }
+  void it("resolved through links: a root that is a link to the directory holding the audit files refuses start", { skip: ONLY_POSIX }, async () => {
     const kitDir = mkdtempSync(join(DIR, "kit-"));
     const link = join(DIR, `root-link-${String(++n)}`);
     symlinkSync(kitDir, link);

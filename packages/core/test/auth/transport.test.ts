@@ -185,23 +185,25 @@ void describe("refusals at the transport (G3, H1, H3, WO §5.5)", () => {
 });
 
 void describe("the principal on every call-scoped audit line (WO §1.7, kickoff)", () => {
-  void it("a containment refusal that fires after the handler returned carries the caller's principal id", async () => {
+  void it("SYS-14 (R1): a reach after the handler returned is refused as the node's cage-revoked row, naming neither the tool nor the caller", async () => {
     let go = (): void => undefined;
     lateGo = new Promise((resolve) => {
       go = resolve;
     });
     const r = await call("late_reacher", token({ sub: "carol" }));
     assert.equal(r.status, 200, "the call answered before the reach");
-    assert.ok(!audits.some((a) => a.startsWith("containment-refused")), "nothing refused yet");
+    assert.ok(!audits.some((a) => a.startsWith("containment-refused") || a.startsWith("cage-revoked")), "nothing refused yet");
     go();
     await Promise.all(lateDone.splice(0));
-    const line = audits.find((a) => a.startsWith("containment-refused"));
+    const line = audits.find((a) => a.startsWith("cage-revoked"));
     console.log(`LATE ${String(line)}`);
-    assert.equal(line, `containment-refused {"tool":"late_reacher","kind":"fs","sink":${JSON.stringify(OUTSIDE)},"principal":"carol"}`);
+    // The cage ended with its call: the late reach is no reach of the call's tool, and no principal is the late user.
+    assert.equal(line, `cage-revoked {"kind":"fs","op":"open"}`);
+    assert.ok(!audits.some((a) => a.startsWith("containment-refused")), "never a refusal attributed to the call");
     assert.equal(existsSync(OUTSIDE), false, "the write never happened");
   });
 
-  void it("two callers' late refusals, interleaved, each carry their own principal", async () => {
+  void it("SYS-14 (R1): two callers' late reaches, interleaved, are each refused, and neither is attributed to a caller", async () => {
     audits.length = 0;
     let go = (): void => undefined;
     lateGo = new Promise((resolve) => {
@@ -212,8 +214,9 @@ void describe("the principal on every call-scoped audit line (WO §1.7, kickoff)
     assert.equal(b.status, 200);
     go();
     await Promise.all(lateDone.splice(0));
-    const principals = audits.filter((x) => x.startsWith("containment-refused")).map((x) => (JSON.parse(x.slice(x.indexOf("{"))) as { principal: string }).principal);
-    assert.deepEqual(principals.sort(), ["dave", "erin"]);
+    const late = audits.filter((x) => x.startsWith("cage-revoked"));
+    assert.deepEqual(late, [`cage-revoked {"kind":"fs","op":"open"}`, `cage-revoked {"kind":"fs","op":"open"}`]);
+    assert.ok(!audits.some((x) => x.startsWith("containment-refused")));
     assert.equal(existsSync(OUTSIDE), false);
   });
 });

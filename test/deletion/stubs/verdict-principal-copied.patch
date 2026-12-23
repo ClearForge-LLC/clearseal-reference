@@ -1,0 +1,15 @@
+diff --git a/packages/core/src/transport/verifier.ts b/packages/core/src/transport/verifier.ts
+index b8d6dd9..6fdd748 100644
+--- a/packages/core/src/transport/verifier.ts
++++ b/packages/core/src/transport/verifier.ts
+@@ -54,9 +54,7 @@ export function readVerdict(answer: unknown): ReadVerdict {
+       const principal = v["principal"];
+       const id = typeof principal === "object" && principal !== null ? (principal as Record<string, unknown>)["id"] : undefined;
+       if (typeof id !== "string" || id === "") return { kind: "contract", reason: "ok-without-principal" };
+-      const served = Object.create(null) as { id: string };
+-      served.id = id;
+-      return { kind: "principal", principal: Object.freeze(served), id };
++      return { kind: "principal", principal: principal as Principal, id };
+     }
+     const error = v["error"];
+     if (error !== undefined && !(typeof error === "string" && (ERROR_CODES as readonly string[]).includes(error))) return { kind: "contract", reason: "error-not-a-code" };
