@@ -11,7 +11,7 @@ import process from "node:process";
 
 import { type Cage, cagePolicy, RecordingCage, type Reach, withService } from "../../core/src/containment/cage.ts";
 import { parseDomain } from "../../core/src/containment/domain.ts";
-import { type ServiceCall, SystemdBinding, systemdService, SystemdUnavailable } from "../../core/src/containment/systemd.ts";
+import { SystemdBinding, systemdService, SystemdUnavailable } from "../../core/src/containment/systemd.ts";
 import type { PinnableTool } from "../../core/src/pinning/manifest.ts";
 import type { CallContext } from "../../core/src/transport/registry.ts";
 
@@ -39,11 +39,11 @@ export function toolNamed(tools: readonly PinnableTool[], name: string): Pinnabl
 }
 
 /** A cage built from the tool's own pinned domain and class, as a node builds one for a call. */
-export function cageFor(tool: PinnableTool, service?: SystemdBinding, calls: ServiceCall[] = []): RecordingCage {
+export function cageFor(tool: PinnableTool, service?: SystemdBinding): RecordingCage {
   const domain = parseDomain(tool.capability.containment_domain);
   const policy = cagePolicy(tool.capability.capability_class);
   const effects = service === undefined ? undefined : withService(systemdService(service, policy, domain.services));
-  return new RecordingCage(domain, effects, undefined, undefined, policy, (c) => calls.push(c));
+  return new RecordingCage(domain, effects, undefined, undefined, policy);
 }
 
 /** Calls a tool's handler directly with a cage, as dispatch would after validating the arguments. */

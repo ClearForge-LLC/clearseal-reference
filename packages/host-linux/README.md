@@ -152,5 +152,4 @@ verifies the log against what that socket received.
 | `src/files.ts` | `file.read`, `file.create`, `dir.list` | the fence through the core's cage; create-only (CAP-4, CAP-5) |
 | `src/services.ts` | `service.status`, `service.journal`, `service.restart` | N7; SYS-1, SYS-8, SYS-10 through `cage.service` |
 | `src/config.ts` | the configuration schema and the settings | N4: a configuration outside the schema refuses start |
-| `src/tools.ts` | the tools for a set of settings | N1 |
 | `src/index.ts` | the public entry: `definitions` and `configSchema` | N1: the supply boundary |

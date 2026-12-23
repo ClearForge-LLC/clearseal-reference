@@ -53,11 +53,7 @@ export function unitOf(args: Record<string, unknown>, units: readonly string[]):
 }
 
 /** The handle the cage resolved for a unit. */
-async function handleOf(cage: { service(name: string): Promise<unknown> }, unit: string): Promise<UnitHandle> {
-  const handle = (await cage.service(unit)) as Partial<UnitHandle> | null;
-  if (handle === null || typeof handle !== "object" || typeof handle.show !== "function") throw new Error(`no service handle for ${unit}`);
-  return handle as UnitHandle;
-}
+const handleOf = async (cage: { service(name: string): Promise<unknown> }, unit: string): Promise<UnitHandle> => (await cage.service(unit)) as UnitHandle;
 
 /** A unit list as a containment domain: in canonical order (A7: sorted by UTF-16 code unit), as the core parses one.
  *  The list has no repeat (`unitList`). */
