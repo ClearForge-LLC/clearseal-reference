@@ -111,14 +111,16 @@ operator's files are containment's CNT-12.
     modules loaded. The cage hands a handler none of the four prototypes (SYS-21); this is the second layer.
   - **freezes the stream handles' prototypes** (CSR-WO-3004a round 2, FEEDBACK F114): the TCP handle's prototype and its
     bases (the stream wrap, the handle wrap, the async wrap), which every connection, pipe and terminal of the process
-    shares, and a pipe's or a terminal's own where standard output or error is one. A live handle that reached edition
+    shares; the pipe handle's own; and a terminal's own where standard output or error is one. A live handle that reached edition
     code could otherwise replace the reads and writes of every other connection, the node's own clients' and the audit
     stream's included. The TCP chain is reached by a connection asked for and destroyed in the same turn: Node dials on
     the next tick, so nothing is dialled (measured with a counting loopback listener, with and without the permission
-    model; `process.binding` is refused under it). The cage hands a handler no handle (containment/RULES.md SYS-22);
-    this is the second layer. **Limit, stated:** where neither standard stream is a pipe or a terminal, that kind's own
-    prototype (its `open`, `bind`, `listen`, `connect` or window-size methods) is not reached; the bases it shares with
-    TCP are.
+    model; `process.binding` is refused under it). The pipe handle comes from a connection to a path that is no string:
+    Node makes the handle, then refuses the path before any socket is made (measured: no socket, connect or bind call,
+    with and without the permission model). The cage hands a handler no handle (containment/RULES.md SYS-22); this is
+    the second layer. **Limit, stated:** where neither standard stream is a terminal, a terminal's own prototype (its
+    window-size and raw-mode methods) is not reached, since no terminal handle can be made without one; the bases it
+    shares are.
   - **freezes the prototypes the permitted globals' instances lead to** (round 2, FEEDBACK F115): `permittedInstances`
     builds one or more instances of each class `GLOBAL_CLASSES` names, and objects their methods answer (a blob's
     stream, a segmenter's segments and their iterator, a byte stream's reader and request, the web iterators, keys of
@@ -126,7 +128,9 @@ operator's files are containment's CNT-12.
     getter on the chain answers it, to a depth of four. Every prototype met is frozen, with its override accessors first.
     A name `GLOBAL_CLASSES` gains must be in `permittedInstances` or in `NO_INSTANCE`, with why (a committed test holds
     the two tables to cover it exactly). A sweep of the test's own, over two separate builds, finds no prototype both
-    builds share unfrozen after the lockdown; the same sweep finds 121 in a process not locked down. **Limits, stated:**
+    builds share unfrozen after the lockdown; the same sweep finds 121 in a process not locked down. It adds about
+    27 ms to a cold start (measured: 18 ms building the instances, 9 ms walking them, 131 prototypes reached). **Limits,
+    stated:**
     what a method answers is swept only where the recipes call it; a prototype a fresh result makes for itself (a
     `URLPattern` match's groups) is that result's alone and is not counted; the walk stops at depth four.
   - **closes the global object's symbol-keyed bindings** (R12-2): each configurable one but the tag is deleted, and each

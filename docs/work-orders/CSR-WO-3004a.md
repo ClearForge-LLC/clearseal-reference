@@ -1,9 +1,11 @@
 # CSR-WO-3004a — Copies at the cage's native boundary, frozen data back
 
-> **Status: built and parked (FEEDBACK §21).** Started on the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`)
+> **Status: round 2 built and parked (FEEDBACK §22); round 1 in §21.** Started on the gate's go of 2026-12-22, after PR #167 (`CSR-WO-3004`)
 > merged. It is that work order's thirteenth round, run as a work order of its own. No release until it lands. Its
 > adversarial pass found that the lockdown alone did not hold the class against Node's own asynchronous work (F106);
-> the gate ruled the consumers deleted and the inventory made fail-closed, which item 4 builds.
+> the gate ruled the consumers deleted and the inventory made fail-closed, which item 4 builds. A fifth outside review
+> of round 1's head found a close that handed the live socket back (F114, Critical) and prototypes only the permitted
+> globals' instances reach left unfrozen (F115, Low); the gate approved round 2 (item 5) with a stopping rule of its own.
 >
 > **Security-critical.** It changes what crosses the cage's boundary in both directions. The architect reviews it, and
 > an external red team runs before merge.
@@ -46,9 +48,18 @@ core's own classes.
    refuses a start holding a global it does not class. A test measures every global classed as taking bytes. **What
    edition authors lose, stated:** compression of any kind, and `ArrayBuffer`'s `transfer` and
    `transferToFixedLength`; a global a later Node adds is unavailable, and stops the start, until it is classed.
+5. **One check on every value the cage hands (round 2, SYS-22; F114, F115, F109).** The core mints what it hands, and
+   one check, at every path a value takes to a handler, passes a primitive or a value the core minted: a frozen record
+   or array of the plain prototypes, a frozen function, or a copy of bytes the cage allocated; anything else is withheld with a frozen
+   refusal and the node's row. Every close settles with nothing. **Second layers (NODE-3):** the lockdown freezes the
+   stream handles' prototypes, and the prototypes the permitted globals' instances lead to, checked by a committed
+   sweep. F109 is built. **What edition authors lose, stated:** a file read's `buffer` echo; a supplied service
+   effect must answer a handle the core minted (F116).
 
 ## Passes
 
 Reproductions of both findings as committed tests, each layer proven with the other taken away; deletion rows for
 every guard this changes; an adversarial pass and a reduction pass; FEEDBACK §21 as §20 is, whose first table lists, for each cage
-method, what it gives Node's work and what it gives back.
+method, what it gives Node's work and what it gives back. Round 2: the outside review's reproductions as committed
+tests, a walk over every method's answer and a structural test of every path out, its rows, and FEEDBACK §22 in §21's
+shape, whose first table lists every path a value takes to a handler.
