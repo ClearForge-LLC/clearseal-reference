@@ -24,7 +24,7 @@ import { characters, checkPromptArguments, decodeValue, fixedRefusal, handlerArg
 import type { CallContext, ContentBlock, PromptResult, RegisteredTemplate, ResourceResult, ToolRegistry, ToolResult, ValidationVerdict } from "./registry.ts";
 import { argumentsDigest, openState, sealState, type StateBinding } from "./request-state.ts";
 import { ValidationTimeout } from "./schema-pool.ts";
-import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse } from "../containment/cage.ts";
+import { type Cage, type CageFactory, type Reach, RecordingCage, type RevokedUse, type ShortWrite } from "../containment/cage.ts";
 import { cageFacade, type Facade } from "../containment/facade.ts";
 import { applyOwn, clearTimeoutOwn, freezeOwn, frozenCopyOwn, handedSignalOwn, isPromiseOwn, jsonParseOwn, jsonStringifyOwn, methodOf, monotonicNowOwn, nullObject, PromiseOwn, queueMicrotaskOwn, raceOwn, setTimeoutOwn, thenOwn, timerHolds } from "../containment/own.ts";
 import type { ServiceCall } from "../containment/systemd.ts";
@@ -126,12 +126,17 @@ export async function dispatch(classified: Classified, ctx: DispatchContext): Pr
     const json = JSON.stringify(body);
     if (Buffer.byteLength(json) > ctx.limits.maxResultBytes) {
       ctx.audit("result-over-cap", { method: request.method, limit: ctx.limits.maxResultBytes });
+      writeHeldRow(ctx, true);
       throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
     }
+    writeHeldRow(ctx, false);
     return { kind: "result", body, json };
   } catch (err) {
     if (err instanceof Refusal) return { kind: "refused", refusal: statusForEra(era, err), id: request.id };
     throw err;
+  } finally {
+    // A request refused after its handler answered (its result's shape, say) keeps the row its handler's outcome gave.
+    writeHeldRow(ctx, false);
   }
 }
 
@@ -652,8 +657,26 @@ async function runHandler(target: Target, args: Record<string, unknown>, callCtx
     }
     return result;
   } finally {
-    ctx.audit(target.row, { ...target.subject, outcome: outcome.value, args: argsDigest });
+    const row = (overCap: boolean): void => {
+      ctx.audit(target.row, { ...target.subject, outcome: overCap ? "result-over-cap" : outcome.value, args: argsDigest });
+    };
+    // Round 3 (F120): a call answered with a result is recorded once its whole reply is measured (dispatch), so a reply
+    // refused for its size has a row that says so. Every other outcome is final here.
+    if (outcome.value === "ok" || outcome.value === "tool-error") HELD_ROWS.set(ctx, row);
+    else row(false);
   }
+}
+
+/** Round 3 (F120): the tool-call row of a request whose result is answered, written once dispatch has measured its
+ *  reply. Keyed by the request's context, which is made for one request alone. */
+const HELD_ROWS = new WeakMap<DispatchContext, (overCap: boolean) => void>();
+
+/** Writes the request's held row, if it holds one; `overCap`: its reply was refused for its size. */
+function writeHeldRow(ctx: DispatchContext, overCap: boolean): void {
+  const row = HELD_ROWS.get(ctx);
+  if (row === undefined) return;
+  HELD_ROWS.delete(ctx);
+  row(overCap);
 }
 
 async function runHandlerOnce(target: Target, args: Record<string, unknown>, callCtx: Omit<CallContext, "signal">, ctx: DispatchContext, outcome: { value: string }, facade: Facade, end: () => void): Promise<unknown> {
@@ -804,6 +827,17 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
   if (refusal !== undefined) {
     outcome.value = "containment-refused";
     throw refusal;
+  }
+  // Round 3 (F117): an append a native write took short fails the call, whatever the handler did with its rejection:
+  // part of a record is in the file, and the rest was never written. Each has its row, the call's own.
+  const short = RecordingCage.shortWrites(cageOfCall);
+  if (short.length > 0) {
+    outcome.value = "short-write";
+    for (let i = 0; i < short.length; i++) {
+      const { kind, op, wrote, asked } = short[i] as ShortWrite;
+      ctx.audit("cage-short-write", { ...target.subject, kind, op, wrote, asked });
+    }
+    throw audited(new Refusal(500, INTERNAL_ERROR, "A write to a file opened for append was short: part of it is in the file, the rest is not, and the call failed"));
   }
   if (failed === undefined && result !== undefined) {
     if (result.refused === undefined) return result.value;

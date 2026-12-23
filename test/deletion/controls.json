@@ -15210,7 +15210,7 @@
         "R8: a copy made by transfer, a stream built from the file, and the prototype's write while a long read is in flight write nothing after the run; the late uses are refused and fail the tool",
         "R8: what one tool kept from its run writes nothing into its domain from another tool's run: the copy was never made, and the kept file is refused",
         "R8-5: a handler finds no native handle on what it holds, so none can be moved away before the run's end, and the end never aborts the process",
-        "R8: through dispatch, a copy made by transfer, a stream, and the prototype's write while a long read is in flight write nothing after the call; the file's own late write and the read are the node's cage-revoked rows",
+        "R8: through dispatch, a copy made by transfer, a stream, and the prototype's write while a long read is in flight write nothing after the call; the read, waited for, ends within the call (round 3), and the file's own late write is the node's cage-revoked row",
         "R8: tool B writes nothing into tool A's domain through what A kept from its call: the copy was never made, and B's write through A's file is refused and is the node's cage-revoked row"
       ],
       "stub": "stubs/cage-gives-no-handle.patch"
@@ -19057,7 +19057,7 @@
         "packages/core/test/containment/crossing.test.ts"
       ],
       "mustFail": [
-        "a connection's read answers a Uint8Array of the cage's own, not Node's Buffer chunk"
+        "a connection's read answers a Buffer of the cage's own, as readFile does (round 3, F119), never Node's chunk"
       ]
     },
     {

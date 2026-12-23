@@ -215,17 +215,22 @@ void describe("CSR-WO-3004a R13-1 (SYS-20): every cage method gives native work 
     assert.ok(got.every((x) => x === 0x66), "the bytes written are the view's as the call found them");
   });
 
-  void it("a connection's read answers a Uint8Array of the cage's own, not Node's Buffer chunk", async () => {
-    const echo = createServer((s) => s.end("hello"));
-    await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", resolve));
-    const port = (echo.address() as AddressInfo).port;
-    const cage = new RecordingCage(parseDomain([`host:${HOST}`]), { ...effects([]), connect: () => new Promise((resolve) => { const s = netConnect(port, "127.0.0.1"); s.once("connect", () => resolve(s)); }) }, undefined, undefined, cagePolicy("read_only"));
+  void it("a connection's read answers a Buffer of the cage's own, as readFile does (round 3, F119), never Node's chunk", async () => {
+    // A peer that sends nothing: the one chunk is the test's own, put back on the socket before the cage reads it, so the
+    // test holds Node's chunk and can tell a copy from it.
+    const quiet = createServer(() => undefined);
+    await new Promise<void>((resolve) => quiet.listen(0, "127.0.0.1", resolve));
+    const port = (quiet.address() as AddressInfo).port;
+    const nodes = Buffer.from("hello");
+    const cage = new RecordingCage(parseDomain([`host:${HOST}`]), { ...effects([]), connect: () => new Promise((resolve) => { const s = netConnect(port, "127.0.0.1"); s.once("connect", () => { s.unshift(nodes); resolve(s); }); }) }, undefined, undefined, cagePolicy("read_only"));
     const socket = await cage.connect(HOST, 1);
     const chunk = await socket.read();
     await socket.close();
-    await new Promise<void>((resolve) => echo.close(() => resolve()));
-    assert.ok(chunk !== null && Object.getPrototypeOf(chunk) === Uint8Array.prototype, "a plain Uint8Array: Node's chunks are Buffers");
-    assert.equal(Buffer.from(chunk).toString(), "hello");
+    nodes.fill(0x21);
+    await new Promise<void>((resolve) => quiet.close(() => resolve()));
+    assert.ok(Buffer.isBuffer(chunk), "a Buffer, as readFile answers");
+    assert.ok(chunk !== nodes && chunk.buffer !== nodes.buffer, "not Node's chunk, nor a view of its memory");
+    assert.equal(chunk.toString("utf8"), "hello", "the bytes as read, whatever happens to Node's chunk after");
   });
 
   void it("red-proof (RT12-1): the red team's tools, served by a node of the core's over HTTP with every pool thread busy, write and read only their own bytes on every detaching route", async () => {
