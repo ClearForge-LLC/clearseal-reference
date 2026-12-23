@@ -1144,8 +1144,11 @@ function fixGlobals(names: readonly string[]): string[] {
  * terminal of the process shares: a live handle that reached edition code could otherwise replace a read or a write
  * for all of them. The TCP chain comes from a connection asked for and destroyed in the same turn, before Node dials
  * (it dials on the next tick; measured with a counting loopback listener: none). Its bases (the stream wrap, the
- * handle wrap and the async wrap) are the pipe's and the terminal's too. A pipe's and a terminal's own prototype come
- * from standard output and error where they are one; where neither is, that prototype is not reached (a stated limit).
+ * handle wrap and the async wrap) are the pipe's and the terminal's too. A pipe's own comes from a connection to a path
+ * that is no string: Node makes the pipe handle, then refuses the path before any socket is made (measured with
+ * strace: no socket, connect or bind call, with and without the permission model). A terminal's own prototype comes
+ * from standard output or error where one is a terminal; where neither is, it is not reached (a stated limit: no
+ * terminal handle can be made without one).
  */
 export function streamHandlePrototypes(): object[] {
   const out: object[] = [];
@@ -1161,6 +1164,15 @@ export function streamHandlePrototypes(): object[] {
   const tcp = probe._handle;
   probe.destroy();
   add(tcp);
+  const pipeProbe = new Socket() as unknown as { connect: (o: { path: unknown }) => unknown; destroy: () => unknown; _handle: unknown };
+  try {
+    pipeProbe.connect({ path: 1 });
+  } catch {
+    // ERR_INVALID_ARG_TYPE, thrown once the pipe handle exists: what the probe is for.
+  }
+  const pipe = pipeProbe._handle;
+  pipeProbe.destroy();
+  add(pipe);
   add((processModule.stdout as unknown as { _handle?: unknown })._handle);
   add((processModule.stderr as unknown as { _handle?: unknown })._handle);
   return out;
