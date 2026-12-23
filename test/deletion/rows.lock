@@ -1291,3 +1291,4 @@ dispatch-row-flushed
 cage-operation-refused-at-end
 dispatch-short-write-row
 dispatch-short-write-limit
+deletion-baseline-own-limit

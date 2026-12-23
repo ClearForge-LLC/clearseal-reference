@@ -3007,12 +3007,13 @@ Changed elsewhere:
 
 ### 23.3 Deletion rows
 
-Twelve new rows, one per guard this round adds:
+Thirteen new rows, one per guard this round adds:
 - F117: `cage-append-one-write`, `cage-append-bound`, `cage-append-short`, `cage-short-recorded`,
   `dispatch-short-write`, `dispatch-short-write-row` (F124), `dispatch-short-write-limit` (F125).
 - F118: `cage-operation-refused-at-end`.
 - F119: `cage-socket-read-buffer`.
 - F120: `dispatch-row-held`, `dispatch-row-over-cap`, `dispatch-row-flushed`.
+- The job itself (§23.6): `deletion-baseline-own-limit`.
 
 `cage-operation-refused-at-end` takes two layers: a step after the end is refused as it starts and, if it was in
 flight, as it settles, and either alone stops the operation, so a stub deleting one leaves the limit test green
@@ -3084,4 +3085,21 @@ ones · 1 protected kept · 0 findings below
   suites; `scripts/check.mjs` (node, typecheck, lint, build, the coverage gate and every suite, capped): 22 steps, each
   exited 0; 149 test files, 2261 tests passed, 7 skipped as declared.
 - Deletion rows: §23.3. The leak gate, `--tree` and `--history`: clean.
-- CI: on the pull request.
+- CI on `f874fa2`, run 51272891851: 31 of 33 jobs passed. `control-deletion shard 1/22` timed out in its baseline
+  (`BASELINE timed out after 240000 ms`), on the run and on the architect's re-run of that job; the aggregate job
+  failed with it.
+- **The shard's baseline, measured.** The cause was the runner, not a test:
+  - Run as CI runs it, the shard's baseline is green in 99 s on both `f874fa2` and `212e7b2`, and the three files the
+    round changed take 13.8, 1.9 and 2.6 s against 13.3, 1.9 and 2.6 s on `212e7b2`. That run is
+    `control-deletion.mjs --shard 1/22` in clean checkouts with `npm ci --ignore-scripts`, the build,
+    `NODE_DISABLE_COMPILE_CACHE=1`, and four cores.
+  - On the hosted runners, between round 2's run and this one, every shard's baseline moved 0.68x to 1.50x, both ways.
+  - The shard's 49 files slowed 1.40x to 1.67x each in the `test` job (252.5 s to 376.3 s), untouched files as much as
+    the changed one.
+  - The round's own test files passed in the other 21 shards' baselines.
+  - The heaviest shard's baseline, 166 s in round 2, crossed the 240 s that a single row's tests run under.
+- **The gate, as the architect ruled.** A shard's baseline runs every test file of its rows in one process, so it has
+  a limit of its own, `BASELINE_TIMEOUT_MS`, twice a row's, which stays 240 s. A hang still ends the shard. The change
+  comes with a test, which fails on the old runner by assertion, and the row `deletion-baseline-own-limit`, which goes
+  red with the other four rows over the runner.
+- CI on the head: on the pull request, reported with the park.

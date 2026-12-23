@@ -20275,6 +20275,21 @@
       "mustFail": [
         "F117 (review, F125): a call that appended short and then holds past its limit is the limit's: its signal is aborted, its outcome handler-timeout, and the short append still has its row"
       ]
+    },
+    {
+      "id": "deletion-baseline-own-limit",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3004a round 3: a shard's baseline runs under its own limit, twice a row's, since it runs every file of the shard's rows in one process",
+      "touches": [
+        "scripts/control-deletion.mjs"
+      ],
+      "stub": "stubs/deletion-baseline-own-limit.patch",
+      "tests": [
+        "packages/core/test/tooling/deletion-baseline.test.ts"
+      ],
+      "mustFail": [
+        "the baseline runs a whole shard's files under its own limit, twice a row's; each row keeps a row's"
+      ]
     }
   ]
 }
