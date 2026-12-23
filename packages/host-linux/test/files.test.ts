@@ -60,10 +60,10 @@ void describe("CSR-WO-3000 §2: the file tools under the root", () => {
     await assert.rejects(call(toolNamed(tools, "dir.list"), { path: "inlink" }), refusedByCage, "CNT-14: no link at the leaf");
   });
 
-  void it("'..', an absolute path, a '.' segment and an empty one are refused by the handler before any reach, as the pinned schema refuses them", { skip: ONLY_LINUX }, async () => {
+  void it("'..', an absolute path, a '.' segment, an empty one, a blank and an over-long path are refused by the handler before any reach, as the pinned schema refuses them", { skip: ONLY_LINUX }, async () => {
     const { tools } = planted();
     for (const name of ["file.read", "file.create", "dir.list"]) {
-      for (const path of ["../outside/secret.txt", "sub/../../outside/secret.txt", "/etc/passwd", "sub//f.txt", "./notes.txt", "sub/", ""]) {
+      for (const path of ["../outside/secret.txt", "sub/../../outside/secret.txt", "/etc/passwd", "sub//f.txt", "./notes.txt", "sub/", "", "a b", "a".repeat(1025)]) {
         const tool = toolNamed(tools, name);
         const cage = cageFor(tool);
         await assert.rejects(call(tool, { path, text: "x" }, cage), /not a path relative to the root/, `${name} ${path}`);
@@ -72,13 +72,18 @@ void describe("CSR-WO-3000 §2: the file tools under the root", () => {
     }
   });
 
-  void it("file.create never overwrites: a path in use is refused and its file unchanged; a missing directory is refused", { skip: ONLY_LINUX }, async () => {
+  void it("file.create never overwrites: a path in use is refused and its file unchanged; a missing directory and an over-long text are refused", { skip: ONLY_LINUX }, async () => {
     const { root, tools } = planted();
     const r = await call(toolNamed(tools, "file.create"), { path: "notes.txt", text: "overwritten" });
     assert.ok(r.isError && /already exists/.test(r.text), r.text);
     assert.equal(readFileSync(`${root}/notes.txt`, "utf8"), "hello");
     const missing = await call(toolNamed(tools, "file.create"), { path: "nodir/x.txt", text: "x" });
     assert.ok(missing.isError && /does not exist/.test(missing.text), missing.text);
+    // A text over the bound is refused by the handler too, before anything is created.
+    const create = toolNamed(tools, "file.create");
+    const cage = cageFor(create);
+    await assert.rejects(call(create, { path: "long.txt", text: "x".repeat(256 * 1024 + 1) }, cage), /not a text/);
+    assert.deepEqual(cage.reached(), []);
   });
 
   void it("file.read refuses a file over 256 KiB and one that is not UTF-8; a missing file or directory is refused by name", { skip: ONLY_LINUX }, async () => {

@@ -32,7 +32,7 @@ void describe("CSR-WO-3000: the tools and their tags", () => {
     assert.deepEqual(definitions({ HOSTLINUX_RESTART_UNITS: "web.service" }).map((t) => t.name).slice(7), ["service.restart"]);
   });
 
-  void it("each tool's class and domain: single-file /proc roots, the fenced root, and each unit list as its tools' svc: domain, every domain in canonical order", () => {
+  void it("each tool's class, flags and domain: single-file /proc roots, the fenced root, and each unit list as its tools' svc: domain, every domain in canonical order", () => {
     for (const t of ALL) assert.deepEqual(parseDomain(t.capability.containment_domain).entries, t.capability.containment_domain, t.name);
     const tags = Object.fromEntries(definitions({ ...UNITS, HOSTLINUX_ROOT: "/srv/files" }).map((t) => [t.name, [t.capability.capability_class, t.capability.containment_domain]]));
     assert.deepEqual(tags, {
@@ -46,6 +46,20 @@ void describe("CSR-WO-3000: the tools and their tags", () => {
       "service.status": ["read_only", ["svc:db.service", "svc:web.service"]],
       "service.journal": ["read_only", ["svc:db.service", "svc:web.service"]],
       "service.restart": ["state_change", ["svc:web.service"]],
+    });
+    // What each tool's output carries: text another party wrote (untrusted), and what may hold secrets (privacy).
+    const flags = Object.fromEntries(ALL.map((t) => [t.name, [t.capability.untrusted_input_facing, t.capability.privacy_sensitive, t.capability.elevated]]));
+    assert.deepEqual(flags, {
+      "host.status": [false, false, false],
+      "network.summary": [false, false, false],
+      "disk.mounts": [true, false, false],
+      "process.list": [true, true, false],
+      "file.read": [true, true, false],
+      "file.create": [false, false, false],
+      "dir.list": [true, false, false],
+      "service.status": [false, false, false],
+      "service.journal": [true, true, false],
+      "service.restart": [false, false, false],
     });
     assert.equal(toolNamed(ALL, "file.create").capability.recoverability_basis, "create-only: a call adds a new file and never overwrites or removes one");
   });
@@ -83,9 +97,11 @@ void describe("CSR-WO-3000 §2: the pinned input schemas", () => {
     for (const name of ["file.read", "file.create", "dir.list"]) {
       const tool = toolNamed(ALL, name);
       const extra = name === "file.create" ? { text: "x" } : {};
-      for (const path of ["..", ".", "../etc/passwd", "a/..", "a/../b", "a/./b", "/etc/passwd", "a//b", "a/", "", "a b", "a\\b"]) assert.equal(accepts(tool, { path, ...extra }), false, `${name} ${JSON.stringify(path)}`);
-      for (const path of ["a", "reports/today.txt", ".profile", "...", "a..b", "x/.hidden/y"]) assert.equal(accepts(tool, { path, ...extra }), true, `${name} ${JSON.stringify(path)}`);
+      for (const path of ["..", ".", "../etc/passwd", "a/..", "a/../b", "a/./b", "/etc/passwd", "a//b", "a/", "", "a b", "a\\b", "a".repeat(1025)]) assert.equal(accepts(tool, { path, ...extra }), false, `${name} ${JSON.stringify(path)}`);
+      for (const path of ["a", "reports/today.txt", ".profile", "...", "a..b", "x/.hidden/y", "a".repeat(1024)]) assert.equal(accepts(tool, { path, ...extra }), true, `${name} ${JSON.stringify(path)}`);
     }
+    assert.equal(accepts(toolNamed(ALL, "file.create"), { path: "a", text: "x".repeat(256 * 1024) }), true);
+    assert.equal(accepts(toolNamed(ALL, "file.create"), { path: "a", text: "x".repeat(256 * 1024 + 1) }), false);
   });
 
   void it("a unit is drawn from the tool's own list: another unit, a case or suffix variant, an option or a template instance is refused", () => {

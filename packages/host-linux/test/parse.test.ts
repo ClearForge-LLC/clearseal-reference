@@ -8,7 +8,7 @@ import { parseMountinfo } from "../src/disk.ts";
 import { parseLoadavg, parseMeminfo, parseUptime } from "../src/host.ts";
 import { addressOf, parseNetDev, parseSockets } from "../src/network.ts";
 import { parseStatus, pidsOf } from "../src/processes.ts";
-import { bounded, counter, decimal, hexValue, wholeNumber } from "../src/read.ts";
+import { bounded, counter, decimal, hexValue, readKernelText, wholeNumber } from "../src/read.ts";
 
 void describe("FEEDBACK §0.4: numbers from kernel text", () => {
   void it("a decimal is read only in the kernel's form; anything else fails, naming the field", () => {
@@ -33,6 +33,25 @@ void describe("FEEDBACK §0.4: numbers from kernel text", () => {
     assert.equal(wholeNumber(undefined, 1, 10, 5, "n"), 5);
     assert.equal(wholeNumber(10, 1, 10, 5, "n"), 10);
     for (const bad of [0, 11, 1.5, "3", Number.NaN, Number.POSITIVE_INFINITY, null]) assert.throws(() => wholeNumber(bad, 1, 10, 5, "n"), /n: a whole number from 1 to 10/, String(bad));
+  });
+
+  void it("a kernel file larger than its bound fails the call, never answers part of it; the file is closed either way", async () => {
+    /** A cage whose one file holds `size` bytes, handed out in reads of at most 4 KiB, as /proc hands them out. */
+    const cageOf = (size: number) => {
+      const state = { closed: 0 };
+      const file = { offset: 0, read: (buf: Buffer, at: number, length: number) => {
+        const n = Math.min(length, 4096, size - file.offset);
+        buf.fill(0x61, at, at + n);
+        file.offset += n;
+        return Promise.resolve({ bytesRead: n });
+      }, close: () => ((state.closed += 1), Promise.resolve()) };
+      return { state, cage: { open: () => Promise.resolve(file) } as never };
+    };
+    const exact = cageOf(10_000);
+    assert.equal((await readKernelText(exact.cage, "/proc/x", 10_000)).length, 10_000);
+    const over = cageOf(10_001);
+    await assert.rejects(readKernelText(over.cage, "/proc/x", 10_000), /\/proc\/x is larger than 10000 bytes/);
+    assert.deepEqual([exact.state.closed, over.state.closed], [1, 1]);
   });
 
   void it("a bounded list keeps the first items and says how many there were", () => {
