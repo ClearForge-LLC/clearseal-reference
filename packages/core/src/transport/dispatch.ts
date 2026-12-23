@@ -129,13 +129,13 @@ export async function dispatch(classified: Classified, ctx: DispatchContext): Pr
       writeHeldRow(ctx, true);
       throw audited(new Refusal(500, INTERNAL_ERROR, `The result exceeds ${String(ctx.limits.maxResultBytes)} bytes and was not sent`));
     }
-    writeHeldRow(ctx, false);
     return { kind: "result", body, json };
   } catch (err) {
     if (err instanceof Refusal) return { kind: "refused", refusal: statusForEra(era, err), id: request.id };
     throw err;
   } finally {
-    // A request refused after its handler answered (its result's shape, say) keeps the row its handler's outcome gave.
+    // A reply sent, or a request refused after its handler answered (its result's shape, say): the row its handler's
+    // outcome gave.
     writeHeldRow(ctx, false);
   }
 }

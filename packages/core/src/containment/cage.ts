@@ -16,6 +16,7 @@ import { inCall } from "./call.ts";
 import { admitted, appendOwn, applyOwn, errorOf, freezeOwn, handedCall, handedClass, handedError, holdsOwn, isSafeIntegerOwn, methodOf, mintedBytes, mintedList, mintedRecord, nullObject, plainRecord, PromiseOwn, StringOwn, thenOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation, ServiceTrack } from "./systemd.ts";
 import { within } from "./within.ts";
+import { DEFAULT_LIMITS } from "../transport/config.ts";
 
 // Captured at load, before any test shim patches fs: the cage's own checks are not reaches.
 const lstatOwn = lstatSync;
@@ -323,9 +324,9 @@ export interface CageSocket {
 /** SYS-14 (R8): the most bytes one step of readFile or writeFile reads or writes. */
 const STEP_BYTES = 65536;
 
-/** Round 3 (F117): the most bytes one append writes, as one native write: the default request body cap (transport's
- *  DEFAULT_LIMITS.maxBodyBytes), which the cage does not see as configured. */
-const APPEND_BYTES = 1024 * 1024;
+/** Round 3 (F117): the most bytes one append writes, as one native write: the default request body cap, since the cage
+ *  does not see the node's configured limits. */
+const APPEND_BYTES = DEFAULT_LIMITS.maxBodyBytes;
 
 export interface Cage {
   open(path: string, mode?: string): Promise<CageFile>;
