@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import { parseDomain } from "../../core/src/containment/domain.ts";
+import { type CageFactory, type CagePolicy, recordingCageFactory } from "../../core/src/containment/cage.ts";
+import { type Domain, parseDomain } from "../../core/src/containment/domain.ts";
 import { buildManifest } from "../../core/src/pinning/manifest.ts";
 import { PinGate } from "../../core/src/pinning/gate.ts";
 import { builtEdition, editionSettings, readEditionConfig } from "../../core/src/node/start.ts";
@@ -21,6 +22,10 @@ import { toolNamed } from "./helpers.ts";
 const REPO = join(import.meta.dirname, "..", "..", "..");
 const UNITS = { HOSTLINUX_UNITS: "web.service,db.service", HOSTLINUX_RESTART_UNITS: "web.service" };
 const ALL = definitions(UNITS);
+
+/** A cage factory with no systemd binding: a registry built with the core's default opens the real binding when a tool
+ *  pins an svc: unit, which refuses off a systemd host before any rule under test, and is never opened here. */
+const NO_BINDING = (d: Domain, p: CagePolicy): CageFactory => recordingCageFactory(d, p);
 
 /** A tool's pinned input schema, compiled by the core's own validator. */
 const accepts = (tool: PinnableTool, args: Record<string, unknown>): boolean => compileSchema(tool.inputSchema)(args);
@@ -86,15 +91,15 @@ void describe("CSR-WO-3000: the tools and their tags", () => {
   });
 
   void it("service.restart is refused at construction where no approval backend is configured (CAP-7); the tools that need none are served", () => {
-    assert.throws(() => pinForTest(ALL, compileSchema, DEFAULT_LIMITS), /service\.restart.*elevated requires an approval backend; none is configured/);
-    assert.doesNotThrow(() => pinForTest(definitions({ HOSTLINUX_UNITS: "web.service" }), compileSchema, DEFAULT_LIMITS));
+    assert.throws(() => pinForTest(ALL, compileSchema, DEFAULT_LIMITS, true, { cageFor: NO_BINDING }), /service\.restart.*elevated requires an approval backend; none is configured/);
+    assert.doesNotThrow(() => pinForTest(definitions({ HOSTLINUX_UNITS: "web.service" }), compileSchema, DEFAULT_LIMITS, true, { cageFor: NO_BINDING }));
   });
 
   void it("a planted arbitrary_exec tool beside the edition's is refused at construction: by the exec switch, and with it off by its domain", () => {
     const exec: PinnableTool = { ...toolNamed(ALL, "service.restart"), name: "host.exec", capability: { ...toolNamed(ALL, "service.restart").capability, capability_class: "arbitrary_exec", containment_domain: null } };
-    assert.throws(() => pinForTest([...ALL, exec], compileSchema, DEFAULT_LIMITS, true, { execToolsForbidden: true, approvalBackend: "configured" }), /tool "host\.exec": arbitrary_exec is refused while EXEC_TOOLS_FORBIDDEN is on \(N7\)/);
+    assert.throws(() => pinForTest([...ALL, exec], compileSchema, DEFAULT_LIMITS, true, { execToolsForbidden: true, approvalBackend: "configured", cageFor: NO_BINDING }), /tool "host\.exec": arbitrary_exec is refused while EXEC_TOOLS_FORBIDDEN is on \(N7\)/);
     const contained = { ...exec, capability: { ...exec.capability, containment_domain: ["svc:web.service"] } };
-    assert.throws(() => pinForTest([...ALL, contained], compileSchema, DEFAULT_LIMITS, true, { execToolsForbidden: false, approvalBackend: "configured" }), /tool "host\.exec": arbitrary_exec is refused a containment domain \(N7\)/);
+    assert.throws(() => pinForTest([...ALL, contained], compileSchema, DEFAULT_LIMITS, true, { execToolsForbidden: false, approvalBackend: "configured", cageFor: NO_BINDING }), /tool "host\.exec": arbitrary_exec is refused a containment domain \(N7\)/);
   });
 });
 

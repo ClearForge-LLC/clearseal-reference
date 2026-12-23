@@ -180,7 +180,8 @@ green). No test shows, restarts or reads a real unit.
 ## 4. Deletion rows
 
 Twenty-eight rows (`hostlinux-*`), one hunk each, generated from the committed source and built in a scratch worktree
-before running. Every row went red by assertion under its stub, with every named test red (27 at one, one at two).
+before running. Every row went red by assertion under its stub, with every named test red (26 rows name one test,
+two name two).
 They cover: the path schema's three parts and the handler's three re-checks; create-only; `file.create`'s text bound;
 `file.read`'s bound; the one answer bound; the kernel-file bound; the unit enum and its re-check; the journal's untrusted
 tag; no `arbitrary_exec`; `service.restart` elevated; the strict decimal, counter and hex parsers; the number re-check;
@@ -211,6 +212,11 @@ Critical, High or Medium. Its Lows are F3 (reproduced), F4 (reproduced), F5 (rep
 - **Secrets:** a process with a secret in its arguments and environment never showed it; a process naming itself with
   a forged `Uid:` line got no field in (the kernel escapes it).
 Not testable here: bind mounts (no user namespaces), FUSE stalls, `hidepid=1`, real systemd.
+
+**What neither review saw.** Both reviews ran while the tree moved. The attacker did not probe the approval path of
+the elevated restart (F2), and the fixes for F4, F5 and F6 landed after both reviews; each has its own tests and rows,
+but no second adversarial run covered them. The external red team, which the gate calls before merge, starts from
+this list.
 
 ## 6. Change review
 
