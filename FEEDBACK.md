@@ -382,6 +382,17 @@ pass's documentation items were already fixed on the head it did not see.
 | F114 | **The fifth outside review of PR 168's head.** A connection's close resolved with what its shut step returned, and a socket's destroy returns the live socket, so a handler held Node's socket: it could reconnect outside its domain and reach the stream-handle prototypes every connection shares | `containment/cage.ts` | Critical; **fixed in CSR-WO-3004a round 2** | Every close settles with nothing; one gate on every value the cage hands (SYS-22); the lockdown freezes the stream-handle prototypes (NODE-3) | — |
 | F115 | **The same review.** Prototypes reachable only from instances of the permitted globals' classes were left unfrozen | `node/lockdown.ts` | Low; **fixed in CSR-WO-3004a round 2** | The lockdown freezes what the instances lead to; a committed sweep of the test's own checks it (NODE-3) | — |
 | F116 | **Round 2's change review.** A service effect supplied to the core's own cage answers a handle the core did not mint, so it is withheld, and the package exports no mint; only tests that stub a service meet it | `containment/cage.ts` | Low; a regression from round 2 | Stated (SYS-22); not fixed, as a mint outside the core moves the gate's trust anchor | Whether the narrowed rule's "regression from round 2" stops the round on this one (§22.4) |
+| F117 | **The sixth outside review of PR 168's head.** Appends from several calls to one file interleaved: the cage wrote each in steps of 64 KiB, and other calls' steps landed between them | `containment/cage.ts` | Medium; **fixed in CSR-WO-3004a round 3** | On a file opened for append each write is one native write, bounded before it starts; a short one fails the call with its own row (SYS-14) | The bound: a constant, the default body cap (§23.1) |
+| F118 | **The same review.** A close, and the call's end, waited for the step in flight, not the operation: an unawaited `writeFile` or long `read` lost its later steps | `containment/cage.ts` | Low; **fixed in CSR-WO-3004a round 3** | A file's operation is counted from its call to its last step (SYS-14) | — |
+| F119 | **The same review.** A connection's `read` answered a plain `Uint8Array`, a file's `readFile` a `Buffer` | `containment/cage.ts` | Low; **fixed in CSR-WO-3004a round 3** | Both `Buffer`s the cage made (SYS-20) | — |
+| F120 | **The same review.** A reply refused for its size had a tool-call row reading `ok` | `transport/dispatch.ts` | Info; **fixed in CSR-WO-3004a round 3** | The row is written once the reply is measured (AU-5) | — |
+| F121 | **The same review.** Handed errors are frozen, which edition authors were not told | `containment/RULES.md` | Info; **stated in CSR-WO-3004a round 3** | The notes for edition authors: wrap, never mutate | — |
+| F122 | **Round 3's own pass.** A result refused for its shape after its handler answered keeps an `ok` row | `transport/dispatch.ts` | Info; older than round 3 | Backlog | — |
+| F123 | **Round 3's change review.** An append still running at its call's limit whose write was short has no `cage-short-write` row; the limit's `handler-timeout` and the node's `cage-revoked` are its rows | `containment/cage.ts` | Low | Stated (SYS-14) | — |
+| F124 | **The same review.** A refused reach in the same call dropped the `cage-short-write` rows | `transport/dispatch.ts` | Low; **fixed in CSR-WO-3004a round 3** | The rows are written before the outcome is chosen | — |
+| F125 | **The same review.** A short append decided the call before its limit, so the handler's signal was not aborted at the limit | `transport/dispatch.ts` | Low; **fixed in CSR-WO-3004a round 3** | The limit and the node's stop keep their outcome | — |
+| F126 | **The same review.** libuv finishes a `write(2)` the kernel took in part with a second one, between which another append could land, unreported | `containment/cage.ts` | Low | Stated (SYS-14): the guarantee holds for a write the kernel takes whole, as with Node's own handle | — |
+| F127 | **The same review.** A refused reach decides a call before its limit, so a call that reached a refused reach and then its limit does not abort its handler's signal | `transport/dispatch.ts` | Low; older than round 3 | Backlog | — |
 
 ## 2. What was built
 
@@ -2940,3 +2951,137 @@ because the cage does not see the node's configured limits; an operator who rais
 
 Passes: each item's red-proof as a committed test, run against `212e7b2` before it is built; deletion rows for every
 guard added or changed; an adversarial pass, split as §22.4 is; a reduction pass; §23.1 onwards in §22's shape.
+
+### 23.1 What was built
+
+| Item | Finding | Built | Rule |
+|---|---|---|---|
+| R3-1 | F117 | `#openChecked` answers the flags its open was admitted with, and `#file` is told whether they carry `O_APPEND`. On such a file, `write` and `writeFile` are one native write of the cage's copy; one longer than `APPEND_BYTES` (1 MiB) is refused (`RangeError`) before anything is written. A native write that takes less is never followed by a second: the call rejects (`ESHORTWRITE`), the cage records it (`RecordingCage.shortWrites`), and dispatch, after the reaches, fails the call with a `cage-short-write` row naming the operation and both counts, then the call's own row (`short-write`), whatever the handler did with the rejection. Writes at a position on any other file keep their steps | SYS-14 |
+| R3-2 | F118 | `#hold` counts a file's operations, not its steps: `operation` checks the call and the handler's close when it is called, counts itself busy and in flight until its last step settles, and its steps (`part`) check only that the call is live as each starts. The handler's close and dispatch's wait at the call's end therefore let an operation finish; at the limit the cage ends, and the operation's next step is refused as the node's `cage-revoked` | SYS-14 |
+| R3-3 | F119 | A connection's `read` answers a `Buffer` the cage allocated (zeroed, never pooled), holding a copy of the chunk | SYS-20 |
+| R3-4 | F120 | `runHandler` holds the tool-call row of a call answered with a result (`ok`, `tool-error`) in a map keyed by the request's own context; `dispatch` writes it once the reply is measured (`result-over-cap` when over the cap, after that row), and in its `finally` on every other exit. Every other outcome is written at once, as before | AUD |
+| F121 | F121 | The notes for edition authors (`containment/RULES.md`, the new last section): appends, closes, byte types, frozen errors | — |
+
+Decisions, with what was measured:
+- **The append bound is a constant (decision for the architect).** The brief bounds an append by what the pinned
+  schema admits, not by splitting. The cage sees neither the tool's schema nor the node's configured limits, so the
+  bound is the default request body cap, 1 MiB: what one request can carry by default. Before this round an append of
+  any length was written (in steps); an honest edition that appends more than 1 MiB at once is now refused, and the
+  notes say to write such a record in appends of at most 1 MiB or as a positioned write. No test or example in the
+  repository appends more than 1 MiB. The alternative is to pass the configured body cap into the cage factory.
+- **On a file opened for append every write is an append.** Linux ignores the position of a write to such a file, and
+  Node's own handle writes it at the end, so the one-write path is taken for every write on it, positioned or not.
+- **What lands after a call's end.** An append's one write can land after the end by up to its bound, where a step
+  could land by 64 KiB (SYS-14's limits say so).
+- **The short write as a failed call, not a refusal of the cage.** It is recorded on the cage and read by dispatch
+  after the reaches, as a refused reach is, so a handler that catches the rejection cannot answer `ok`.
+- **The row after the reply.** A result refused for its shape after the handler answered (an unknown result type,
+  say) keeps the row its handler's outcome gave, `ok`, as before this round: the same class as F120, outside this
+  round's scope, a backlog item (F122). The new test holds that such a call still has exactly one row.
+
+### 23.2 Tests and red-proofs
+
+`packages/core/test/containment/steps.test.ts`, ten tests (two of them added for the change review, §23.4). Each red-proof was run against `212e7b2` before the
+build and failed there by assertion:
+
+| Test | On `212e7b2` | After |
+|---|---|---|
+| F117: six calls append records of 200,000 bytes to one file at once, five rounds, through a node of the core's; Node's own handle as the control | records mixed per round: 5, 1, 1, 1, 1 (control 0 in each) | 0 in each round |
+| F117: a native write that comes back short (an effect taking half) | the call answered 200 | 500; one native write; the file holds what it took; rows `cage-short-write`, then `short-write` |
+| F117: an append over the bound, and a positioned write of 3 MiB on a file not opened for append | the append was written | refused before writing; the positioned write runs in steps |
+| F118: a `writeFile` not awaited, then `close`; a read in progress at `close` | the write rejected (`EBADF`) | both whole |
+| F118: a `writeFile` not awaited when the handler returns | refused as `CageRevoked` | whole, the row `ok` |
+| F119: a connection's `read` and a file's `readFile` | a plain `Uint8Array` | both `Buffer`s, `toString` reads the text |
+| F120: a result under the cap whose reply is over it | the row `ok` | the row `result-over-cap` |
+| F120: a result refused for its type after the handler | (new) | exactly one row |
+| F124: a short append, caught, then a refused reach | (on `b3e88d1`) no `cage-short-write` row | the row, then `containment-refused` |
+| F125: a short append, caught, then a wait on the signal past the limit | (on `b3e88d1`) the signal never aborted | aborted; `handler-timeout`; the short append's row |
+
+Changed elsewhere:
+- `call-bounds.test.ts`: R8's long read in progress when its handler returned now ends whole within the call (it was
+  refused, the old behaviour this round corrects); a new test holds that a `writeFile` still running at the call's
+  limit (native writes paced at 60 ms) starts no step after the call is answered, is refused as `cage-revoked`, and
+  its file is closed. Measured: three native writes started by the answer, none after.
+- `crossing.test.ts`: the socket read test tells a copy from Node's chunk by holding the chunk itself (put back on the
+  socket with `unshift`, then overwritten after the read), since Node's chunks are `Buffer`s too.
+
+### 23.3 Deletion rows
+
+Twelve new rows, one per guard this round adds:
+- F117: `cage-append-one-write`, `cage-append-bound`, `cage-append-short`, `cage-short-recorded`,
+  `dispatch-short-write`, `dispatch-short-write-row` (F124), `dispatch-short-write-limit` (F125).
+- F118: `cage-operation-refused-at-end`.
+- F119: `cage-socket-read-buffer`.
+- F120: `dispatch-row-held`, `dispatch-row-over-cap`, `dispatch-row-flushed`.
+
+`cage-operation-refused-at-end` takes two layers: a step after the end is refused as it starts and, if it was in
+flight, as it settles, and either alone stops the operation, so a stub deleting one leaves the limit test green
+(measured: the row first written as `cage-step-checks-call`'s missed).
+
+Rows regenerated:
+- Two rows guard the operation's own counts and take its tests: `cage-file-close-waits-queue` (busy) and
+  `cage-file-steps-waited` (in flight).
+- Twenty-five stubs over moved code were regenerated from the committed tree, the two above among them.
+
+Every row over `cage.ts`, `dispatch.ts` and `policy.ts`, and every row whose tests include a changed test file, was
+rerun, 213 rows in all over three runs, six streams each, every row's baseline first: each went red by assertion,
+compared by id. The rows over `dispatch.ts` and `steps.test.ts` ran again after the review's fixes and the reduction
+(102 rows); a stream whose baseline met `reach.test.ts`'s fixed temporary path in another stream was rerun with every
+such row in one stream.
+
+### 23.4 Adversarial: one pass of my own, one independent change review
+
+**My own pass.** Before the rows I checked:
+- every path to the held row: `runHandler` is reached only through `dispatch`, and a request's context is its own;
+- the new row's fields against the policy, which now declare a resource's, a template's and a prompt's subject as
+  `containment-refused`'s do;
+- that no test or example appends more than 1 MiB;
+- that the limit tests drive a multi-step operation across the limit; none did, so one was added (§23.2), and its row
+  showed the two layers (§23.3).
+
+It found F122, older than this round: a backlog item.
+
+**The change review.** A fresh read-only reviewer took the source diff against `212e7b2` (attackers: a remote caller,
+an honest edition, a hostile edition). It found the held-row keying sound, the operation counts settling once on every
+path, and the socket read's copy aliasing nothing. Its four findings, each Low:
+
+| ID | Finding | Who can trigger it | Severity | Status |
+|---|---|---|---|---|
+| F123 | An append still running at its call's limit whose write was short is refused as `cage-revoked` with no `cage-short-write` row | an honest edition at its limit, with a full disk | Low | Stated (SYS-14) |
+| F124 | A refused reach in the same call dropped the `cage-short-write` rows | an honest edition that catches both | Low | **Fixed**: the rows are written before the outcome is chosen, with a test |
+| F125 | The short-write outcome was chosen before the limit's, so a handler waiting on its signal was never aborted and held its principal's slot | an honest edition at its limit, with a full disk | Low | **Fixed**: the limit and the node's stop keep their outcome, with a test |
+| F126 | One native write is one libuv request, and libuv finishes a partial `write(2)` with a second | honest editions appending at once while the kernel takes part of a write | Low | Stated (SYS-14), as with Node's own handle |
+
+The reviewer also confirmed F127, older than this round: a refused reach is chosen before the limit, so a call that
+made one and then reached its limit does not abort its handler's signal. It is a backlog item.
+
+**Split as the gate asked.**
+- **(a) A remote caller or an honestly written edition:** no High or Medium, so nothing stops the round. Two Lows are
+  fixed (F124, F125) and two stated (F123, F126). The bound on what lands after a call's end grows on files opened for
+  append: one append of up to 1 MiB per file, where it was one step of 64 KiB. The bound itself (§23.1) refuses an
+  honest edition's append over 1 MiB that the previous head wrote.
+- **(b) A deliberately hostile edition, stated limits for the backlog work order:**
+  - code in the node's process that replaces the `FileHandle` methods the cage calls is the in-process class SYS-14
+    already states;
+  - a short write can be hidden behind a refused reach no longer (F124), but an edition can still append short at its
+    limit, where F123 applies.
+
+### 23.5 Reduction
+
+- `APPEND_BYTES` restated the default body cap; it now reads `DEFAULT_LIMITS.maxBodyBytes`.
+- `dispatch` wrote the held row in two places on a reply sent; its `finally` is the one place now.
+- The two rows planned for the operation's counts were the existing `cage-file-close-waits-queue` and
+  `cage-file-steps-waited` over the moved guard; those were regenerated and the new pair dropped.
+- Protected and kept: the closing check on entry, labelled `belt-and-suspenders:` (SYS-14).
+
+Reduction pass (diff): −2 lines · 2 duplicates removed · 0 dead paths removed · 2 planned rows folded into existing
+ones · 1 protected kept · 0 findings below
+
+### 23.6 Gates
+
+- tsc and eslint over every changed file: clean. Every package suite before the review's fixes: 149 files, 2259
+  tests passed, 7 skipped as declared. After the fixes and the reduction: the containment, transport, audit and node
+  suites; `scripts/check.mjs` (node, typecheck, lint, build, the coverage gate and every suite, capped): 22 steps, each
+  exited 0; 149 test files, 2261 tests passed, 7 skipped as declared.
+- Deletion rows: §23.3. The leak gate, `--tree` and `--history`: clean.
+- CI: on the pull request.
