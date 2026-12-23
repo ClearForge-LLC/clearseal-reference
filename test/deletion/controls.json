@@ -20290,6 +20290,398 @@
       "mustFail": [
         "the baseline runs a whole shard's files under its own limit, twice a row's; each row keeps a row's"
       ]
+    },
+    {
+      "id": "hostlinux-path-schema-not",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: the file tools' pinned path schema refuses a '..' or '.' segment, an empty segment and a leading or trailing '/', so such a path is refused at dispatch before the handler (the stub drops the schema's not-pattern)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-path-schema-not.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts",
+        "packages/host-linux/test/node.test.ts"
+      ],
+      "mustFail": [
+        "a path never climbs, never starts at /, has no empty or '.' segment; a name with dots in it is a name",
+        "'..' and an absolute path are refused before the handler; a planted link leading outside is refused by the cage"
+      ]
+    },
+    {
+      "id": "hostlinux-path-schema-chars",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: the file tools' pinned path schema admits only letters, digits, '.', '_', '-' and '/' (the stub drops the character pattern)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-path-schema-chars.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "a path never climbs, never starts at /, has no empty or '.' segment; a name with dots in it is a name"
+      ]
+    },
+    {
+      "id": "hostlinux-path-schema-length",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: the file tools' pinned path schema refuses a path over 1,024 characters (the stub drops maxLength)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-path-schema-length.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "a path never climbs, never starts at /, has no empty or '.' segment; a name with dots in it is a name"
+      ]
+    },
+    {
+      "id": "hostlinux-path-recheck-climb",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: each file tool's handler checks its path again, so a '..', '.' or empty segment or an absolute path never reaches the cage whatever dispatch admitted (the stub drops the handler's not-pattern check)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-path-recheck-climb.patch",
+      "tests": [
+        "packages/host-linux/test/files.test.ts"
+      ],
+      "mustFail": [
+        "'..', an absolute path, a '.' segment, an empty one, a blank and an over-long path are refused by the handler before any reach, as the pinned schema refuses them"
+      ]
+    },
+    {
+      "id": "hostlinux-path-recheck-chars",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: each file tool's handler checks its path's characters again (the stub drops the handler's character check)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-path-recheck-chars.patch",
+      "tests": [
+        "packages/host-linux/test/files.test.ts"
+      ],
+      "mustFail": [
+        "'..', an absolute path, a '.' segment, an empty one, a blank and an over-long path are refused by the handler before any reach, as the pinned schema refuses them"
+      ]
+    },
+    {
+      "id": "hostlinux-path-recheck-length",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: each file tool's handler checks its path's length again (the stub drops the handler's length check)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-path-recheck-length.patch",
+      "tests": [
+        "packages/host-linux/test/files.test.ts"
+      ],
+      "mustFail": [
+        "'..', an absolute path, a '.' segment, an empty one, a blank and an over-long path are refused by the handler before any reach, as the pinned schema refuses them"
+      ]
+    },
+    {
+      "id": "hostlinux-create-only",
+      "section8": "`owned_state` with pinned recoverability basis",
+      "control": "CSR-WO-3000: file.create's pinned basis is create-only, held by an exclusive create, so a path in use is refused and its file never overwritten (the stub opens with w)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-create-only.patch",
+      "tests": [
+        "packages/host-linux/test/files.test.ts"
+      ],
+      "mustFail": [
+        "file.create never overwrites: a path in use is refused and its file unchanged; a missing directory and an over-long text are refused"
+      ]
+    },
+    {
+      "id": "hostlinux-create-text-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: file.create's handler checks the text's length again (the stub drops the check)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-create-text-bound.patch",
+      "tests": [
+        "packages/host-linux/test/files.test.ts"
+      ],
+      "mustFail": [
+        "file.create never overwrites: a path in use is refused and its file unchanged; a missing directory and an over-long text are refused"
+      ]
+    },
+    {
+      "id": "hostlinux-file-read-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: file.read refuses a file over 256 KiB, never answers part of it (the stub drops the size check, so the first 256 KiB are answered)",
+      "touches": [
+        "packages/host-linux/src/files.ts"
+      ],
+      "stub": "stubs/hostlinux-file-read-bound.patch",
+      "tests": [
+        "packages/host-linux/test/files.test.ts"
+      ],
+      "mustFail": [
+        "file.read refuses a file over 256 KiB and one that is not UTF-8; a missing file or directory is refused by name"
+      ]
+    },
+    {
+      "id": "hostlinux-proc-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: a kernel file larger than its bound fails the call, never answers part of it (the stub drops the check)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-proc-bound.patch",
+      "tests": [
+        "packages/host-linux/test/parse.test.ts"
+      ],
+      "mustFail": [
+        "a kernel file larger than its bound fails the call, never answers part of it; the file is closed either way"
+      ]
+    },
+    {
+      "id": "hostlinux-unit-enum",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: a service tool's unit is an enum of the operator's list in its pinned schema, never free text (the stub drops the enum)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-unit-enum.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "a unit is drawn from the tool's own list: another unit, a case or suffix variant, an option or a template instance is refused"
+      ]
+    },
+    {
+      "id": "hostlinux-unit-recheck",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: each service tool's handler checks the unit against its own list again (the stub drops the check, leaving the cage's)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-unit-recheck.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "past the schema, the handler refuses an off-list unit; past the handler, the cage refuses it (SYS-1); nothing runs"
+      ]
+    },
+    {
+      "id": "hostlinux-journal-bytes",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: service.journal refuses an answer over 192 KiB, naming the fix (the stub drops the check)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-journal-bytes.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "service.journal refuses an answer over 192 KiB, naming the fix, rather than cut it short"
+      ]
+    },
+    {
+      "id": "hostlinux-journal-untrusted",
+      "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
+      "control": "CSR-WO-3000: service.journal's lines are text any process logged, so the tool is tagged untrusted-input-facing (the stub tags it otherwise)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-journal-untrusted.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "each tool's class, flags and domain: single-file /proc roots, the fenced root, and each unit list as its tools' svc: domain, every domain in canonical order"
+      ]
+    },
+    {
+      "id": "hostlinux-no-exec",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: no tool of the edition is arbitrary_exec: service.restart is state_change, its domain the restart list (the stub tags it arbitrary_exec)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-no-exec.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "no tool is arbitrary_exec or elevated, in any build of the definitions or in the committed manifest; none takes a mode argument"
+      ]
+    },
+    {
+      "id": "hostlinux-whole-number",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: a number from a call's arguments is checked against its bounds again in the handler (the stub drops the range check)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-whole-number.patch",
+      "tests": [
+        "packages/host-linux/test/parse.test.ts"
+      ],
+      "mustFail": [
+        "a whole number from a call is checked again: absent is the default, anything outside the bounds fails"
+      ]
+    },
+    {
+      "id": "hostlinux-decimal-strict",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: a kernel number is read only in the kernel's own decimal form, never by a general number parser (the stub admits any text)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-decimal-strict.patch",
+      "tests": [
+        "packages/host-linux/test/parse.test.ts"
+      ],
+      "mustFail": [
+        "a decimal is read only in the kernel's form; anything else fails, naming the field"
+      ]
+    },
+    {
+      "id": "hostlinux-counter-strict",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: a kernel counter is answered as its exact decimal string only when it is one (the stub admits any text)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-counter-strict.patch",
+      "tests": [
+        "packages/host-linux/test/parse.test.ts"
+      ],
+      "mustFail": [
+        "a counter past 2^53 is answered exact, as its decimal string"
+      ]
+    },
+    {
+      "id": "hostlinux-hex-strict",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: a /proc/net hexadecimal field is read only as at most 8 upper-case digits (the stub admits any text)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-hex-strict.patch",
+      "tests": [
+        "packages/host-linux/test/parse.test.ts"
+      ],
+      "mustFail": [
+        "a hexadecimal field is read digit by digit, upper case, at most 8 digits"
+      ]
+    },
+    {
+      "id": "hostlinux-socket-state",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: network.summary answers only listening sockets, so no connection's existence is answered (the stub drops the state filter)",
+      "touches": [
+        "packages/host-linux/src/network.ts"
+      ],
+      "stub": "stubs/hostlinux-socket-state.patch",
+      "tests": [
+        "packages/host-linux/test/parse.test.ts"
+      ],
+      "mustFail": [
+        "network: interfaces with exact counters; bound sockets by local address and port, never a peer"
+      ]
+    },
+    {
+      "id": "hostlinux-pid-filter",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: process.list reads only /proc/<pid>/status under its fs:/proc root, for names that are pids (the stub admits every name)",
+      "touches": [
+        "packages/host-linux/src/processes.ts"
+      ],
+      "stub": "stubs/hostlinux-pid-filter.patch",
+      "tests": [
+        "packages/host-linux/test/parse.test.ts"
+      ],
+      "mustFail": [
+        "processes: pids only, in numeric order; a status read for its fields, never a command line"
+      ]
+    },
+    {
+      "id": "hostlinux-process-limit",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000: process.list lists at most its limit (the stub drops the limit)",
+      "touches": [
+        "packages/host-linux/src/processes.ts"
+      ],
+      "stub": "stubs/hostlinux-process-limit.patch",
+      "tests": [
+        "packages/host-linux/test/reads.test.ts"
+      ],
+      "mustFail": [
+        "process.list reads /proc's names and /proc/<pid>/status alone, lists at most its limit, in pid order"
+      ]
+    },
+    {
+      "id": "hostlinux-single-file-roots",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: host.status's domain is one fs: root per file it reads, never fs:/proc (the stub gives it fs:/proc)",
+      "touches": [
+        "packages/host-linux/src/host.ts"
+      ],
+      "stub": "stubs/hostlinux-single-file-roots.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "each tool's class, flags and domain: single-file /proc roots, the fenced root, and each unit list as its tools' svc: domain, every domain in canonical order"
+      ]
+    },
+    {
+      "id": "hostlinux-domain-names-every-sink",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3000: each tool's domain names every sink it reaches, which the reach harness holds it to (the stub leaves /proc/net/dev out of network.summary's domain)",
+      "touches": [
+        "packages/host-linux/src/network.ts"
+      ],
+      "stub": "stubs/hostlinux-domain-names-every-sink.patch",
+      "tests": [
+        "packages/host-linux/test/reach.test.ts"
+      ],
+      "mustFail": [
+        "the kernel reads and the file tools reach only their declared sinks, and every sink they reach is named"
+      ]
+    },
+    {
+      "id": "hostlinux-unit-list-repeat",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: a unit list that names a unit twice refuses start (the stub drops the check)",
+      "touches": [
+        "packages/host-linux/src/config.ts"
+      ],
+      "stub": "stubs/hostlinux-unit-list-repeat.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "a unit list that names a unit twice, has an empty name, or holds more than 64 units refuses start"
+      ]
+    },
+    {
+      "id": "hostlinux-unit-list-max",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000: a unit list of more than 64 units refuses start (the stub drops the check)",
+      "touches": [
+        "packages/host-linux/src/config.ts"
+      ],
+      "stub": "stubs/hostlinux-unit-list-max.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "a unit list that names a unit twice, has an empty name, or holds more than 64 units refuses start"
+      ]
     }
   ]
 }

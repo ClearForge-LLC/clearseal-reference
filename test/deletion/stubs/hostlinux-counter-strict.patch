@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -68,7 +68,7 @@
+ // optional fraction.
+ const DECIMAL = /^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,9})?$/;
+ // A counter that may pass 2^53: answered as its exact decimal string.
+-const COUNTER = /^(?:0|[1-9][0-9]{0,19})$/;
++const COUNTER = /^.*$/;
+ const HEX = /^[0-9A-F]{1,8}$/;
+ const HEX_DIGITS = "0123456789ABCDEF";
+ 

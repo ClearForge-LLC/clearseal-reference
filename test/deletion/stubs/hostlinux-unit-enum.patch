@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/services.ts
++++ b/packages/host-linux/src/services.ts
+@@ -62,7 +62,7 @@
+  *  The list has no repeat (`unitList`). */
+ const domainOf = (units: readonly string[]): string[] => units.map((u) => `svc:${u}`).sort();
+ 
+-const unitSchema = (units: readonly string[], what: string): Record<string, unknown> => ({ type: "string", enum: [...units], description: `The unit, one of the ${what}.` });
++const unitSchema = (units: readonly string[], what: string): Record<string, unknown> => ({ type: "string", description: `The unit, one of the ${what}.` });
+ 
+ /** The service.status definition for the read list. */
+ export function serviceStatus(units: readonly string[]): PinnableTool {

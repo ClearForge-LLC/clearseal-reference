@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/files.ts
++++ b/packages/host-linux/src/files.ts
+@@ -44,7 +44,6 @@
+ const PATH_SCHEMA = {
+   type: "string",
+   minLength: 1,
+-  maxLength: MAX_PATH,
+   pattern: PATH,
+   not: { pattern: NOT_PATH },
+   description: "A path relative to the root, such as reports/today.txt: letters, digits, '.', '_', '-' and '/', never a '.' or '..' segment, never beginning or ending with '/'.",

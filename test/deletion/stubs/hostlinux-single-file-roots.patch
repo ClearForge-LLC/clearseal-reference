@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/host.ts
++++ b/packages/host-linux/src/host.ts
+@@ -71,7 +71,7 @@
+       recoverability_basis: null,
+       elevated: false,
+       // In canonical order (A7: sorted by UTF-16 code unit), as the core parses a domain.
+-      containment_domain: [`fs:${LOADAVG}`, `fs:${MEMINFO}`, `fs:${UPTIME}`],
++      containment_domain: ["fs:/proc"],
+     },
+     handler: async (_args, ctx) => {
+       const uptime = parseUptime(await readKernelText(ctx.cage, UPTIME));

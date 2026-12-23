@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/processes.ts
++++ b/packages/host-linux/src/processes.ts
+@@ -34,7 +34,7 @@
+ 
+ /** The pids among `/proc`'s names, in ascending order. */
+ export function pidsOf(names: readonly string[]): string[] {
+-  return names.filter((name) => PID.test(name)).sort((a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0));
++  return names.filter((name) => name !== "").sort((a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0));
+ }
+ 
+ /** `/proc/<pid>/status`: the fields answered. `VmRSS` is absent for a kernel thread, answered as null. */

@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/processes.ts
++++ b/packages/host-linux/src/processes.ts
+@@ -80,7 +80,6 @@
+       const pids = pidsOf(await ctx.cage.list(PROC));
+       const processes: Process[] = [];
+       for (const pid of pids) {
+-        if (processes.length === limit) break;
+         try {
+           processes.push(parseStatus(await readKernelText(ctx.cage, `${PROC}/${pid}/status`, MAX_STATUS_BYTES)));
+         } catch (err) {

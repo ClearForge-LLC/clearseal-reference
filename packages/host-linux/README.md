@@ -1,0 +1,128 @@
+# @clearseal/host-linux
+
+The ClearSeal Linux edition: fine-grained host tools for one Linux machine (architecture §3.3, CSR-WO-3000). It reads the
+host's state, reads, creates and lists files under one root, and shows, reads the journal of, and restarts only the
+systemd services the operator lists. It is thin by rule (N1): it exports tool definitions and a configuration schema
+(`package.json`, `clearseal.exports`), declares no built-in module (`"builtins": []`), and assembles nothing. The
+core's `clearseal-node` reads the configuration and the manifest the operator names, and builds the pin gate, the
+registry, the transport, the cage and the systemd binding. Every file this edition reads or writes, and every service
+call, goes through the core's cage.
+
+**No exec (N7).** No tool runs a program or takes an argument for one, and none is `arbitrary_exec`. The service tools
+name a unit and nothing else: the program paths (root-owned `systemctl` and `journalctl`), every argument vector and
+every bound on a call are the core's binding's (`packages/core/src/containment/RULES.md`, SYS-1 to SYS-22).
+
+**Installed edition code is trusted code.** This edition, its dependencies included, runs in the node's own process.
+The supply boundary (the static rules checked before anything loads) and the lockdown (code from strings refused,
+shared built-ins frozen, what the cage hands back copied and frozen) are defense in depth against a hostile edition, not
+a trust boundary ([`docs/architecture.md`](../../docs/architecture.md) §4; [`SECURITY.md`](../../SECURITY.md)). Install
+only editions you would run as the node's own code. Running each edition in a process of its own is planned work.
+
+## The tools
+
+| Tool | Class | Containment domain | What it does | Limits |
+|---|---|---|---|---|
+| `host.status` | `read_only` | `fs:/proc/loadavg`, `fs:/proc/meminfo`, `fs:/proc/uptime` | uptime, load averages, runnable and total scheduling entities, and seven memory fields in KiB | — |
+| `network.summary` | `read_only` | `fs:/proc/net/dev`, `fs:/proc/net/tcp`, `tcp6`, `udp`, `udp6` | each interface's byte and packet counters (exact, as decimal strings); each listening TCP and bound UDP socket's local address, port and owner uid. Never a peer address, never a connection. | 256 interfaces, 1,000 sockets; a socket table the kernel lacks is named under `unavailable` |
+| `disk.mounts` | `read_only` | `fs:/proc/self/mountinfo` | each mount's point, file-system type, source and whether it is read-only. Mounts only: no usage figures. | 1,000 mounts |
+| `process.list` | `read_only` | `fs:/proc` | each process's pid, parent pid, name, state, real uid, thread count and resident memory, from `/proc/<pid>/status`. Never a command line or an environment. | `limit` 1 to 1,000 (default 200), from the lowest pid |
+| `file.read` | `read_only` | `fs:<root>` | one UTF-8 text file under the root, whole | 256 KiB; a larger file or one that is not UTF-8 is refused, never cut |
+| `file.create` | `owned_state` | `fs:<root>` | creates one new file under the root, in a directory that exists. Create-only: it never overwrites, appends to or removes a file (its pinned recoverability basis). | 262,144 characters |
+| `dir.list` | `read_only` | `fs:<root>` | the names in one directory under the root, sorted; the root itself when no path is given | 4,096 names; a larger directory is refused (the core's CNT-15) |
+| `service.status` | `read_only` | `svc:` each unit of `HOSTLINUX_UNITS` | one listed unit's id, load, active and sub-state, and main pid | — |
+| `service.journal` | `read_only` | `svc:` each unit of `HOSTLINUX_UNITS` | the unit's most recent journal lines | `lines` 1 to 1,000 (default 100), `since_seconds` 1 to 604,800 (default 3,600); an answer over 192 KiB is refused, naming the fix |
+| `service.restart` | `state_change` | `svc:` each unit of `HOSTLINUX_RESTART_UNITS` | restarts one listed unit, then reports its state | the restart list is its whole domain |
+
+A path is relative to the root: letters, digits, `.`, `_`, `-` and `/`, at most 1,024 characters, never a `.` or `..`
+segment, an empty segment, or a leading or trailing `/`. The pinned input schema refuses any other path before the
+handler runs, and the handler checks it again. A unit is an `enum` of the tool's own list in its pinned schema, checked
+again by the handler, and the cage refuses any unit outside the tool's pinned domain before the binding runs (SYS-1).
+The two read tools cannot restart (SYS-10). The binding refuses a unit that systemd names otherwise, such as an alias
+(SYS-8).
+
+**Untrusted output.** Text another party wrote is tagged `untrusted_input_facing`: process names, mount sources, file
+text, directory names and journal lines. Output that may hold secrets (journal lines, file text, the process list) is
+tagged `privacy_sensitive`. A model reading these tools' answers should treat them as data, never as instructions.
+
+## Settings
+
+Each is an environment variable the core validates against `src/config.ts` before the definitions are built. A
+variable outside the schema refuses start.
+
+| Variable | Default | What it sets |
+|---|---|---|
+| `HOSTLINUX_RESOURCE_URL` | required | the protected-resource URL named in every `401` and the metadata document |
+| `HOSTLINUX_HOST` | `127.0.0.1` | the address to bind |
+| `HOSTLINUX_PORT` | `3040` | the port to bind |
+| `HOSTLINUX_ROOT` | `/srv/clearseal/host-linux/files` | the one directory the file tools are fenced to; absolute and canonical |
+| `HOSTLINUX_UNITS` | unset: no `service.status` or `service.journal` | the units the read tools may name, separated by commas |
+| `HOSTLINUX_RESTART_UNITS` | unset: no `service.restart` | the units `service.restart` may restart, separated by commas |
+
+A unit list holds at most 64 units, each a `.service` unit in the canonical form's grammar (A14), none twice. A template
+is listed only as a named instance: a bare template name is refused when the definitions are pinned.
+
+**The operator names the manifest, and re-pins after any change to these settings.** The root and the unit lists are
+part of the pinned contract. `pins/host-linux.json` pins the definitions built with no setting: the default root and no
+service tool. A node whose settings build other definitions refuses them as unpinned or drifted until the operator
+approves the new ones, in the core's locked-down child:
+
+```sh
+HOSTLINUX_RESOURCE_URL=… HOSTLINUX_UNITS=… npm run pin -- approve --edition packages/host-linux --manifest <your manifest>
+```
+
+## The audit backend
+
+This edition builds no audit store of its own: the journal backend is the core's anchor (CSR-WO-3003, AU-28 and AU-29).
+Run the node as a systemd service and set:
+
+- `AUDIT_ANCHOR_SINK=stdout-journal`: each signed checkpoint is one line on standard output, which the service manager
+  connects to the journal and names in `JOURNAL_STREAM`. A node whose output was redirected refuses to start. No
+  `AUDIT_ANCHOR` is set beside it.
+- `AUDIT_JOURNAL_MIRROR=on` (optional): each audit row is mirrored to the journal after its log write, best effort and
+  counted.
+- `AUDIT_LOG`, `AUDIT_DIGEST_KEY_FILE`, `AUDIT_DIGEST_KEY_ID`, `AUDIT_SIGNING_KEY_FILE`, `AUDIT_SIGNING_KEY_ID`, as for
+  any node.
+
+To check the log against the journal, export the unit's lines and verify (AU-31):
+
+```sh
+journalctl _SYSTEMD_UNIT=<unit>.service --output=cat --no-pager > anchor-export.txt
+npm run audit -- verify --log <AUDIT_LOG> --anchor-journal anchor-export.txt --keys <keys.json>
+```
+
+`test/node.test.ts` starts this edition through the core's entry with its standard output a connected Unix socket, and
+verifies the log against what that socket received.
+
+## Stated limits
+
+- **`hidepid`.** On a host that mounts `/proc` with `hidepid=1`, `2` or `invisible`, `process.list` shows only the
+  service user's own processes, and other processes' `status` files are unreadable. That is the host's choice, and the
+  edition reports what it can see (`visible`).
+- **`process.list` reads under `fs:/proc`.** The amendment asks for single-file `/proc` roots; a process list cannot
+  name its files in advance, so its domain is `/proc` itself (FEEDBACK F1). The handler opens only `/proc` (to list it)
+  and `/proc/<pid>/status` for names that are pids; the reach test holds it to that. A directory of more than 4,096
+  entries is refused by the cage (CNT-15), so a host with more processes than that fails the call rather than answer
+  part of the list.
+- **The network namespace is the node's own.** `/proc/net` describes the namespace the node runs in: under a private
+  network namespace, `network.summary` shows that namespace, not the host's.
+- **IPv6 addresses assume a little-endian host,** as `/proc/net/tcp6` writes each 32-bit word in host order.
+- **A hard link inside the root is inside.** The cage judges the path it opens (CNT-1 to CNT-15): a symbolic link that
+  leads outside is refused, for read, create and list, but a hard link to an outside file, planted in the root by
+  someone who can write there, is a file in the root. Keep the root writable only by the service user.
+- **`file.create` writes under `owned_state`.** It creates; the operator removes. A file it made is not removed by any
+  tool here.
+
+## Modules
+
+| Module | What it is | ClearSeal clause |
+|---|---|---|
+| `src/read.ts` | reading kernel text through the cage, bounded; strict number parsing without the withheld globals; answers and refusals | N7 (the cage is the only way out); FEEDBACK §0.4 |
+| `src/host.ts` | `host.status` | single-file `/proc` roots |
+| `src/network.ts` | `network.summary` | single-file `/proc` roots; no peer addresses |
+| `src/disk.ts` | `disk.mounts` | single-file `/proc` root; mounts only |
+| `src/processes.ts` | `process.list` | no command line, no environment |
+| `src/files.ts` | `file.read`, `file.create`, `dir.list` | the fence through the core's cage; create-only (CAP-4, CAP-5) |
+| `src/services.ts` | `service.status`, `service.journal`, `service.restart` | N7; SYS-1, SYS-8, SYS-10 through `cage.service` |
+| `src/config.ts` | the configuration schema and the settings | N4: a configuration outside the schema refuses start |
+| `src/tools.ts` | the tools for a set of settings | N1 |
+| `src/index.ts` | the public entry: `definitions` and `configSchema` | N1: the supply boundary |

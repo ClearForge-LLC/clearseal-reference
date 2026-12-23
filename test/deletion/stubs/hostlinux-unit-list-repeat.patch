@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/config.ts
++++ b/packages/host-linux/src/config.ts
+@@ -53,7 +53,6 @@
+   const seen = new Map<string, true>();
+   for (const name of names) {
+     if (name === "" || name.length > 255) throw new Error(`${variable} has an empty name or one longer than 255 characters`);
+-    if (seen.has(name)) throw new Error(`${variable} names ${name} twice`);
+     seen.set(name, true);
+   }
+   return names;

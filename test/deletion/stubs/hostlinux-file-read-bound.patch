@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/files.ts
++++ b/packages/host-linux/src/files.ts
+@@ -76,7 +76,6 @@
+       }
+       try {
+         const bytes = await readUpTo(handle, MAX_FILE_BYTES);
+-        if (bytes.length > MAX_FILE_BYTES) return refusal(`The file ${path} is larger than 256 KiB.`);
+         try {
+           return { content: [{ type: "text", text: UTF8.decode(bytes) }] };
+         } catch {

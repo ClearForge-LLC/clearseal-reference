@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/network.ts
++++ b/packages/host-linux/src/network.ts
+@@ -111,7 +111,7 @@
+       privacy_sensitive: false,
+       recoverability_basis: null,
+       elevated: false,
+-      containment_domain: [`fs:${NET_DEV}`, ...SOCKET_TABLES.map((t) => `fs:${t.path}`)],
++      containment_domain: SOCKET_TABLES.map((t) => `fs:${t.path}`),
+     },
+     handler: async (_args, ctx) => {
+       const interfaces = bounded(parseNetDev(await readKernelText(ctx.cage, NET_DEV)), MAX_INTERFACES);
