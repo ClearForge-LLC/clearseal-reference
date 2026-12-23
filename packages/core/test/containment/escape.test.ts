@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, Stats, writeFileSync } fr
 import { open as openFile, type FileHandle } from "node:fs/promises";
 import { type AddressInfo, createServer, type Server, Socket } from "node:net";
 import { join } from "node:path/posix";
+import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { after, before, describe, it } from "node:test";
 
@@ -260,7 +261,9 @@ void describe("CSR-WO-3004a round 2 (SYS-22): the gate", () => {
   });
 
   void it("structural: every value the cage, its handles and the service handle answer passes the gate on its way out", () => {
-    const src = (f: string): string => readFileSync(join(import.meta.dirname, "../../src/containment", f), "utf8");
+    // From the module's URL, as the other structural tests read the source: a POSIX join of the directory's Windows path
+    // with parent steps resolves outside the package there.
+    const src = (f: string): string => readFileSync(fileURLToPath(new URL(`../../src/containment/${f}`, import.meta.url)), "utf8");
     const cage = src("cage.ts");
     const own = src("own.ts");
     const systemd = src("systemd.ts");
