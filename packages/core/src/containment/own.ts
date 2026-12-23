@@ -313,7 +313,7 @@ export function plainRecord<T extends object>(fields: T): Readonly<T> {
   const record = nullObject<Record<string, unknown>>();
   const keys = ownKeys(fields);
   for (let i = 0; i < keys.length; i++) fixOwn(record, keys[i] as string, reflectGet(fields, keys[i] as PropertyKey));
-  return minted(freezeOwn(record)) as Readonly<T>;
+  return mintedRecord(record) as Readonly<T>;
 }
 
 // SYS-22 (CSR-WO-3004a round 2, FEEDBACK F114): the gate every value the cage hands a handler passes. The core mints

@@ -856,7 +856,7 @@ export async function permittedInstances(): Promise<Record<string, unknown[]>> {
 /** NODE-3 (round 2, F115): every prototype reachable from `made`: each instance's prototype chain, its own data values,
  *  and what each getter on its chain answers it, to a depth of four. Getters only, never a method: what a method
  *  answers is in the recipes above, or not swept (a stated limit). */
-export function instancePrototypes(made: Record<string, unknown[]>): object[] {
+function instancePrototypes(made: Record<string, unknown[]>): object[] {
   const prototypes: object[] = [];
   const isPrototype = new Set<object>();
   const seen = new Set<object>();
@@ -1150,7 +1150,7 @@ function fixGlobals(names: readonly string[]): string[] {
  * from standard output or error where one is a terminal; where neither is, it is not reached (a stated limit: no
  * terminal handle can be made without one).
  */
-export function streamHandlePrototypes(): object[] {
+function streamHandlePrototypes(): object[] {
   const out: object[] = [];
   const add = (handle: unknown): void => {
     for (let p = isObjectLike(handle) ? (getPrototypeOf(handle) as object | null) : null; p !== null && p !== Object.prototype; p = getPrototypeOf(p) as object | null) {
