@@ -416,3 +416,33 @@ Deletion rows: 21 new, one per guard R1 adds. 21 old stubs whose context R1 move
 (13 byte-identical in their changed lines; 8 whose guarded line R1 rewrote). Every stub applies. Run locally, by id: the
 21 new and the 219 old rows over the changed files, 240 of 240 RED by assertion; after the reduction, the 12 rows over
 its files, 12 of 12 RED. The coverage gate is green; `hidepid-real.test.ts` is in `unlisted.json` with its reason.
+
+### 10.9 After the first park: the Windows failure, and what opening the binding reaches
+
+Run 51516914257 at `0edf985`: 31 of 32 jobs green; `test (windows-latest)` failed R1-4 in `services.test.ts`. Its two
+`pinForTest` calls passed no `cageFor`, and the core's default factory opens the systemd binding for any entry naming
+an `svc:` unit, which refuses on Windows (`ContainmentConstructionError`). The fix is test-only: a recording factory with no
+binding, as every other service test passes. The 10 rows naming `services.test.ts` were rerun, 10 of 10 RED.
+
+Every R1 test checked for the same. The only other that pins an `svc:` unit without a binding-free factory is
+`own-unit.test.ts`, whose starts go through `startNode`, which has no `cageFor` seam (adding one is a core change, not
+made). It passes on Windows because its assertion takes the binding's refusal as "not SYS-23", as the test says.
+
+What opening the binding does (`SystemdBinding.open`, SYS-2, SYS-3): on Linux, an `lstat` of `/run/systemd/system`, and
+of `systemctl` and `journalctl` and every directory above each, with their identity. **No program runs, no socket is
+opened, and nothing reaches the service manager**: a program runs only when a call reaches a unit handle, and these tests
+call no tool through that registry. Measured under `strace` (program runs, connects, stats) on the build host:
+- the two R1-4 pin calls with the default factory: stats of those three paths, twice; no program run, no connect. With
+  the binding-free factory: none of the three.
+- the whole of `services.test.ts` and `own-unit.test.ts`: programs run are node, the tests' stub programs in their own
+  directories and `/bin/sleep` (run by the stubs); every connect is TCP to 127.0.0.1; no Unix socket at all, so no D-Bus
+  and no manager socket.
+
+**One test on the build host does reach the real service manager, and it predates R1** (CSR-WO-3003):
+`packages/core/test/containment/systemd.test.ts`, "SYS-5, §3: against the real systemctl", runs wherever the real binding
+opens, which it does here, and calls the real `systemctl show` for nine unit names that exist nowhere (each answers
+`LoadState=not-found`). That is a read through the service manager: no unit that exists is named, nothing is started,
+stopped or restarted. Every full check and every deletion row naming that file on the build host ran it, this round and
+earlier ones. Not changed here (outside R1's scope, and it checks SYS-5 against the real program); **a decision for the
+architect**: gate it as `systemd-real.test.ts` is (CI only, `CLEARSEAL_SYSTEMD_TESTS=1`), or keep it. `systemd-real.test.ts`,
+which starts and restarts a transient unit it made, is skipped as declared on the build host and runs only in CI.
