@@ -648,3 +648,16 @@ Gates, on the build host before the push:
 - **Leak gate:** `--tree` and `--history` both clean.
 - **Identifier scan:** over the changed files and messages, its only hits are JWT algorithm names in pre-existing row titles.
 - **Commits:** all authored by the bot.
+
+### 11.7 The first R2 CI run: one row green on CI only
+
+Run 51537331240 on `2ccb1ff`: 31 of 33 jobs passed. In deletion shard 21, `systemd-settle-at-limit` stayed green. That
+row passed in every local run and on CI at R1, and R2 does not touch its stub or the path it deletes.
+
+- **The cause is in the test's stub program.** The `capsetsid` case started its setsid grandchild in the background and
+  at once wrote past the output cap. If the cap came before the grandchild called setsid, the group kill took the
+  grandchild too. The pipes then closed, and even a binding with its settle at the cap deleted settled in time.
+- **Reproduced on the build host.** Delaying the grandchild's setsid by 0.3 s gives the same miss, word for word.
+- **The fix.** Both setsid cases now wait for a ready file the grandchild writes from inside its own session.
+- **Proof.** The row went red three runs in three, in parallel, beside eight busy loops. The binding suite passes. No
+  other row names either test.
