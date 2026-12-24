@@ -64,7 +64,7 @@ void describe("CSR-WO-3000: the tools and their tags", () => {
       "dir.list": [true, true, false],
       "service.status": [false, false, false],
       "service.journal": [true, true, false],
-      "service.restart": [false, false, true],
+      "service.restart": [true, false, true],
     });
     assert.equal(toolNamed(ALL, "file.create").capability.recoverability_basis, "create-only: a call adds a new file and never overwrites or removes one");
   });
@@ -153,6 +153,12 @@ void describe("CSR-WO-3000 §1: the settings, refused at start when malformed", 
   void it("a root in /proc, /sys or /dev refuses start: the file tools would reach what the /proc tools are fenced from", () => {
     for (const root of ["/proc", "/proc/1", "/proc/self", "/sys/kernel", "/dev", "/dev/shm"]) assert.throws(() => build({ HOSTLINUX_ROOT: root }), /HOSTLINUX_ROOT may not be in \/proc, \/sys or \/dev/, root);
     for (const root of ["/srv/files", "/procfiles", "/srv/proc", "/device"]) assert.equal(build({ HOSTLINUX_ROOT: root }).length, 7, root);
+  });
+
+  void it("R1 Info: a root with a character a reader would not see (C1, a bidirectional control, a separator) refuses start, by its code point", () => {
+    const cases: [string, string][] = [["/srv/a\u0085b", "U+0085"], ["/srv/a\u202Eb", "U+202E"], ["/srv/a\u200Bb", "U+200B"], ["/srv/a\u2028b", "U+2028"], ["/srv/a\u2029b", "U+2029"], ["/srv/a\u2066b", "U+2066"], ["/srv/a\uFEFFb", "U+FEFF"]];
+    for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format or separator character`), point);
+    for (const root of ["/srv/café", "/srv/файлы", "/srv/a b"]) assert.equal(build({ HOSTLINUX_ROOT: root }).length, 7, root);
   });
 
   void it("a variable outside its schema refuses start: a blank or a separator in a unit list, a relative root, a control character in the root, an unknown variable", () => {

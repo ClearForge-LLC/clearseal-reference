@@ -8,25 +8,28 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, describe, it } from "node:test";
 
+import { humanOnly } from "../../core/src/approval/policy.ts";
 import { ApprovalService } from "../../core/src/approval/service.ts";
 import { MemoryNotifier } from "../../core/src/approval/notifier.ts";
 import { DEFAULT_APPROVAL } from "../../core/src/approval/settings.ts";
+import { windowEligible } from "../../core/src/ceiling/eligible.ts";
+import { parseWindowPolicy, windowableTools } from "../../core/src/ceiling/policy.ts";
 import { recordingCageFactory, withService } from "../../core/src/containment/cage.ts";
-import { type SystemdBinding, systemdService, vectorFor } from "../../core/src/containment/systemd.ts";
+import { SERVICE_TIMEOUT_MS, type SystemdBinding, systemdService, vectorFor } from "../../core/src/containment/systemd.ts";
 import type { PinnableTool } from "../../core/src/pinning/manifest.ts";
 import { DEFAULT_LIMITS } from "../../core/src/transport/config.ts";
 import { compileSchema } from "../../core/src/transport/schema.ts";
 import { APPROVAL_META } from "../../core/src/transport/dispatch.ts";
 import { startTransport } from "../../core/src/transport/server.ts";
-import { pinForTest } from "../../core/test/fixtures/pin.ts";
+import { pinForTest, pinnedHash } from "../../core/test/fixtures/pin.ts";
 import { modern, TestBearerVerifier } from "../../core/test/transport/helpers.ts";
 import { definitions } from "../src/index.ts";
 import { cageFor, NOW, refusedHere, removeMade, SERVES, stubSystemd, toolNamed } from "./helpers.ts";
 
 after(removeMade);
 
-const READ = "web.service,big.service,alias.service";
-const RESTART = "web.service,alias.service";
+const READ = "web.service,big.service,alias.service,huge.service";
+const RESTART = "web.service,alias.service,slow.service,flaky.service,hung.service";
 const SINCE = (seconds: number): number => Math.floor(NOW / 1000) - seconds;
 
 /** A node's registry and transport over the edition's tools, with the stub binding behind every cage, and an approval
@@ -57,7 +60,7 @@ async function serving(binding: SystemdBinding, tools: readonly PinnableTool[] =
       assert.equal(res.status, 200, await res.text());
     }
   };
-  return { callTool, approve, audits, close: () => t.close() };
+  return { callTool, approve, audits, sent: notifier.sent, close: () => t.close() };
 }
 
 void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the core's binding", () => {
@@ -158,7 +161,7 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
       await node.approve(0);
       const r = await node.callTool("service.restart", { unit: "web.service" }, pending.approval.requestId);
       assert.equal(r.isError, false, r.text);
-      assert.deepEqual(JSON.parse(r.text), { unit: "web.service", restarted: true, status: { id: "web.service", loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 } });
+      assert.deepEqual(JSON.parse(r.text), { unit: "web.service", restart: "done", status: { id: "web.service", loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 } });
       assert.equal((await node.callTool("service.restart", { unit: "web.service" }, pending.approval.requestId)).approval?.status, "used", "one approval, one restart");
     } finally {
       await node.close();
@@ -168,6 +171,104 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
     const handle = (await cageFor(status, s.binding).service("web.service")) as { restart(): Promise<void> };
     await assert.rejects(handle.restart(), /refused/);
     assert.equal(s.argv().length, 3, "the read tool's restart never ran");
+  });
+
+  void it("R1-4: a restart is a person's decision: its tag is Rule-of-Two, so a delegate never decides it (APR-6) and no window covers it (WIN-1)", async () => {
+    const tools = definitions({ HOSTLINUX_RESTART_UNITS: RESTART });
+    const tag = toolNamed(tools, "service.restart").capability;
+    assert.equal(humanOnly(tag), true);
+    assert.equal(windowEligible(tag), false);
+    // The registry marks each of its approvals human-only, which the book holds a delegate's decision to (APR-6) ...
+    assert.equal(pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured" }).get("service.restart")?.approval?.humanOnly, true);
+    // ... unless the operator names it, by its exact pinned hash, in APPROVAL_DELEGATE_CONTAINED: APR-6's own opt-in
+    // for a tool containment discharges, which a svc: domain is (FEEDBACK §10, a decision for the architect).
+    const optIn = pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", delegateContained: [{ name: "service.restart", hash: pinnedHash(tools, "service.restart") }] });
+    assert.equal(optIn.get("service.restart")?.approval?.humanOnly, false);
+    // A window policy that names it refuses start (WIN-1, WIN-8).
+    const policy = parseWindowPolicy(JSON.stringify({ v: 1, max_seconds: 600, idle_seconds: 300, principals: ["agent"], tools: ["service.restart"] }));
+    assert.throws(() => windowableTools(policy, tools), /lists "service.restart", which no window may cover/);
+    if (!SERVES) return refusedHere();
+    const s = stubSystemd();
+    const node = await serving(s.binding);
+    try {
+      const pending = await node.callTool("service.restart", { unit: "web.service" });
+      assert.equal(pending.approval?.status, "pending", pending.text);
+      assert.equal(node.sent[0]?.humanOnly, true, "the approver is told only a person may decide it");
+    } finally {
+      await node.close();
+    }
+  });
+
+  void it("R1-5: a restart past the binding's limit answers issued, state unknown, and its row says issued, never refused", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubSystemd({ restart: 300 });
+    const node = await serving(s.binding);
+    try {
+      const pending = await node.callTool("service.restart", { unit: "slow.service" });
+      await node.approve(0);
+      const r = await node.callTool("service.restart", { unit: "slow.service" }, pending.approval?.requestId);
+      assert.equal(r.isError, false, r.text);
+      assert.deepEqual(JSON.parse(r.text), { unit: "slow.service", restart: "issued", status: "unknown", note: "systemctl restart ran and had not finished in 8 s; systemd may still be restarting the unit: service.status reads its state" });
+    } finally {
+      await node.close();
+    }
+    assert.deepEqual(node.audits.filter((a) => a["phase"] === "ended").map((a) => [a["op"], a["outcome"], a["reason"]]), [["restart", "issued", "timeout"]]);
+  });
+
+  void it("R1-5: a restart and the shows around it fit within the call's handler limit", () => {
+    // The show before it and systemctl restart (the binding's), and the show the tool reads after it: all three end
+    // before the call's own limit would end the call, so a slow restart answers issued, never the call's timeout.
+    const worst = SERVICE_TIMEOUT_MS.show + SERVICE_TIMEOUT_MS.restart + SERVICE_TIMEOUT_MS.show;
+    assert.ok(worst < DEFAULT_LIMITS.handlerTimeoutMs, `${String(worst)} ms against ${String(DEFAULT_LIMITS.handlerTimeoutMs)} ms`);
+  });
+
+  void it("R1-5: a show before the restart that outlasts its limit restarts nothing, and is a refusal, never issued", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubSystemd({ show: 300 });
+    const node = await serving(s.binding);
+    try {
+      const pending = await node.callTool("service.restart", { unit: "hung.service" });
+      await node.approve(0);
+      const r = await node.callTool("service.restart", { unit: "hung.service" }, pending.approval?.requestId);
+      assert.equal(r.isError, true, r.text);
+      assert.doesNotMatch(r.text, /issued|outcome is unknown/);
+    } finally {
+      await node.close();
+    }
+    assert.deepEqual(s.argv(), [[...vectorFor("show", "hung.service")]], "shown, timed out, never restarted");
+    assert.deepEqual(node.audits.filter((a) => a["phase"] === "ended").map((a) => [a["op"], a["outcome"], a["reason"]]), [["restart", "refused", "timeout"]]);
+  });
+
+  void it("R1-5: a restart done whose state cannot be read after it answers done, state unknown, never failed", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubSystemd();
+    const node = await serving(s.binding);
+    try {
+      const pending = await node.callTool("service.restart", { unit: "flaky.service" });
+      await node.approve(0);
+      const r = await node.callTool("service.restart", { unit: "flaky.service" }, pending.approval?.requestId);
+      assert.equal(r.isError, false, r.text);
+      assert.deepEqual(JSON.parse(r.text), { unit: "flaky.service", restart: "done", status: "unknown", note: "the restart finished; its state could not be read after it: service.status reads it" });
+    } finally {
+      await node.close();
+    }
+    assert.deepEqual(s.argv(), [[...vectorFor("show", "flaky.service")], [...vectorFor("restart", "flaky.service")], [...vectorFor("show", "flaky.service")]]);
+  });
+
+  void it("R1-6: a journal larger than the binding reads in one call (1 MiB) is the tool's refusal, naming the fix", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubSystemd();
+    const node = await serving(s.binding);
+    try {
+      const r = await node.callTool("service.journal", { unit: "huge.service", lines: 1000 });
+      assert.ok(r.isError, r.text);
+      assert.equal(r.text, "The journal of huge.service for these bounds is larger than one read may be (1 MiB): ask for fewer lines or a shorter span.");
+      const fewer = await node.callTool("service.journal", { unit: "huge.service", lines: 100 });
+      assert.equal(fewer.isError, false, fewer.text.slice(0, 200));
+      assert.equal((JSON.parse(fewer.text) as { lines: string[] }).lines.length, 100);
+    } finally {
+      await node.close();
+    }
   });
 
   void it("a unit on the restart list that systemd names otherwise (an alias) is refused even when approved, and never restarted (SYS-8)", async () => {

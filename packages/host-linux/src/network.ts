@@ -10,7 +10,7 @@
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { answer, bounded, codeOf, counter, decimal, fieldsOf, hexValue, linesOf, readKernelText } from "./read.ts";
+import { bounded, codeOf, counter, decimal, eachLine, fieldsOf, fitting, hexValue, linesOf, readKernelText, refusal, TableTooLarge } from "./read.ts";
 
 export const NET_DEV = "/proc/net/dev";
 /** The socket tables, each with the state that means bound and waiting: TCP's LISTEN (0A), and for UDP an
@@ -89,13 +89,19 @@ export interface Socket {
 export function parseSockets(text: string, proto: string, state: string): Socket[] {
   const sockets: Socket[] = [];
   for (const line of linesOf(text).slice(1)) {
-    // sl, local_address, rem_address, st, tx_queue:rx_queue, tr:tm->when, retrnsmt, uid, ...
-    const f = fieldsOf(line);
-    if (f[3] !== state) continue;
-    const [address, port] = (f[1] ?? "").split(":");
-    sockets.push({ proto, address: addressOf(address ?? ""), port: hexValue(port, "a port"), uid: decimal(f[7], "a uid") });
+    const socket = socketOf(line, proto, state);
+    if (socket !== undefined) sockets.push(socket);
   }
   return sockets;
+}
+
+/** One line of a socket table: the socket, where it is in `state`. */
+export function socketOf(line: string, proto: string, state: string): Socket | undefined {
+  // sl, local_address, rem_address, st, tx_queue:rx_queue, tr:tm->when, retrnsmt, uid, ...
+  const f = fieldsOf(line);
+  if (f[3] !== state) return undefined;
+  const [address, port] = (f[1] ?? "").split(":");
+  return { proto, address: addressOf(address ?? ""), port: hexValue(port, "a port"), uid: decimal(f[7], "a uid") };
 }
 
 /** The network.summary definition. */
@@ -115,22 +121,35 @@ export function networkSummary(): PinnableTool {
     },
     handler: async (_args, ctx) => {
       const interfaces = bounded(parseNetDev(await readKernelText(ctx.cage, NET_DEV)), MAX_INTERFACES);
-      const sockets: Socket[] = [];
+      // R1-6: each table read line by line, only the sockets in the reported state kept, the rest counted, so a host with
+      // many sockets answers its total, never a failed read.
+      const kept: Socket[] = [];
+      let total = 0;
       const unavailable: string[] = [];
       for (const table of SOCKET_TABLES) {
-        let text: string;
+        let header = true;
         try {
-          text = await readKernelText(ctx.cage, table.path);
+          await eachLine(ctx.cage, table.path, (line) => {
+            if (header) {
+              header = false;
+              return;
+            }
+            const socket = socketOf(line, table.proto, table.state);
+            if (socket === undefined) return;
+            total += 1;
+            if (kept.length < MAX_SOCKETS) kept.push(socket);
+          });
         } catch (err) {
           // A kernel without IPv6 writes no tcp6 or udp6 table: said, never mistaken for no sockets.
-          if (codeOf(err) !== "ENOENT") throw err;
-          unavailable.push(table.proto);
-          continue;
+          if (codeOf(err) === "ENOENT") {
+            unavailable.push(table.proto);
+            continue;
+          }
+          if (err instanceof TableTooLarge) return refusal(`A socket table is larger than this tool reads (${err.message}): the host holds more sockets than network.summary can count.`);
+          throw err;
         }
-        sockets.push(...parseSockets(text, table.proto, table.state));
       }
-      const listening = bounded(sockets, MAX_SOCKETS);
-      return answer({ interfaces: { total: interfaces.total, shown: interfaces.shown, list: interfaces.items }, sockets: { total: listening.total, shown: listening.shown, list: listening.items }, unavailable });
+      return fitting(kept, MAX_SOCKETS, (shown) => ({ interfaces: { total: interfaces.total, shown: interfaces.shown, list: interfaces.items }, sockets: { total, shown: shown.length, list: shown }, unavailable }));
     },
   };
 }

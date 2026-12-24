@@ -63,10 +63,18 @@ export function unitList(value: string | undefined, variable: string): string[] 
  *  from, such as every process's environment (`/proc/<pid>/environ`). */
 const KERNEL_ROOT = /^\/(?:proc|sys|dev)(?:\/|$)/;
 
-/** The fenced root: refused in a kernel file system. */
+/** Characters a person reading the root would not see as written: control (C0, DEL, C1), format (bidirectional
+ *  controls among them) and the line and paragraph separators. The schema's pattern refuses C0 and DEL. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** The fenced root: refused in a kernel file system by its spelling here, and by its real path in the core's cage
+ *  (containment/RULES.md CNT-17: a link into one is refused at start); refused with a character a reader would not see
+ *  (R1, Info), since the root is what the operator reviews and pins. */
 export function rootOf(value: string | undefined): string {
   const root = value ?? DEFAULT_ROOT;
   if (KERNEL_ROOT.test(root)) throw new Error(`HOSTLINUX_ROOT may not be in /proc, /sys or /dev: ${root}`);
+  const unseen = UNSEEN.exec(root);
+  if (unseen !== null) throw new Error(`HOSTLINUX_ROOT holds U+${(unseen[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}, a control, format or separator character: name the directory in characters a reader sees`);
   return root;
 }
 

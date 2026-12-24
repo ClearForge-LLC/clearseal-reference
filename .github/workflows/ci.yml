@@ -97,6 +97,12 @@ jobs:
       - run: node scripts/check.mjs
         env:
           RELEASE_RECIPE_OUT: ${{ runner.temp }}/recipe-${{ matrix.os }}
+      # CSR-WO-3000 R1-2: process.list on a real /proc mounted hidepid=1, which a user cannot mount (nor, on the build host,
+      # make a user namespace for). A private mount and PID namespace whose /proc is mounted so; its first process is root's
+      # sudo, and the test runs as the runner's own user, required to run, not skip.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo -n unshare --mount --pid --fork --propagation private -- sh -euc 'mount -t proc -o hidepid=1 proc /proc; exec sudo -n -u "$1" -- env "PATH=$2" "HOME=$3" CLEARSEAL_HIDEPID=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/hidepid-real.test.ts node scripts/test.mjs packages/host-linux/test/hidepid-real.test.ts' unshare "$(id -un)" "$PATH" "$HOME"
       # CSR-WO-3003 R7 (AU-9): what the kernel saw under the write-back test's device, printed whatever the gate's
       # result: the kernel, the loop and device-mapper settings, and the kernel log's lines about them.
       - if: always() && runner.os == 'Linux'

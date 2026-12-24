@@ -113,7 +113,7 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
       return (write as (c: string | Uint8Array, ...r: unknown[]) => boolean)(chunk, ...rest);
     });
     const env = { ...base, ...kit.env, CLEARSEAL_MANIFEST: manifest, CLEARSEAL_WINDOW_POLICY: policy, CLEARSEAL_WINDOW_POLICY_SHA256: policySha };
-    const prepared = PreparedNode.prepare(captureSettings(env));
+    const prepared = PreparedNode.prepare(captureSettings(env), { stderrIsTerminal: () => true });
     let t;
     try {
       t = await startNode({ definitions: [deploy], configSchema }, prepared);
@@ -227,7 +227,7 @@ void describe("CSR-WO-2017 §1.1: windows, delegation and provenance, end to end
     const manifest = join(DIR, "delegation-manifest.json");
     writeFileSync(manifest, serializeManifest(buildManifest([contained])));
     const hash = pinnedHash([contained], "contained");
-    const prepared = PreparedNode.prepare(captureSettings({ ...base, ...kit.env, CLEARSEAL_MANIFEST: manifest, APPROVAL_DELEGATE_CONTAINED: `contained@${hash}` }));
+    const prepared = PreparedNode.prepare(captureSettings({ ...base, ...kit.env, CLEARSEAL_MANIFEST: manifest, APPROVAL_DELEGATE_CONTAINED: `contained@${hash}` }), { stderrIsTerminal: () => true });
     const t = await startNode({ definitions: [contained], configSchema }, prepared);
     await t.close();
     const rows = rowsOf(kit);

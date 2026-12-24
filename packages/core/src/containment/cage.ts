@@ -502,6 +502,70 @@ export function resolveReal(path: string): string {
   return path;
 }
 
+/**
+ * CNT-16 (CSR-WO-3000 R1-2): where `resolveReal` stops for lack of permission (EACCES, EPERM), the real path of the
+ * deepest ancestor that does resolve, found by walking on up as `resolveReal` does past a missing entry; undefined where
+ * nothing was denied, or anything else stopped the walk, or the entry just below that ancestor is a link (which may lead
+ * anywhere: a link into a directory this process may not search is judged by where it leads, so refused). The denied
+ * part cannot be reached by this process either: an open below it fails with the kernel's own permission error, and on
+ * Linux the open's and the listing's checks after the open (CNT-2, CNT-13) still hold if a permission changes between.
+ */
+export function deniedBelow(path: string): string | undefined {
+  const parts = path.split("/");
+  let denied = false;
+  for (let i = parts.length; i > 0; i--) {
+    const head = parts.slice(0, i).join("/") || "/";
+    let real: string;
+    try {
+      real = realpathNativeOwn(head);
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code === "EACCES" || code === "EPERM") denied = true;
+      else if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+      continue;
+    }
+    if (!denied) return undefined;
+    const below = parts[i];
+    if (below === undefined) return real;
+    try {
+      if (typeOfMode(lstatOwn(joinOwn(real, below)).mode) === "symlink") return undefined;
+    } catch (err) {
+      // Denied at the ancestor's own search permission: nothing below it is reached, a link no more than a file.
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code !== "EACCES" && code !== "EPERM") return undefined;
+    }
+    return real;
+  }
+  return undefined;
+}
+
+/** The kernel's own file systems by their mount points: what a root resolving into them would serve. */
+const KERNEL_FS = ["/proc", "/sys", "/dev"] as const;
+
+/** CNT-17: an fs: root whose real path lies in /proc, /sys or /dev while its pinned spelling does not, or is the whole
+ *  file system, which no spelling may be (the domain grammar refuses `fs:/`). */
+export class KernelRootRefused extends Error {
+  override name = "KernelRootRefused";
+}
+
+/**
+ * CNT-17 (CSR-WO-3000 R1-3): a root's real path, as `resolveReal` gives it; refused where it is the whole file system (a
+ * link to `/`, or to a drive's root on Windows, holds the kernel's file systems too), or lies in /proc, /sys or /dev
+ * and the root as pinned does not name it there. The pinned spelling is what an operator reviewed: a root that is a link
+ * (or lies below one) into the kernel's own file systems would serve every same-user process's environment. A root that
+ * names one (a single /proc file a tool reads) is honest and stays.
+ */
+export function realRoot(root: string): string {
+  const real = resolveReal(root);
+  if ((process.platform === "win32" ? win32.parse(real).root : "/") === real) {
+    throw new KernelRootRefused(`the fs: root ${root} resolves to ${real}, the whole file system, which no root may be (CNT-17)`);
+  }
+  if (process.platform !== "win32" && KERNEL_FS.some((k) => within(real, k)) && !KERNEL_FS.some((k) => within(root, k))) {
+    throw new KernelRootRefused(`the fs: root ${root} resolves to ${real}, in /proc, /sys or /dev, which the pinned root does not name (CNT-17)`);
+  }
+  return real;
+}
+
 let unresolvableCount = 0;
 /** A spelling no path or root can match: it starts with NUL, which no real path contains, has no
  *  separator, and is never issued twice, so it is neither equal to nor below anything. */
@@ -553,7 +617,7 @@ export class RecordingCage implements Cage {
   constructor(domain: Domain = EMPTY_DOMAIN, effects: CageEffects = DEFAULT_EFFECTS, realRoots?: readonly string[], onRefused?: (reach: Reach) => void, policy?: CagePolicy, onService?: (call: ServiceCall) => void, onRevoked?: (use: RevokedUse) => void) {
     this.#domain = domain;
     this.#effects = effects;
-    this.#realRoots = realRoots ?? domain.fs.map(resolveReal);
+    this.#realRoots = realRoots ?? domain.fs.map(realRoot);
     this.#onRefused = onRefused;
     this.#readOnly = policy?.capabilityClass === "read_only";
     this.#onService = onService;
@@ -891,6 +955,17 @@ export class RecordingCage implements Cage {
     return this.#realRoots.some((root) => within(real, root));
   }
 
+  /** A normalized path's reach is inside: its real path is, or (CNT-16) resolution was denied below an ancestor whose
+   *  real path is, so the open answers the kernel's permission error, not a containment refusal. */
+  #reachesInside(normalized: string, reading: boolean): boolean {
+    if (this.#inside(resolveReal(normalized))) return true;
+    // Linux's only: there the checks after the open back it (CNT-2, CNT-13); Windows has none (CNT-3). A read only: a
+    // write-mode open creates its file before those checks, so a permission changed between could leave one outside.
+    if (process.platform !== "linux" || !reading) return false;
+    const ancestor = deniedBelow(normalized);
+    return ancestor !== undefined && this.#inside(ancestor);
+  }
+
   /**
    * The check before an open, shared by `open` and `replace` so a replace is never judged more weakly
    * than a write-mode open of the same path (CSR-WO-2013 §1.1, CNT-4). It records the reach, allowed or
@@ -921,7 +996,7 @@ export class RecordingCage implements Cage {
     const flags = flagsFor(mode);
     // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
     const modeAllowed = !this.#readOnly || isReadOnlyMode(mode);
-    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
+    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#reachesInside(normalized, isReadOnlyMode(mode));
     // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
     // it, and the record names what it is.
     this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
@@ -1431,7 +1506,7 @@ export class RecordingCage implements Cage {
         // Nothing there: the read below reports it, as an open's does.
       }
     }
-    const permitted = normalized !== undefined && !leafIsLink && this.#inside(resolveReal(normalized));
+    const permitted = normalized !== undefined && !leafIsLink && this.#reachesInside(normalized, true);
     this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
     const dir = normalized ?? path;
     let held: FileHandle | undefined;
@@ -1486,7 +1561,7 @@ Object.freeze(RecordingCage);
 export type CageFactory = (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void, onRevoked?: (use: RevokedUse) => void) => Cage;
 
 export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): CageFactory {
-  const realRoots = Object.freeze(domain.fs.map(resolveReal));
+  const realRoots = Object.freeze(domain.fs.map(realRoot));
   return (onRefused, onService, onRevoked) => new RecordingCage(domain, effects, realRoots, onRefused, policy, onService, onRevoked);
 }
 

@@ -32,6 +32,11 @@ export const TEACHING_CONFIG: Readonly<Record<string, string>> = Object.freeze({
   // CSR-WO-2005: the teaching edition pins elevated tools, so it starts only with an approval backend (CAP-7).
   APPROVAL_BACKEND: "listener",
   APPROVAL_LISTENER_PORT: "0",
+  // APR-40: a spawned node's standard error is this test's pipe, not a terminal, so the stderr notifier refuses start.
+  // No test of a spawned node reads a notification: the webhook names a loopback port nothing listens on.
+  APPROVAL_NOTIFIER: "webhook",
+  APPROVAL_WEBHOOK_URL: "https://localhost:9/hook",
+  APPROVAL_WEBHOOK_ALLOW_PRIVATE: "true",
 });
 
 /**

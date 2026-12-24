@@ -15,7 +15,7 @@ import { buildManifest, type PinnableTool, serializeManifest } from "../../src/p
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { auditKit } from "../audit/keys.ts";
-import { ONLY_POSIX } from "../fixtures/platform.ts";
+import { ONLY_LINUX, ONLY_POSIX } from "../fixtures/platform.ts";
 
 /** Every file of this test under one POSIX path, as the teaching harness makes its roots: the `fs:` grammar is
  *  POSIX-only, and on Windows such a path names a directory on the current drive, for the files and the root alike. */
@@ -66,7 +66,7 @@ async function attempt(place: (files: Record<string, string>) => Record<string, 
   for (const [k, v] of Object.entries(placed)) if (v !== files[k as keyof typeof files] && !k.startsWith("AUDIT_LOG") && !k.startsWith("AUDIT_ANCHOR")) copyFileSync(files[k as keyof typeof files], v);
   const env = { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "@clearseal-opf/edition", OPF_RESOURCE_URL: AUDIENCE, AUTH_ISSUER: ISSUER, AUTH_JWKS_URL: issuer.jwksUrl, AUTH_AUDIENCE: AUDIENCE, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0", ...placed };
   const withDigest = { ...env, CLEARSEAL_WINDOW_POLICY_SHA256: createHash("sha256").update(policyText).digest("hex") };
-  const prepared = PreparedNode.prepare(captureSettings(withDigest));
+  const prepared = PreparedNode.prepare(captureSettings(withDigest), { stderrIsTerminal: () => true });
   try {
     const t = await startNode({ definitions, configSchema }, prepared);
     await t.close();
@@ -107,5 +107,14 @@ void describe("CSR-WO-2017 §1.3: operator files are never inside a tool's conta
     const refused = await attempt((f) => ({ ...f, AUDIT_LOG: join(kitDir, "audit.jsonl") }), link);
     assert.ok(refused?.startsWith("NodeStartError: AUDIT_LOG (") === true && refused.includes(`containment root ${link}`), String(refused));
     pastes.push(`OPERATOR FILE AUDIT_LOG under a root that is a link to its directory → ${String(refused)}`);
+  });
+
+  void it("CNT-17 (CSR-WO-3000 R1-3): a root that is a link into /proc, or to /, refuses start, naming the root and where it leads", { skip: ONLY_LINUX }, async () => {
+    for (const [target, where] of [["/proc", "/proc, in /proc, /sys or /dev"], ["/", "/, the whole file system"]] as const) {
+      const link = join(DIR, `kernel-link-${String(++n)}`);
+      symlinkSync(target, link);
+      const refused = await attempt((f) => f, link);
+      assert.ok(refused?.includes(`the fs: root ${link} resolves to ${where}`) === true && refused.includes("(CNT-17)"), String(refused));
+    }
   });
 });

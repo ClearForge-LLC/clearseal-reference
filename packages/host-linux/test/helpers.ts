@@ -63,9 +63,17 @@ d=\${0%/*}
 { for a in "$@"; do printf '%s\\n' "$a"; done; printf '%s\\n' '--end--'; } >> "$d/argv.log"
 for last in "$@"; do :; done
 case "$1" in
+restart)
+  case "$last" in
+    slow.service) exec /bin/sleep 5 ;;
+    flaky.service) : > "$d/flaky.restarted" ;;
+  esac
+  ;;
 show)
   case "$last" in
     alias.service) printf 'Id=other.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
+    flaky.service) [ -e "$d/flaky.restarted" ] && exit 1 ;;
+    hung.service) exec /bin/sleep 5 ;;
   esac
   printf 'Id=%s\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=4242\\n' "$last"
   ;;
@@ -76,6 +84,7 @@ d=\${0%/*}
 { for a in "$@"; do printf '%s\\n' "$a"; done; printf '%s\\n' '--end--'; } >> "$d/argv.log"
 case "$1" in
   --unit=big.service) n=\${2#--lines=}; i=0; while [ $i -lt $n ]; do printf '2026-12-23T10:00:00+00:00 host big[1]: %0250d\\n' $i; i=$((i+1)); done; exit 0 ;;
+  --unit=huge.service) n=\${2#--lines=}; i=0; while [ $i -lt $n ]; do printf '2026-12-23T10:00:00+00:00 host huge[1]: %01100d\\n' $i; i=$((i+1)); done; exit 0 ;;
 esac
 printf '2026-12-23T10:00:00+00:00 host web[1]: one\\n2026-12-23T10:00:01+00:00 host web[1]: two\\n'
 `;
@@ -85,7 +94,7 @@ export const NOW = 1_800_000_000_000;
 
 /** A stub pair under the home directory (the binding refuses a program in a directory another user may write), and
  *  the argument vectors each received, in order. */
-export function stubSystemd(): { binding: SystemdBinding; argv: () => string[][] } {
+export function stubSystemd(timeoutMs?: Partial<Record<"show" | "restart" | "journal", number>>): { binding: SystemdBinding; argv: () => string[][] } {
   const dir = mkdtempSync(join(homedir(), ".clearseal-host-linux-test-"));
   made.push(dir);
   chmodSync(dir, 0o755);
@@ -95,7 +104,7 @@ export function stubSystemd(): { binding: SystemdBinding; argv: () => string[][]
   chmodSync(programs.systemctl, 0o755);
   chmodSync(programs.journalctl, 0o755);
   const uid = typeof process.getuid === "function" ? process.getuid() : -1;
-  const binding = SystemdBinding.open({ programs, owner: uid, now: () => NOW });
+  const binding = SystemdBinding.open({ programs, owner: uid, now: () => NOW, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
   const argv = (): string[][] => {
     const log = join(dir, "argv.log");
     if (!existsSync(log)) return [];

@@ -163,6 +163,8 @@ const DYNAMIC: Record<string, readonly [number, string]> = {
 const STATIC: Record<string, number> = {
   "packages/host-linux/test/definitions.test.ts": 1,
   "packages/host-linux/test/files.test.ts": 1,
+  "packages/host-linux/test/hidepid-real.test.ts": 1,
+  "packages/host-linux/test/large-tables.test.ts": 3,
   "packages/host-linux/test/node.test.ts": 1,
   "packages/host-linux/test/parse.test.ts": 5,
   "packages/host-linux/test/reach.test.ts": 1,
@@ -201,6 +203,7 @@ const SCRIPTS: Record<string, string> = {
   "packages/core/test/boundary/bundle.test.ts": "planted edition source, bundled and checked; never imported",
   "packages/core/test/boundary/placement.test.ts": "planted edition source, through the loader and its child; and a child that imports the core's own modules from the loader's placement, to measure what they resolve (R11)",
   "packages/core/test/node/one-door.test.ts": "this test's own patterns for the text it looks for; no script",
+  "packages/core/test/approval/terminal.test.ts": "a child that reports whether its standard error is a socket, and the node's own entry run under script(1) for a pseudo-terminal; no edition (CSR-WO-3000 R1-1)",
   "packages/core/test/node/cli.test.ts": "a child that changes the bytes of one read of an edition's entry, then imports the core's entry module and starts a node with it (R12)",
   "packages/core/test/node/edition-files.test.ts": "row 18: children that lock down and call editionFilesFor and importEdition, the one door itself",
   "packages/core/test/node/lockdown-alone.test.ts": "planted edition source, through row 18a's helper and the child-alone harness; and the control: the entry imported where no lockdown ran, to show each road is live (R12)",

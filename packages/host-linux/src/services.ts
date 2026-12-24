@@ -6,12 +6,13 @@
 //   and every bound on a call are the core's binding's; the edition only names a unit.
 // - A unit is drawn from a pinned list, never free text: the input schema's `enum` is the list, each handler checks it
 //   again, and the core's cage refuses any unit not in the tool's pinned `svc:` domain before its binding runs (SYS-1).
-// - service.restart is `state_change` and its containment domain *is* the restart list (architecture §3.3). Its input
-//   is the caller's choice from that list, so it is not untrusted-input-facing (CAP-2). It is `elevated`, so a node
-//   that serves it needs an approval backend (CAP-7) and each restart a person's approval or a window: the node's other
-//   tools hand the calling model text anyone can write (journal lines, file text, process names), and that text must
-//   not be able to restart a service on its own (FEEDBACK F2). The core refuses a restart to any `read_only` tool
-//   (SYS-10), so the two read tools cannot restart.
+// - service.restart is `state_change` and its containment domain *is* the restart list (architecture §3.3). It is
+//   `elevated`, so a node that serves it needs an approval backend (CAP-7) (FEEDBACK F2), and `untrusted_input_facing`
+//   (R1-4): its caller is fed text anyone can write by the node's other tools (journal lines, file text, process names),
+//   so each restart is a person's decision (APR-6, human-only), never a delegated approver's, and no window covers it
+//   (WIN-1). The core refuses a restart to any `read_only` tool (SYS-10), so the two read tools cannot restart.
+// - A restart answers what is known (R1-5): done, with the state read after it; or issued, its state unknown, when it
+//   outlasted the binding's limit (SYS-24: systemd keeps the job) or the state could not be read after it.
 // - service.journal's lines are untrusted text (any process on the host logs them) and may carry secrets a program
 //   logged: `untrusted_input_facing` and `privacy_sensitive` are both true. Its bounds (lines, seconds) are pinned in
 //   its schema, checked again here, and checked again by the binding (SYS-6). An answer that would not fit in a
@@ -19,7 +20,7 @@
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { answer, wholeNumber } from "./read.ts";
+import { answer, refusal, wholeNumber } from "./read.ts";
 
 /** A unit's state, as the core's binding answers `show`. */
 export interface UnitStatus {
@@ -51,6 +52,11 @@ export function unitOf(args: Record<string, unknown>, units: readonly string[]):
   if (typeof unit !== "string" || !units.includes(unit)) throw new Error("not a unit this tool may name");
   return unit;
 }
+
+/** The binding's refusal (`ServiceRefusal`, handed to a handler as made): its reason, and whether it is a restart
+ *  systemctl ran and its limit or a signal ended, so systemd holds the job (SYS-24). Undefined for any other error. */
+const refusalOf = (err: unknown): { reason: unknown; issued: boolean } | undefined =>
+  err instanceof Error && err.name === "ServiceRefusal" ? { reason: (err as { reason?: unknown }).reason, issued: (err as { issued?: unknown }).issued === true } : undefined;
 
 /** The handle the cage resolved for a unit. */
 const handleOf = async (cage: { service(name: string): Promise<unknown> }, unit: string): Promise<UnitHandle> => (await cage.service(unit)) as UnitHandle;
@@ -112,7 +118,14 @@ export function serviceJournal(units: readonly string[]): PinnableTool {
       const unit = unitOf(args, units);
       const lines = wholeNumber(args["lines"], 1, MAX_JOURNAL_LINES, DEFAULT_JOURNAL_LINES, "lines");
       const sinceSeconds = wholeNumber(args["since_seconds"], 1, MAX_JOURNAL_SECONDS, DEFAULT_JOURNAL_SECONDS, "since_seconds");
-      const logged = await (await handleOf(ctx.cage, unit)).journal({ lines, sinceSeconds });
+      let logged: readonly string[];
+      try {
+        logged = await (await handleOf(ctx.cage, unit)).journal({ lines, sinceSeconds });
+      } catch (err) {
+        // R1-6: more than the binding reads of one journal call (1 MiB) is the tool's refusal, naming the fix.
+        if (refusalOf(err)?.reason === "output-cap") return refusal(`The journal of ${unit} for these bounds is larger than one read may be (1 MiB): ask for fewer lines or a shorter span.`);
+        throw err;
+      }
       return answer({ unit, lines: logged }, "ask for fewer lines or a shorter span");
     },
   };
@@ -122,11 +135,11 @@ export function serviceJournal(units: readonly string[]): PinnableTool {
 export function serviceRestart(units: readonly string[]): PinnableTool {
   return {
     name: "service.restart",
-    description: "Restarts one systemd service on the operator's restart list, then reports its state. Each restart waits for a person's approval (or a window the operator opened). Any other unit is refused before anything runs.",
+    description: "Restarts one systemd service on the operator's restart list, then reports its state, or that the restart was issued and its state is not yet known. Each restart waits for a person's approval; no window covers it. Any other unit is refused before anything runs.",
     inputSchema: { type: "object", properties: { unit: unitSchema(units, "units the operator lets this node restart") }, required: ["unit"], additionalProperties: false },
     capability: {
       capability_class: "state_change",
-      untrusted_input_facing: false,
+      untrusted_input_facing: true,
       scope: "services",
       privacy_sensitive: false,
       recoverability_basis: null,
@@ -136,8 +149,21 @@ export function serviceRestart(units: readonly string[]): PinnableTool {
     handler: async (args, ctx) => {
       const unit = unitOf(args, units);
       const handle = await handleOf(ctx.cage, unit);
-      await handle.restart();
-      return answer({ unit, restarted: true, status: await handle.show() });
+      try {
+        await handle.restart();
+      } catch (err) {
+        // SYS-24: the binding ran systemctl restart, and its limit, its output cap or a signal ended it: systemd may hold
+        // the job.
+        if (refusalOf(err)?.issued === true) return answer({ unit, restart: "issued", status: "unknown", note: "systemctl restart ran and had not finished in 8 s; systemd may still be restarting the unit: service.status reads its state" });
+        throw err;
+      }
+      try {
+        return answer({ unit, restart: "done", status: await handle.show() });
+      } catch (err) {
+        // The binding's refusal of the read after it (a timeout, output it could not parse): the restart is done.
+        if (refusalOf(err) === undefined) throw err;
+        return answer({ unit, restart: "done", status: "unknown", note: "the restart finished; its state could not be read after it: service.status reads it" });
+      }
     },
   };
 }

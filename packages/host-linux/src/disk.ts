@@ -8,7 +8,7 @@
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { answer, bounded, fieldsOf, linesOf, readKernelText } from "./read.ts";
+import { eachLine, fieldsOf, fitting, linesOf, refusal, TableTooLarge } from "./read.ts";
 
 export const MOUNTINFO = "/proc/self/mountinfo";
 
@@ -25,18 +25,19 @@ export interface Mount {
 /** `/proc/self/mountinfo`, one mount a line: its mount point (field 5, with the kernel's octal escapes kept), whether
  *  its mount options say `ro`, and after the ` - ` separator its file system type and source. */
 export function parseMountinfo(text: string): Mount[] {
-  const mounts: Mount[] = [];
-  for (const line of linesOf(text)) {
-    const f = fieldsOf(line);
-    const separator = f.indexOf("-", 6);
-    const point = f[4];
-    const options = f[5];
-    const type = f[separator + 1];
-    const source = f[separator + 2];
-    if (separator < 0 || point === undefined || options === undefined || type === undefined || source === undefined) throw new Error("/proc/self/mountinfo: a line not in the kernel's form");
-    mounts.push({ mount_point: point, fs_type: type, source, read_only: options.split(",").includes("ro") });
-  }
-  return mounts;
+  return linesOf(text).map(mountOf);
+}
+
+/** One line of `/proc/self/mountinfo`. */
+export function mountOf(line: string): Mount {
+  const f = fieldsOf(line);
+  const separator = f.indexOf("-", 6);
+  const point = f[4];
+  const options = f[5];
+  const type = f[separator + 1];
+  const source = f[separator + 2];
+  if (separator < 0 || point === undefined || options === undefined || type === undefined || source === undefined) throw new Error("/proc/self/mountinfo: a line not in the kernel's form");
+  return { mount_point: point, fs_type: type, source, read_only: options.split(",").includes("ro") };
 }
 
 /** The disk.mounts definition. */
@@ -55,8 +56,20 @@ export function diskMounts(): PinnableTool {
       containment_domain: [`fs:${MOUNTINFO}`],
     },
     handler: async (_args, ctx) => {
-      const mounts = bounded(parseMountinfo(await readKernelText(ctx.cage, MOUNTINFO)), MAX_MOUNTS);
-      return answer({ total: mounts.total, shown: mounts.shown, mounts: mounts.items });
+      // R1-6: read line by line and counted whole; the answer keeps the most whole mounts that fit in a result.
+      const kept: Mount[] = [];
+      let total = 0;
+      try {
+        await eachLine(ctx.cage, MOUNTINFO, (line) => {
+          const mount = mountOf(line);
+          total += 1;
+          if (kept.length < MAX_MOUNTS) kept.push(mount);
+        });
+      } catch (err) {
+        if (err instanceof TableTooLarge) return refusal(`The mount table is larger than this tool reads (${err.message}): the host has more mounts than disk.mounts can count.`);
+        throw err;
+      }
+      return fitting(kept, MAX_MOUNTS, (shown) => ({ total, shown: shown.length, mounts: shown }));
     },
   };
 }

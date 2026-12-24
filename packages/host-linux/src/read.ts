@@ -71,6 +71,59 @@ export async function readKernelText(cage: Cage, path: string, max = MAX_PROC_BY
   }
 }
 
+/** R1-6: the most a table read line by line may be in all (four times the one-read bound; network.summary reads four
+ *  tables, so at most 64 MiB a call); past it the read is refused by name. */
+export const MAX_TABLE_BYTES = 16 * 1024 * 1024;
+
+/** A kernel table larger than MAX_TABLE_BYTES: the tool says so, rather than fail. */
+export class TableTooLarge extends Error {
+  override name = "TableTooLarge";
+}
+
+/**
+ * R1-6: each non-empty line of a kernel text file, read through the cage in pieces, so a table larger than one read is
+ * never held whole: a caller keeps what it reports and counts the rest. At most `max` bytes in all.
+ */
+export async function eachLine(cage: Cage, path: string, onLine: (line: string) => void, max = MAX_TABLE_BYTES): Promise<void> {
+  const handle = await cage.open(path, "r");
+  try {
+    const decoder = new TextDecoder("utf-8");
+    const buf = Buffer.alloc(64 * 1024);
+    let rest = "";
+    let total = 0;
+    for (;;) {
+      const { bytesRead } = await handle.read(buf, 0, buf.length, null);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total > max) throw new TableTooLarge(`${path} is larger than ${String(max)} bytes`);
+      const lines = (rest + decoder.decode(buf.subarray(0, bytesRead), { stream: true })).split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines) if (line !== "") onLine(line);
+    }
+    rest += decoder.decode();
+    if (rest !== "") onLine(rest);
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * R1-6: a summary of at most `max` items answered whole: the most of them, from the first, whose answer (`shape` of the
+ * items kept) fits in a result, so a summary with no argument to narrow it drops whole items, and says how many it
+ * shows, rather than refuse or cut one.
+ */
+export function fitting<T>(items: readonly T[], max: number, shape: (kept: readonly T[]) => unknown): Answer {
+  const fits = (n: number): boolean => Buffer.byteLength(JSON.stringify(JSON.stringify(shape(items.slice(0, n)))), "utf8") <= MAX_TEXT_BYTES;
+  let lo = 0;
+  let hi = items.length < max ? items.length : max;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (fits(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  return answer(shape(items.slice(0, lo)));
+}
+
 /** The non-empty lines of a text. */
 export const linesOf = (text: string): string[] => text.split("\n").filter((line) => line !== "");
 

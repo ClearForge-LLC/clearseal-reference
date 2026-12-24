@@ -92,6 +92,28 @@ export const DECLARED_SKIPS = Object.freeze({
       "a node sent more FIFO reads than it has slots refuses every one inside the timeout and frees every slot",
     ),
   ),
+  "packages/core/test/approval/terminal.test.ts": groups(
+    group(
+      offLinux,
+      "standard error a Unix stream socket, as the service manager's journal stream is: start is refused",
+      "standard error a FIFO: start is refused",
+      "standard error an interactive terminal (a pseudo-terminal): the same node starts",
+    ),
+  ),
+  "packages/core/test/containment/kernel-root.test.ts": groups(
+    group(
+      offLinux,
+      "a root that is a link into /proc or to /, or lies below one, is refused by the factory and by a cage; one naming a /proc file stays",
+      "a root swapped for a link into /proc after its factory was built reaches nothing there",
+    ),
+  ),
+  "packages/core/test/containment/denied.test.ts": groups(
+    group(
+      offLinux,
+      "an open and a listing below a directory without search permission inside the root answer EACCES; nothing is refused",
+      "a link inside the root to an outside directory without search permission is still refused, by the cage, and a write below a denied directory",
+    ),
+  ),
   "packages/host-linux/test/files.test.ts": groups(
     group(
       offLinux,
@@ -110,6 +132,12 @@ export const DECLARED_SKIPS = Object.freeze({
       "a caller with a valid token reads host state, and reads, lists and creates under the root",
       "'..' and an absolute path are refused before the handler; a planted link leading outside is refused by the cage",
       "the node's journal carries every row as its log holds it, and its checkpoints verify the log (AU-28, AU-29)",
+    ),
+  ),
+  "packages/host-linux/test/hidepid-real.test.ts": groups(
+    group(
+      () => process.env["CLEARSEAL_HIDEPID"] !== "1",
+      "another user's pid is counted as unreadable and the call answers; no reach is refused",
     ),
   ),
   "packages/host-linux/test/reach.test.ts": groups(
@@ -158,6 +186,7 @@ export const DECLARED_SKIPS = Object.freeze({
       onWindows,
       "resolved through links: a root that is a link to the directory holding the audit files refuses start",
     ),
+    group(offLinux, "CNT-17 (CSR-WO-3000 R1-3): a root that is a link into /proc, or to /, refuses start, naming the root and where it leads"),
   ),
   "packages/core/test/pinning/vectors.test.ts": groups(
     group(

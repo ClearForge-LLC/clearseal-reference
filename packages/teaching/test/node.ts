@@ -106,7 +106,9 @@ export async function startNode(issuer: TestIssuer, root: string, manifest: stri
   for (const [k, v] of Object.entries(vars)) if (v !== undefined) env[k] = v;
   const lines: string[] = [];
   kits.push(kit);
-  const t = await coreStartNode({ definitions, configSchema }, env, { audit: (e, f) => lines.push(`${e} ${JSON.stringify(f)}`), ...(validationWorkerUrl === undefined ? {} : { validationWorkerUrl }) });
+  // APR-40: the test runner's standard error is a pipe; this harness reads the stderr notifier's lines (`notification`)
+  // as the person at the node's terminal would, so it says the terminal is there.
+  const t = await coreStartNode({ definitions, configSchema }, env, { audit: (e, f) => lines.push(`${e} ${JSON.stringify(f)}`), stderrIsTerminal: () => true, ...(validationWorkerUrl === undefined ? {} : { validationWorkerUrl }) });
   return { t, lines, kit, close: () => t.close() };
 }
 
