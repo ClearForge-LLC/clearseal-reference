@@ -218,8 +218,9 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
   void it("R1-5: a restart and the shows around it fit within the call's handler limit", () => {
     // The show before it and systemctl restart (the binding's), and the show the tool reads after it: all three end
     // before the call's own limit would end the call, so a slow restart answers issued, never the call's timeout.
-    const worst = SERVICE_TIMEOUT_MS.show + SERVICE_TIMEOUT_MS.restart + SERVICE_TIMEOUT_MS.show;
-    assert.ok(worst < DEFAULT_LIMITS.handlerTimeoutMs, `${String(worst)} ms against ${String(DEFAULT_LIMITS.handlerTimeoutMs)} ms`);
+    // Configured limits, summed: no time is measured here.
+    const limitsSummed = SERVICE_TIMEOUT_MS.show + SERVICE_TIMEOUT_MS.restart + SERVICE_TIMEOUT_MS.show;
+    assert.ok(limitsSummed < DEFAULT_LIMITS.handlerTimeoutMs, `${String(limitsSummed)} ms against ${String(DEFAULT_LIMITS.handlerTimeoutMs)} ms`);
   });
 
   void it("R1-5: a show before the restart that outlasts its limit restarts nothing, and is a refusal, never issued", async () => {
