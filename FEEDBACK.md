@@ -304,3 +304,115 @@ The round's findings are named here by class only. The plan is written first and
 | Info | The root setting accepts non-ASCII control and format characters; caller-chosen text beside the unit in the approver's view | Refuse every control, format, line- and paragraph-separator character in the root (schema and re-check). The approver's view: measured and reported | A root with each such character refused | one |
 
 Every service test runs against stubs. Then a diff-sized reduction pass, and the gates.
+
+### 10.2 Outcome
+
+| Item | Built | Red-proof on `fdd9c00` | Rows |
+|---|---|---|---|
+| R1-1 core lock (APR-40) | `startNode` refuses, with the listener backend and `APPROVAL_NOTIFIER=stderr`, a node whose standard error is not an interactive terminal (`isatty(2)`, read once; a test seam, `stderrIsTerminal`, for in-process starts), naming the webhook notifier. Rule in `approval/RULES.md`; the settings table's `APPROVAL_NOTIFIER` row; the root, teaching and host-linux READMEs. | `terminal.test.ts`: a regular file, a Unix stream socket (as the journal connects one) and a FIFO each start on `fdd9c00` (red); a pseudo-terminal starts on both | `approval-stderr-terminal-only` |
+| R1-1 own-unit lock (SYS-23) | `startNode` refuses a pinned `svc:` unit that is a `.service` component of the node's own control group (`/proc/self/cgroup`, every hierarchy; a seam, `controlGroup`). An unreadable file, other than absent, refuses start. Placed in the core, not the edition: an edition's `definitions` does no I/O and cannot know the node's unit, and every edition that pins `svc:` gets it. Rule in `containment/RULES.md`; the host-linux README. | `own-unit.test.ts`: the node's own unit, a nested group and a user manager above it all start on `fdd9c00`, with standard error a terminal (red) | `node-own-unit-refused`, `node-own-unit-unreadable` |
+| R1-1b | Report only: §10.3 | — | — |
+| R1-2 (CNT-16) | In the cage, on Linux: a path whose real path cannot be resolved for lack of permission is judged by the deepest ancestor that resolves, unless the entry just below it is a link; inside a root the open or listing answers the kernel's EACCES or EPERM. Off Linux it is refused as before (no check after the open there, CNT-3). | `denied.test.ts` (a `000` directory in the root: refused on `fdd9c00`, red); `hidepid-real.test.ts` on a real `hidepid=1` `/proc` in CI (§10.4) | `cage-denied-is-kernels`, `cage-denied-link-judged` |
+| R1-3 (CNT-17) | In the core, for every `fs:` root: its real path, resolved once when its cage factory is built, refuses start when it is the whole file system or lies in `/proc`, `/sys` or `/dev` while the spelling does not. The edition's spelling check stays. | `kernel-root.test.ts` and `operator-files.test.ts`: a root linked to `/proc` and one linked to `/` start on `fdd9c00` (red) | `cage-root-real-kernel`, `cage-root-whole-fs` |
+| R1-4 | `service.restart` pinned `untrusted_input_facing: true`: Rule-of-Two, so human-only (APR-6) and never windowed (WIN-1). No re-pin was needed: the committed manifest pins the seven tools that need no setting, and the service tools need a unit list. | `services.test.ts`: the registry marks it human-only and a window policy naming it refuses start; both false on `fdd9c00` (red) | `hostlinux-restart-untrusted` |
+| R1-5 (SYS-24) | The binding: the restart limit 60 s → 8 s, the show before a restart under the show's limit, so show + restart + the tool's show (28 s) fit the 30 s handler limit; a refusal carries `issued` only where systemctl restart ran and its limit or a signal ended it, and the row's outcome is then `issued`. The tool answers `restart: "issued", status: "unknown"`, or `restart: "done", status: "unknown"` when the show after it fails. | `services.test.ts`: a restart past its limit, a hung show before it, a failing show after it, and the budget (red on `fdd9c00`: a failure, a refused row, a 60 s limit) | `systemd-restart-issued-row`, `systemd-pre-show-not-issuing`, `systemd-pre-show-own-limit`, `systemd-restart-within-handler`, `hostlinux-restart-issued-answer`, `hostlinux-restart-state-unknown` |
+| R1-6 | The journal's `output-cap` answered as the tool's refusal naming the fix; `network.summary` and `disk.mounts` read their tables line by line (`eachLine`, 16 MiB a table), keep what they report and count the rest, and answer the most whole entries that fit (`fitting`). | `large-tables.test.ts` (a 5 MB udp table, 1,000 mounts of 400-character paths) and the journal case in `services.test.ts`: each fails on `fdd9c00` (red) | `hostlinux-journal-cap-refusal`, `hostlinux-table-streamed`, `hostlinux-table-bound`, `hostlinux-summary-fits` |
+| Info, root characters | `HOSTLINUX_ROOT` refuses `\p{Cc}\p{Cf}\p{Zl}\p{Zp}` at start, naming the code point. | `definitions.test.ts` (red) | `hostlinux-root-unseen` |
+| Info, approver's view | Measured, not changed: §10.5 | — | — |
+
+Changed from the plan: CNT-16 holds for a read-mode open and a listing only, and the entry just below the resolving
+ancestor must not be a link (both from the change review, §10.6); CNT-17 also refuses a root that resolves to the whole
+file system, the same class by another link; SYS-23 removes systemd's one-underscore escape before it compares (§10.6);
+the plan's "an alias is already refused at every call by the binding" was wrong for `journal`, which runs no show, so
+it is a stated limit of SYS-23, and the code comment that said it is corrected. The development walkthrough
+(`dev/as-harness/walkthrough.ts`, a named gate CI does not run) started its node with standard error on a pipe and the
+stderr notifier, which APR-40 refuses; it now sets the webhook notifier to a closed loopback port, as the test harness
+does. Spawned test nodes got the same; in-process starts pass the seam.
+
+Red-proofs on `fdd9c00`, measured: the round's tests run against `fdd9c00`'s eight changed source files, everything
+else at the round's head. `terminal.test.ts` 1 of 4 (the three refused kinds red by assertion; the pseudo-terminal passes,
+as it should), `operator-files.test.ts` 3 of 4 (CNT-17 red), `services.test.ts` 7 of 14 (R1-4, the four R1-5 cases, R1-6
+and the restart's answer shape red), `definitions.test.ts` 12 of 14 (the restart's flag and the root characters red).
+`own-unit`, `denied`, `kernel-root` and `large-tables` fail there at import, since they import what R1 adds; their proof
+by assertion is each guard's deletion row, which turns the named tests red with that guard alone removed.
+
+### 10.3 R1-1b, measured on `main` (report only)
+
+`main` has the same class, through another tool. Measured with the teaching node on `main`, standard error redirected
+to a note-shaped file inside the notes root: `notes.publish` answers pending; `notes.read` of that file returns the
+approval line, link and code; `show` and `approve` on the listener both answer 200; the redeemed call publishes. It
+needs an operator's misconfiguration (standard error into a served root) and a caller that can reach the approval
+listener (loopback by default). Severity: Medium by default, High where the listener is exposed beyond loopback. It is
+the class R1-1 is, not a new finding beyond it, and **APR-40 closes it**: a file is not a terminal, so that node no longer
+starts. Not closed by it: a terminal whose output is recorded and read back; the webhook endpoint is the operator's.
+
+### 10.4 R1-2: where a real `hidepid=1` `/proc` test runs
+
+Not on the build host: it refuses unprivileged user namespaces (writing `/proc/self/uid_map` is refused), and its own
+`/proc` is mounted `hidepid=invisible`, which hides other users' pids rather than listing them unreadable. **It runs on
+the CI Linux test runner**: a step after the check mounts `/proc` with `hidepid=1` in a private mount and PID namespace
+(`sudo -n unshare`), drops to the runner's user, and runs `hidepid-real.test.ts` with `CLEARSEAL_HIDEPID=1` and
+`CLEARSEAL_MUST_RUN` naming it, so a skip there fails the job. Off that step the case skips as declared; measured here,
+with `CLEARSEAL_MUST_RUN` set and the namespace absent the run fails, and on this host's own `/proc` the mount assertion
+fails. The test takes the last `/proc` line of `/proc/self/mounts` (the namespace keeps the host's below it).
+
+### 10.5 Info: the approver's view
+
+Measured from the code, not changed. The view's `arguments` is the whole approved call (APR-37): beside
+`arguments.unit` it carries `clientCapabilities` (an object the client chooses, within its byte bound) and, on the
+modern era, `inputResponses` and `requestState`. Each has a member line in the node's shape (APR-36), which states its
+key, length and scripts, but nothing says the text is the caller's. For `service.restart` the unit is from an enum, so
+that free text is the only caller prose in the view. Recommendation, a core change for its own round: label every member
+of the call other than `protocolVersion` as the caller's in the shape's header.
+
+### 10.6 Adversarial pass: the independent change review
+
+A read-only reviewer with no stake in the code, on the round's diff (the security-audit skill's change review): **0
+findings, 6 hardening items, 4 threat-model notes.** Acted on, in scope and small:
+- CNT-16 let a write-mode open through to the kernel; with `O_CREAT` a permission changed between the check and the open
+  could create an empty file outside the root before the check after the open refused it. Now reads and listings only,
+  with a row (`cage-denied-reads-only`) and a test.
+- systemd escapes a cgroup component that starts with `_`, `.` or a controller's name and a dot; SYS-23 compared the
+  escaped name. Now unescaped, with a row (`node-own-unit-unescaped`) and a test.
+- The output cap now marks a killed restart issued too, and the answer says the restart may still be running, not that
+  systemd took it: the binding cannot know systemctl asked before it was stopped.
+- The table bound is 16 MiB, not 64, so one `network.summary` reads at most 64 MiB of kernel text over its four tables.
+Stated, not built (each needs a mistaken operator or a non-caller principal):
+- A kill for a changed vector after the spawn, and a spawn error once the child has a pid, record a restart `refused`
+  that may have run: audit accuracy only.
+- SYS-23 compares the pinned side by name, and `journal` runs no alias check, so an alias of the node's unit pinned for a
+  journal tool passes both; nor does it see a scope, a private cgroup namespace, or a standard error inherited from
+  another unit. APR-40 closes the flow alone in each.
+- CNT-17 tests by path, not file-system type: procfs or sysfs mounted elsewhere (a container's `/host/proc`) is not
+  refused. `statfs`'s type would cover it.
+- A reach below a directory the process may not search is now recorded allowed, so the tripwire's refused-reach count no
+  longer counts it.
+Threat-model notes: a logged terminal passes APR-40 (`docker -t` under a journald or file log driver, `screen -L`):
+the RULES row now says so. The others are the comment fixed above and the delegate opt-in below.
+
+### 10.7 Decisions for the architect
+
+1. **A delegate can still decide a restart, by an explicit opt-in.** `APPROVAL_DELEGATE_CONTAINED` naming
+   `service.restart@<tool_hash>` turns human-only off, because APR-6 counts a `svc:` domain as containment. By default a
+   restart is a person's. Refusing the opt-in for a `svc:` domain is a core rule change, left for a ruling; the README
+   says not to list it.
+2. **The own-unit lock is in the core, not the edition**, as the plan flagged: the edition's `definitions` does no I/O,
+   and every edition pinning `svc:` gets it.
+3. **APR-40 refuses existing deployments**: any node with the listener backend and the stderr notifier whose standard
+   error is not a terminal (a systemd service, a container without a TTY, `nohup`, CI, `2>` to a file). Each needs the
+   webhook notifier. The root README says so.
+
+### 10.8 Reduction pass, and the gates
+
+Reduction pass (diff): −10 net · 2 duplicates removed (`parseSockets` and `parseMountinfo`, wrappers only tests called
+once the summaries read line by line) · 1 fact derived, not restated (`MAX_TABLE_BYTES = 4 * MAX_PROC_BYTES`) · 0
+protected kept · 3 findings below. Run by a fresh agent over the round's diff. Findings for the owner: the restart
+note's "8 s" and the journal refusal's "1 MiB" restate the binding's `SERVICE_TIMEOUT_MS` and `SERVICE_OUTPUT_CAP`, which
+the core's package entry does not export to an edition; `bounded` (interfaces) and `fitting` (sockets, mounts) are two
+truncations in one answer; `HOSTLINUX_ROOT`'s character check overlaps the schema's C0 pattern, deliberate (the
+schema's pattern cannot name C1 or format characters) and not labelled.
+
+Deletion rows: 21 new, one per guard R1 adds. 21 old stubs whose context R1 moved were re-cut with the same deletion
+(13 byte-identical in their changed lines; 8 whose guarded line R1 rewrote). Every stub applies. Run locally, by id: the
+21 new and the 219 old rows over the changed files, 240 of 240 RED by assertion; after the reduction, the 12 rows over
+its files, 12 of 12 RED. The coverage gate is green; `hidepid-real.test.ts` is in `unlisted.json` with its reason.
