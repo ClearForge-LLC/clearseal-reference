@@ -284,3 +284,23 @@ Reduction pass (diff): −19 net · 0 duplicates removed · 1 dead path removed 
   now holds the committed manifest to the build with no setting, name and hash, and goes red when one hash changes
   (shown); the tools it pins are the ones shown not to be `arbitrary_exec`. Row `hostlinux-no-exec` still red.
 - The run on the fixes: reported with the PR.
+
+## 10. Fix round R1 (the external red team's findings on `fdd9c00`)
+
+The round's findings are named here by class only. The plan is written first and the outcome follows it.
+
+### 10.1 Plan
+
+| Item | Class | Fix, at its cause | Red-proof (fails on `fdd9c00`) | Row |
+|---|---|---|---|---|
+| R1-1 core lock | High: the approval link and code readable back by a tool, so a caller approves its own call | The core's `stderr` notifier is allowed only when standard error is an interactive terminal; otherwise start is refused, naming the webhook notifier. Kept minimal: one check where the notifier is chosen, with a seam for the core's own in-process tests (as `StartNodeOptions` already is: the entry passes none). Stated in the core's approval RULES and both READMEs, with the deployments it now refuses | A real node refused for each refused kind of standard error (a journal-style socket, a regular file, a pipe); one under a pseudo-terminal still starts | one |
+| R1-1 own-unit lock | (same High, second lock) | The node refuses to start when a pinned `svc:` unit is the unit it runs in, resolved from the kernel's record of its own control group, not from any spelling; an alias is already refused at every call by the binding (SYS-8), so the canonical name is the only one that can reach the node's own journal. **Placement:** in the core's start, not the edition: an edition's `definitions` does no I/O and a handler cannot learn its own process, so the edition cannot resolve it. Flagged for the gate | A node with its own unit listed refuses start; with the notifier lock deleted, the flow still stops here | one |
+| R1-1b | Report only | Measured on `main`: can a read tool return what the stderr notifier wrote (for example standard error redirected into a readable root)? Its severity, who can trigger it, and whether the core lock closes it | — | — |
+| R1-2 | Medium: a permission error inside a domain classed as a containment refusal | In the cage: a path inside the domain whose resolution fails for lack of permission, below an ancestor whose real path is inside the domain, answers a permission error (nothing is opened), not a containment refusal; a link leading outside is still refused | The cage on a directory without search permission; a real `/proc` mounted `hidepid=1` in CI (this host refuses user namespaces; the runners can mount one in a private namespace with sudo) | one |
+| R1-3 | Medium: the kernel-root check made by spelling | In the core: an `fs:` root whose real path lies in `/proc`, `/sys` or `/dev` while its pinned spelling does not is refused at start, and fails closed in the cage on every call (a root swapped for a link later) | A root that is a link into `/proc` refuses start; swapped after start, the call is refused | one |
+| R1-4 | Low: a restart decided by something other than a person | `service.restart` pinned `untrusted_input_facing: true`: human-only (APR-6), never in a window (WIN-1); re-pinned | A delegated approver refused; a window policy naming it refuses start | one |
+| R1-5 | Low: a restart's outcome misreported | The tool answers what is known: issued, and its state unknown, when the restart outlasts the tool's own limit (below the handler's) or the follow-up status read fails | Stub restarts slower than the limit, and a failing follow-up read | one |
+| R1-6 | Low: three read tools fail opaquely or refuse with a fix the caller cannot apply | The journal's output cap answered as the tool's refusal naming `lines`; `network.summary` reads its tables in bounded chunks, keeping only what it reports; `disk.mounts` drops whole mounts to fit and reports how many it left out | Each against stub or temporary inputs | one each |
+| Info | The root setting accepts non-ASCII control and format characters; caller-chosen text beside the unit in the approver's view | Refuse every control, format, line- and paragraph-separator character in the root (schema and re-check). The approver's view: measured and reported | A root with each such character refused | one |
+
+Every service test runs against stubs. Then a diff-sized reduction pass, and the gates.
