@@ -1324,8 +1324,8 @@ export class RecordingCage implements Cage {
    *   descriptor "(deleted)" once another open of the same `/proc/<pid>/net` file, by any process, revalidates its
    *   entry, at any moment, so a name read there can change between two reads of it. The descriptor is judged instead by
    *   its device and inode against `before`, the real path and file resolved before the open, which must be inside;
-   * - CNT-18 (R2-2): the file system the descriptor holds (statfs) is not one of the kernel's own, unless the root
-   *   holding it names /proc, /sys or /dev.
+   * - CNT-18 (R2-2): the file system the descriptor holds (statfs) is not one of the kernel's own, unless a root
+   *   holding it names /proc, /sys or /dev, as pinned and by its real path.
    * Anything that cannot be read is refused. On Windows there is no `/proc`, and none of them runs
    * (containment/RULES.md, CNT-3).
    */
@@ -1342,6 +1342,14 @@ export class RecordingCage implements Cage {
     let real: string;
     if (type === PROC_SUPER_MAGIC && before !== undefined) {
       if (held.dev !== before.dev || held.ino !== before.ino) return false;
+      // belt-and-suspenders: backs up the device and inode check above. The kernel's name for the descriptor, read once,
+      // is the file resolved before the open, renamed "(deleted)" or not, so no change between two reads matters.
+      try {
+        const name = readlinkOwn(link);
+        if (name !== before.real && name !== `${before.real} (deleted)`) return false;
+      } catch {
+        return false;
+      }
       real = before.real;
     } else {
       let named: { dev: bigint; ino: bigint };
@@ -1354,18 +1362,19 @@ export class RecordingCage implements Cage {
       }
       if (held.dev !== named.dev || held.ino !== named.ino) return false;
     }
-    const root = this.#rootHolding(real);
-    if (root === undefined) return false;
-    return !KERNEL_FS_TYPES.has(type) || KERNEL_FS.some((k) => within(root, k));
+    if (!this.#inside(real)) return false;
+    return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real);
   }
 
-  /** The pinned spelling of the root whose real path holds `real`, or undefined. */
-  #rootHolding(real: string): string | undefined {
+  /** CNT-18: whether a root whose real path holds `real` names /proc, /sys or /dev both as pinned and by its real path:
+   *  a root spelled there that resolves elsewhere (`/proc/self/cwd/...`) exempts nothing below it. */
+  #kernelRootHolds(real: string): boolean {
     for (let i = 0; i < this.#realRoots.length; i++) {
       const r = this.#realRoots[i];
-      if (r !== undefined && within(real, r)) return this.#domain.fs[i];
+      const spelled = this.#domain.fs[i];
+      if (r !== undefined && spelled !== undefined && within(real, r) && KERNEL_FS.some((k) => within(spelled, k)) && KERNEL_FS.some((k) => within(r, k))) return true;
     }
-    return undefined;
+    return false;
   }
 
   /**

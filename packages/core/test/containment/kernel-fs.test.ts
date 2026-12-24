@@ -79,11 +79,17 @@ void describe("CNT-1, R2-1 (CSR-WO-3000): a live procfs descriptor the kernel na
     try {
       await quirk();
       const cage = new RecordingCage(parseDomain(["fs:/proc/self/net"]));
+      const failed: string[] = [];
       for (let i = 0; i < 300; i++) {
-        const handle = await cage.open(NETS[i % NETS.length] ?? "/proc/self/net/dev", "r");
-        await handle.read(Buffer.alloc(256), 0, 256, null);
-        await handle.close();
+        try {
+          const handle = await cage.open(NETS[i % NETS.length] ?? "/proc/self/net/dev", "r");
+          await handle.read(Buffer.alloc(256), 0, 256, null);
+          await handle.close();
+        } catch (err) {
+          failed.push(String(err));
+        }
       }
+      assert.deepEqual(failed.slice(0, 3), [], `${String(failed.length)} of 300 opens failed`);
     } finally {
       opener.kill("SIGKILL");
     }
@@ -146,5 +152,8 @@ void describe("CNT-18, R2-2 (CSR-WO-3000): a file on a kernel file system is ref
     }));
     await assert.rejects(() => unreadable.open(join(root, "f.txt"), "r"), ContainmentRefusal);
     await assert.rejects(() => unreadable.list(join(root, "sub")), ContainmentRefusal);
+    // A root spelled under /proc that resolves outside it exempts nothing: /proc/self/root names / for this process.
+    const spelled = new RecordingCage(parseDomain([`fs:/proc/self/root${root}`]), typed(() => PROC));
+    await assert.rejects(() => spelled.open(join(root, "f.txt"), "r"), ContainmentRefusal);
   });
 });
