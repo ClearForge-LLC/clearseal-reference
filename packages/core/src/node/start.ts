@@ -566,20 +566,6 @@ export function ownUnits(cgroup: string): string[] {
  * of the node's unit pinned under another name is not refused here, and the binding's alias check (SYS-8) runs for
  * `show` and `restart`, not `journal` (a stated limit; APR-40 closes the flow alone). Off Linux there is no such file.
  */
-/**
- * APR-41 (CSR-WO-3000 R2-3): with the listener backend, the stderr notifier is refused wherever any served entry pins an
- * `svc:` unit. A node whose tools read or restart services may serve the journal its own standard error lands in, and
- * neither APR-40 (a terminal can be recorded) nor SYS-23 (a private cgroup namespace or an alias blinds it) settles that
- * alone; this needs neither the terminal nor the control group. Checked after SYS-23, before the registry is built.
- */
-function refuseStderrBesideServices(settings: Settings, admission: Admission): void {
-  if (settings.approval.backend !== "listener" || settings.approval.notifier !== "stderr") return;
-  const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
-  const naming = served.filter((entry) => (entry.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((entry) => `"${entry.name}"`);
-  if (naming.length === 0) return;
-  throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${naming.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
-}
-
 function refuseOwnUnit(prepared: PreparedNode, admission: Admission): void {
   const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
   const pinned = served.flatMap((entry) => (entry.capability.containment_domain ?? []).filter((d) => d.startsWith("svc:")).map((d) => ({ name: entry.name, unit: d.slice(4) })));
@@ -595,6 +581,20 @@ function refuseOwnUnit(prepared: PreparedNode, admission: Admission): void {
   for (const { name, unit } of pinned) {
     if (own.includes(unit)) throw new NodeStartError(`${JSON.stringify(name)} pins svc:${unit}, a unit this node runs inside: its journal holds what the node writes, approval links and codes among it, and a tool would hand that to a caller (SYS-23). Remove it from the edition's unit list`);
   }
+}
+
+/**
+ * APR-41 (CSR-WO-3000 R2-3): with the listener backend, the stderr notifier is refused wherever any served entry pins an
+ * `svc:` unit. A node whose tools read or restart services may serve the journal its own standard error lands in, and
+ * neither APR-40 (a terminal can be recorded) nor SYS-23 (a private cgroup namespace or an alias blinds it) settles that
+ * alone; this needs neither the terminal nor the control group. Checked after SYS-23, before the registry is built.
+ */
+function refuseStderrBesideServices(settings: Settings, admission: Admission): void {
+  if (settings.approval.backend !== "listener" || settings.approval.notifier !== "stderr") return;
+  const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
+  const naming = served.filter((entry) => (entry.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((entry) => `"${entry.name}"`);
+  if (naming.length === 0) return;
+  throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${naming.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
 }
 
 /**

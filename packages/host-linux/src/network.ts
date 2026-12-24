@@ -95,12 +95,12 @@ export function socketOf(line: string, proto: string, state: string): Socket | u
   return { proto, address: addressOf(address ?? ""), port: hexValue(port, "a port"), uid: decimal(f[7], "a uid") };
 }
 
-/** The network.summary definition. */
 /** R2-5: the most one network.summary call spends reading its socket tables, all four together; past it the call answers
  *  what it counted, `complete: false`. The kernel's table reads grow worse than linearly with sockets, so a byte bound
  *  alone could let four full tables outlast the call's own limit (30 s). */
-export const NETWORK_BUDGET_MS = 10_000;
+const NETWORK_BUDGET_MS = 10_000;
 
+/** The network.summary definition. */
 export function networkSummary(clock: () => number = Date.now): PinnableTool {
   return {
     name: "network.summary",
