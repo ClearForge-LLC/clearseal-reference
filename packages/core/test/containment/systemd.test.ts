@@ -114,7 +114,7 @@ show)
   printf 'Id=%s\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=4242\\n' "$last"
   ;;
 restart)
-  case "$last" in restartfail.service) printf 'Job failed\\n' >&2; exit 1 ;; esac
+  case "$last" in restartfail.service) printf 'Job failed\\n' >&2; exit 1 ;; pacedrestart.service) /bin/sleep 1 ;; esac
   ;;
 esac
 `;
@@ -857,6 +857,48 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.ok(!audits.some((a) => a.includes('"phase":"started"')), "no started row: nothing was about to spawn");
     assert.ok(audits.some((a) => a.startsWith("service-call ") && a.includes('"reason":"revoked"')), "the call's own restart ended refused, as revoked");
   });
+  void it("SYS-24 (R2-4): a restart systemctl ran and that exited non-zero ends failed, not refused; a show before it that fails stays refused", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs);
+    const calls: ServiceCall[] = [];
+    const failed = await refusedWith((cageOver(binding, ["svc:restartfail.service"], calls).service("restartfail.service") as Promise<UnitHandle>).then((h) => h.restart()), "exit");
+    assert.equal(failed.issued, true, "the refusal says the restart ran");
+    assert.deepEqual(calls.map((c) => (c.phase === "ended" ? `${c.op} ${c.outcome} ${c.reason ?? ""}` : `${c.op} started`)), ["restart started", "restart failed exit"]);
+    const before: ServiceCall[] = [];
+    const pre = await refusedWith((cageOver(binding, ["svc:fail.service"], before).service("fail.service") as Promise<UnitHandle>).then((h) => h.restart()), "exit");
+    assert.equal(pre.issued, false, "the show before it ran, not the restart");
+    assert.deepEqual(before.map((c) => (c.phase === "ended" ? `${c.op} ${c.outcome} ${c.reason ?? ""}` : `${c.op} started`)), ["restart refused exit"]);
+  });
+
+  void it("SYS-24 (R2-4): a restart whose call ends while systemctl runs never ends as refused", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs);
+    let settled: Promise<unknown> = Promise.resolve();
+    const fire: PinnableTool = { name: "fire", description: "Restarts pacedrestart.", inputSchema: { type: "object" }, capability: tag("fire", { capability_class: "state_change", containment_domain: ["svc:pacedrestart.service"] }), handler: async (_a, ctx) => {
+      const h = (await ctx.cage.service("pacedrestart.service")) as UnitHandle;
+      settled = h.restart().then(() => "restarted", (err: unknown) => (err as Error).name);
+      await settled;
+      return { content: [] };
+    } };
+    const audits: string[] = [];
+    const registry = pinForTest([fire], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, handlerTimeoutMs: 300 } }, audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    try {
+      await modern(t, "tools/call", { name: "fire", arguments: {} });
+      console.log(`SYSTEMD R2-4 settled: ${String(await settled)}`);
+    } finally {
+      await t.close();
+    }
+    const rows = audits.filter((a) => a.startsWith("service-call "));
+    console.log(`SYSTEMD R2-4 rows: ${rows.join(" | ")}`);
+    assert.deepEqual(s.argv().map((a) => a[0]), ["show", "restart"], "systemctl restart ran");
+    assert.ok(rows.some((a) => a.includes('"op":"restart"') && a.includes('"phase":"started"')), rows.join(", "));
+    assert.ok(rows.some((a) => a.includes('"op":"restart"') && a.includes('"outcome":"issued","reason":"revoked"')), `ended issued, as revoked: ${rows.join(", ")}`);
+    assert.ok(!rows.some((a) => a.includes('"op":"restart"') && a.includes('"outcome":"refused"')), rows.join(", "));
+  });
+
   void it("SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included", { skip: ONLY_LINUX }, async () => {
     // No binding here: this test's guard is R1's, unchanged.
     let kept: { open: (p: string, m?: string) => Promise<unknown>; list: (p: string) => Promise<unknown> } | undefined;

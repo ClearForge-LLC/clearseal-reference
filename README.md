@@ -56,7 +56,8 @@ from a command outside the root. Never `npm start` or `npx`: they read the root'
 `APPROVAL_NOTIFIER=stderr` (the default notifier), start is now refused unless standard error is an interactive
 terminal: as a systemd service, in a container without a TTY, under `nohup`, in CI or with standard error redirected
 to a file, each approval's link and code would land where a tool might read them back to the caller. Such a deployment
-sets `APPROVAL_NOTIFIER=webhook` and `APPROVAL_WEBHOOK_URL` (`packages/core/src/approval/RULES.md`).
+sets `APPROVAL_NOTIFIER=webhook` and `APPROVAL_WEBHOOK_URL` (`packages/core/src/approval/RULES.md`). **Since R2 (APR-41)** a
+node that pins any `svc:` unit refuses the stderr notifier at a terminal too: a service's journal can hold what it writes.
 
 **Re-sign every release made before CSR-WO-2020.** The digest now covers the files npm packs of the core and the
 edition whatever their `files` say, such as the edition's README (RI-9). So the same tree digests differently, and a

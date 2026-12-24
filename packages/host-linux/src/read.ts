@@ -82,9 +82,10 @@ export class TableTooLarge extends Error {
 
 /**
  * R1-6: each non-empty line of a kernel text file, read through the cage in pieces, so a table larger than one read is
- * never held whole: a caller keeps what it reports and counts the rest. At most `max` bytes in all.
+ * never held whole: a caller keeps what it reports and counts the rest. At most `max` bytes in all. True when the file
+ * was read to its end; false when `expired` stopped it first (R2-5).
  */
-export async function eachLine(cage: Cage, path: string, onLine: (line: string) => void, max = MAX_TABLE_BYTES): Promise<void> {
+export async function eachLine(cage: Cage, path: string, onLine: (line: string) => void, max = MAX_TABLE_BYTES, expired: () => boolean = () => false): Promise<boolean> {
   const handle = await cage.open(path, "r");
   try {
     const decoder = new TextDecoder("utf-8");
@@ -92,6 +93,9 @@ export async function eachLine(cage: Cage, path: string, onLine: (line: string) 
     let rest = "";
     let total = 0;
     for (;;) {
+      // R2-5: a budget past which the reading stops between reads, the lines so far handed on: the table was not read
+      // whole (false). A line cut by the stop is not handed on.
+      if (expired()) return false;
       const { bytesRead } = await handle.read(buf, 0, buf.length, null);
       if (bytesRead === 0) break;
       total += bytesRead;
@@ -102,6 +106,7 @@ export async function eachLine(cage: Cage, path: string, onLine: (line: string) 
     }
     rest += decoder.decode();
     if (rest !== "") onLine(rest);
+    return true;
   } finally {
     await handle.close();
   }

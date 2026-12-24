@@ -8,7 +8,7 @@
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { eachLine, fieldsOf, fitting, refusal, TableTooLarge } from "./read.ts";
+import { eachLine, fitting, refusal, TableTooLarge } from "./read.ts";
 
 export const MOUNTINFO = "/proc/self/mountinfo";
 
@@ -25,7 +25,9 @@ export interface Mount {
 /** One line of `/proc/self/mountinfo`, one mount: its mount point (field 5, with the kernel's octal escapes kept),
  *  whether its mount options say `ro`, and after the ` - ` separator its file system type and source. */
 export function mountOf(line: string): Mount {
-  const f = fieldsOf(line);
+  // R2 Info I2: split on single spaces, as the kernel writes the line, so an empty source after the separator stays
+  // empty rather than shifting the super options into its place. Fields escape their own spaces (\040).
+  const f = line.split(" ");
   const separator = f.indexOf("-", 6);
   const point = f[4];
   const options = f[5];

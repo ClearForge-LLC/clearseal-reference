@@ -96,10 +96,15 @@ export function socketOf(line: string, proto: string, state: string): Socket | u
 }
 
 /** The network.summary definition. */
-export function networkSummary(): PinnableTool {
+/** R2-5: the most one network.summary call spends reading its socket tables, all four together; past it the call answers
+ *  what it counted, `complete: false`. The kernel's table reads grow worse than linearly with sockets, so a byte bound
+ *  alone could let four full tables outlast the call's own limit (30 s). */
+export const NETWORK_BUDGET_MS = 10_000;
+
+export function networkSummary(clock: () => number = Date.now): PinnableTool {
   return {
     name: "network.summary",
-    description: "Reports the host's network interfaces with their byte and packet counts, and the TCP and UDP sockets bound and waiting, by local address and port only (never a peer's address), as the node's own network namespace sees them. It changes nothing.",
+    description: "Reports the host's network interfaces with their byte and packet counts, and the TCP and UDP sockets bound and waiting, by local address and port only (never a peer's address), as the node's own network namespace sees them. A host with very many sockets is answered as far as one call's time budget reads, marked complete: false. It changes nothing.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     capability: {
       capability_class: "read_only",
@@ -117,10 +122,13 @@ export function networkSummary(): PinnableTool {
       const kept: Socket[] = [];
       let total = 0;
       const unavailable: string[] = [];
+      const began = clock();
+      const expired = (): boolean => clock() - began > NETWORK_BUDGET_MS;
+      let complete = true;
       for (const table of SOCKET_TABLES) {
         let header = true;
         try {
-          await eachLine(ctx.cage, table.path, (line) => {
+          complete = await eachLine(ctx.cage, table.path, (line) => {
             if (header) {
               header = false;
               return;
@@ -129,7 +137,8 @@ export function networkSummary(): PinnableTool {
             if (socket === undefined) return;
             total += 1;
             if (kept.length < MAX_SOCKETS) kept.push(socket);
-          });
+          }, undefined, expired);
+          if (!complete) break;
         } catch (err) {
           // A kernel without IPv6 writes no tcp6 or udp6 table: said, never mistaken for no sockets.
           if (codeOf(err) === "ENOENT") {
@@ -140,7 +149,7 @@ export function networkSummary(): PinnableTool {
           throw err;
         }
       }
-      return fitting(kept, MAX_SOCKETS, (shown) => ({ interfaces: { total: interfaces.total, shown: interfaces.shown, list: interfaces.items }, sockets: { total, shown: shown.length, list: shown }, unavailable }));
+      return fitting(kept, MAX_SOCKETS, (shown) => ({ interfaces: { total: interfaces.total, shown: interfaces.shown, list: interfaces.items }, sockets: { total, shown: shown.length, list: shown, ...(complete ? {} : { complete: false, note: `the tables were read for ${String(NETWORK_BUDGET_MS / 1000)} s, this call's budget, and not to their end: total counts the sockets read` }) }, unavailable }));
     },
   };
 }

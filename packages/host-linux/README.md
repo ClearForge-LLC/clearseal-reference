@@ -23,7 +23,7 @@ only editions you would run as the node's own code. Running each edition in a pr
 | Tool | Class | Containment domain | What it does | Limits |
 |---|---|---|---|---|
 | `host.status` | `read_only` | `fs:/proc/loadavg`, `fs:/proc/meminfo`, `fs:/proc/uptime` | uptime, load averages, runnable and total scheduling entities, and seven memory fields in KiB | — |
-| `network.summary` | `read_only` | `fs:/proc/net/dev`, `fs:/proc/net/tcp`, `tcp6`, `udp`, `udp6` | each interface's byte and packet counters (exact, as decimal strings); each listening TCP and bound UDP socket's local address, port and owner uid. Never a peer address, never a connection. | 256 interfaces, 1,000 sockets, and no more than fits in a result; every socket is counted in `total` whatever the table's size (read line by line, up to 16 MiB a table); a socket table the kernel lacks is named under `unavailable` |
+| `network.summary` | `read_only` | `fs:/proc/net/dev`, `fs:/proc/net/tcp`, `tcp6`, `udp`, `udp6` | each interface's byte and packet counters (exact, as decimal strings); each listening TCP and bound UDP socket's local address, port and owner uid. Never a peer address, never a connection. | 256 interfaces, 1,000 sockets, and no more than fits in a result; every socket is counted in `total` whatever the table's size (read line by line, up to 16 MiB a table), within one 10 s budget a call: past it the sockets counted so far are answered with `complete: false` (R2-5); a socket table the kernel lacks is named under `unavailable` |
 | `disk.mounts` | `read_only` | `fs:/proc/self/mountinfo` | each mount's point, file-system type, source and whether it is read-only. Mounts only: no usage figures. | 1,000 mounts, and no more whole mounts than fit in a result; `total` counts them all |
 | `process.list` | `read_only` | `fs:/proc` | each process's pid, parent pid, name, state, real uid, thread count and resident memory, from `/proc/<pid>/status`. Never a command line or an environment. | `limit` 1 to 1,000 (default 200), from the lowest pid |
 | `file.read` | `read_only` | `fs:<root>` | one UTF-8 text file under the root, whole | 248 KiB, and no more than fits in a result once escaped; a larger file or one that is not UTF-8 is refused, never cut |
@@ -31,7 +31,7 @@ only editions you would run as the node's own code. Running each edition in a pr
 | `dir.list` | `read_only` | `fs:<root>` | the names in one directory under the root, sorted; the root itself when no path is given | 4,096 names, and no more than fits in a result; a larger directory is refused (the core's CNT-15), naming the fix |
 | `service.status` | `read_only` | `svc:` each unit of `HOSTLINUX_UNITS` | one listed unit's id, load, active and sub-state, and main pid | — |
 | `service.journal` | `read_only` | `svc:` each unit of `HOSTLINUX_UNITS` | the unit's most recent journal lines | `lines` 1 to 1,000 (default 100), `since_seconds` 1 to 604,800 (default 3,600); an answer that would not fit in a result, or a journal over the binding's 1 MiB for one read, is refused, naming the fix |
-| `service.restart` | `state_change`, untrusted-facing, `elevated` | `svc:` each unit of `HOSTLINUX_RESTART_UNITS` | restarts one listed unit once a person has approved that restart, then reports its state: `done` with the state, or `issued` with the state unknown when systemd had not finished within 8 s (SYS-24), or `done` with the state unknown when it could not be read after | the restart list is its whole domain; no window covers it |
+| `service.restart` | `state_change`, untrusted-facing, `elevated` | `svc:` each unit of `HOSTLINUX_RESTART_UNITS` | restarts one listed unit once a person has approved that restart, then reports its state: `done` with the state, or `failed` with the state when systemctl restart ran and exited non-zero (R2-4), or `issued` with the state unknown when systemctl restart ran and its limit (8 s), a signal or its output cap ended it (SYS-24), with a note naming which, or the state unknown when it could not be read after; a note names `service.status` only where that tool serves the unit | the restart list is its whole domain; no window covers it |
 
 **Every answer fits in a result, or is refused.** The core's transport refuses a result over 256 KiB
 (`maxResultBytes`), measured as sent, escapes included. Each tool measures its answer the same way, against 248 KiB, and
@@ -69,7 +69,7 @@ variable outside the schema refuses start.
 | `HOSTLINUX_RESOURCE_URL` | required | the protected-resource URL named in every `401` and the metadata document |
 | `HOSTLINUX_HOST` | `127.0.0.1` | the address to bind |
 | `HOSTLINUX_PORT` | `3040` | the port to bind |
-| `HOSTLINUX_ROOT` | `/srv/clearseal/host-linux/files` | the one directory the file tools are fenced to; absolute and canonical, no control, format or separator character (C0, DEL, C1, bidirectional controls, U+2028), and never in `/proc`, `/sys` or `/dev`, by its spelling here and by its real path in the core (CNT-17: a link there, or to `/`, refuses start), since a root there would reach what the `/proc` tools are fenced from, such as every process's environment |
+| `HOSTLINUX_ROOT` | `/srv/clearseal/host-linux/files` | the one directory the file tools are fenced to; absolute and canonical, no control, format, separator or invisible character (C0, DEL, C1, bidirectional controls, U+2028, every space but U+0020, the default-ignorable code points, U+2800), and never in `/proc`, `/sys` or `/dev`, by its spelling here and by its real path in the core (CNT-17: a link there, or to `/`, refuses start; CNT-18: a kernel file system mounted below it is refused at every open), since a root there would reach what the `/proc` tools are fenced from, such as every process's environment |
 | `HOSTLINUX_UNITS` | unset: no `service.status` or `service.journal` | the units the read tools may name, separated by commas |
 | `HOSTLINUX_RESTART_UNITS` | unset: no `service.restart` | the units `service.restart` may restart, separated by commas |
 
@@ -110,7 +110,8 @@ verifies the log against what that socket received.
 
 **As a service, approvals go by webhook.** A service's standard error is the journal too, so the stderr notifier is
 refused there (APR-40): it would write each approval's link and code where `service.journal` could read them back to
-the caller who asked. Set `APPROVAL_NOTIFIER=webhook` and `APPROVAL_WEBHOOK_URL` to the service that reaches a person.
+the caller who asked. With any unit listed, the stderr notifier is refused at a terminal as well (APR-41). Set
+`APPROVAL_NOTIFIER=webhook` and `APPROVAL_WEBHOOK_URL` to the service that reaches a person.
 And never list the node's own unit in `HOSTLINUX_UNITS` or `HOSTLINUX_RESTART_UNITS`: start refuses a pinned unit the
 node runs inside, read from its control group, not from the name (SYS-23).
 

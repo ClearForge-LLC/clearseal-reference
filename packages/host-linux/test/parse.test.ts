@@ -109,6 +109,8 @@ void describe("CSR-WO-3000: each read's parser", () => {
       { mount_point: "/media/my\\040disk", fs_type: "fuse.sshfs", source: "remote:/x", read_only: true },
     ]);
     assert.throws(() => mountOf("22 1 8:1 / / rw"), /not in the kernel's form/);
+    // R2 Info I2: an empty source stays empty; the super options are not taken for it.
+    assert.deepEqual(mountOf("36 35 0:44 / /run/user rw,nosuid master:7 - tmpfs  rw,size=812k"), { mount_point: "/run/user", fs_type: "tmpfs", source: "", read_only: false });
   });
 
   void it("processes: pids only, in numeric order; a status read for its fields, never a command line", () => {

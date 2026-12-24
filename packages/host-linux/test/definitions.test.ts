@@ -157,8 +157,13 @@ void describe("CSR-WO-3000 §1: the settings, refused at start when malformed", 
 
   void it("R1 Info: a root with a character a reader would not see (C1, a bidirectional control, a separator) refuses start, by its code point", () => {
     const cases: [string, string][] = [["/srv/a\u0085b", "U+0085"], ["/srv/a\u202Eb", "U+202E"], ["/srv/a\u200Bb", "U+200B"], ["/srv/a\u2028b", "U+2028"], ["/srv/a\u2029b", "U+2029"], ["/srv/a\u2066b", "U+2066"], ["/srv/a\uFEFFb", "U+FEFF"]];
-    for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format or separator character`), point);
+    for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format, separator or invisible character`), point);
     for (const root of ["/srv/café", "/srv/файлы", "/srv/a b"]) assert.equal(build({ HOSTLINUX_ROOT: root }).length, 7, root);
+  });
+
+  void it("R2 Info I1: a root with a default-ignorable code point, a blank braille cell or a space other than U+0020 refuses start, by its code point", () => {
+    const cases: [string, string][] = [["/srv/a\u00A0b", "U+00A0"], ["/srv/a\u3000b", "U+3000"], ["/srv/a\u2800b", "U+2800"], ["/srv/a\u115Fb", "U+115F"], ["/srv/a\u3164b", "U+3164"], ["/srv/a\uFE0Fb", "U+FE0F"], ["/srv/a\u034Fb", "U+034F"]];
+    for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format, separator or invisible character`), point);
   });
 
   void it("a variable outside its schema refuses start: a blank or a separator in a unit list, a relative root, a control character in the root, an unknown variable", () => {

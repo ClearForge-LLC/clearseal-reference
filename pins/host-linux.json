@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "canonical_form_version": 3,
-  "generated_at": "2026-12-23T16:08:57.070Z",
+  "generated_at": "2026-12-24T06:46:36.778Z",
   "tools": [
     {
       "name": "dir.list",
@@ -25,7 +25,7 @@
     },
     {
       "name": "network.summary",
-      "tool_hash": "ac8929440064028e0e15f25865f241076235f3fb8d61e2309b7c8ac70bf9f864"
+      "tool_hash": "02f8da6b337d460f66087b9df0b958c3e9b53eb6120788a11614581f5e4aeb3a"
     },
     {
       "name": "process.list",
@@ -35,7 +35,7 @@
   "resources": [],
   "resource_templates": [],
   "prompts": [],
-  "manifest_hash": "2166fbb8ba0813af82ed07d98694d9db22e5fb8c3f0e357d539c57ae2b62f6e0",
+  "manifest_hash": "c8e2e082a6b38cda738f8b73bd10556e3e7ad024817c5b6f78ee97a591d51dd5",
   "build": {
     "commit": null,
     "distribution_digest": null,

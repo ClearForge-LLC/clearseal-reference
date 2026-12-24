@@ -48,10 +48,10 @@ after(async () => {
 });
 
 /** Starts a node serving `tool`, with the options given; the refusal, or undefined when it started (then closed). */
-async function start(tool: PinnableTool, options: StartNodeOptions): Promise<unknown> {
+async function start(tool: PinnableTool, options: StartNodeOptions, env: Record<string, string> = {}): Promise<unknown> {
   const manifest = join(DIR, `${tool.name}-${String(Math.random()).slice(2)}.json`);
   writeFileSync(manifest, serializeManifest(buildManifest([tool])));
-  const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest }), options);
+  const prepared = PreparedNode.prepare(captureSettings({ ...base, ...env, CLEARSEAL_MANIFEST: manifest }), options);
   try {
     await (await startNode({ definitions: [tool], configSchema }, prepared)).close();
     return undefined;
@@ -61,6 +61,9 @@ async function start(tool: PinnableTool, options: StartNodeOptions): Promise<unk
   }
 }
 
+/** The webhook notifier, to a closed loopback port: past APR-40 and APR-41, so a start shows what follows them. */
+const WEBHOOK = { APPROVAL_NOTIFIER: "webhook", APPROVAL_WEBHOOK_URL: "https://localhost:9/hook", APPROVAL_WEBHOOK_ALLOW_PRIVATE: "true" };
+const APR41 = /APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and "unit\.journal" pin an svc: unit, whose journal may hold it \(APR-41\): set APPROVAL_NOTIFIER=webhook/;
 const SYS23 = /"unit\.journal" pins svc:clearseal-node\.service, a unit this node runs inside: its journal holds what the node writes, approval links and codes among it.*\(SYS-23\)/s;
 
 void describe("SYS-23 (CSR-WO-3000 R1-1): no pinned svc: unit is one the node runs inside", () => {
@@ -81,12 +84,27 @@ void describe("SYS-23 (CSR-WO-3000 R1-1): no pinned svc: unit is one the node ru
   });
 
   void it("another unit pinned: SYS-23 does not refuse; a control group that cannot be read refuses start; with no svc: entry it is never read", async () => {
-    const other = await start(journal("web.service"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP });
+    const other = await start(journal("web.service"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }, WEBHOOK);
     // Past SYS-23 the registry opens the systemd binding, which refuses where there is no systemd: either is not SYS-23.
     assert.ok(other === undefined || (other instanceof Error && !/SYS-23/.test(other.message)), String(other));
-    const unreadable = await start(journal("web.service"), { stderrIsTerminal: () => true, controlGroup: () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); } });
+    const unreadable = await start(journal("web.service"), { stderrIsTerminal: () => true, controlGroup: () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); } }, WEBHOOK);
     assert.ok(unreadable instanceof Error && /cannot be read, so whether a pinned svc: unit is the node's own cannot be told \(SYS-23\)/.test(unreadable.message), String(unreadable));
     const noService: PinnableTool = { ...journal("web.service"), name: "echo", capability: tag("echo") };
     assert.equal(await start(noService, { stderrIsTerminal: () => true, controlGroup: () => { throw new Error("read"); } }), undefined);
+  });
+
+  void it("APR-41 (R2-3): the stderr notifier beside an svc: unit refuses start, though standard error is a terminal and the unit is another's; the webhook does not", async () => {
+    // Neither APR-40 (a terminal) nor SYS-23 (another unit) refuses here: APR-41 does, needing neither.
+    const err = await start(journal("web.service"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP });
+    assert.ok(err instanceof Error && APR41.test(err.message), `the node started: ${String(err)}`);
+    // And with a control group that names no unit at all, as a private cgroup namespace shows.
+    const blind = await start(journal("clearseal-node.service"), { stderrIsTerminal: () => true, controlGroup: () => "0::/\n" });
+    assert.ok(blind instanceof Error && APR41.test(blind.message), String(blind));
+    // The webhook passes APR-41; past it the registry opens the systemd binding, which refuses where there is none.
+    const webhook = await start(journal("web.service"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }, WEBHOOK);
+    assert.ok(webhook === undefined || (webhook instanceof Error && !/APR-41|SYS-23/.test(webhook.message)), String(webhook));
+    // The stderr notifier with no svc: entry is not refused by it.
+    const noService: PinnableTool = { ...journal("web.service"), name: "echo", capability: tag("echo") };
+    assert.equal(await start(noService, { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }), undefined);
   });
 });

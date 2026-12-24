@@ -67,6 +67,8 @@ restart)
   case "$last" in
     slow.service) exec /bin/sleep 5 ;;
     flaky.service) : > "$d/flaky.restarted" ;;
+    broken.service) printf 'Job for broken.service failed\\n' >&2; exit 1 ;;
+    killed.service) kill -9 $$ ;;
   esac
   ;;
 show)

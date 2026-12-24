@@ -131,11 +131,19 @@ export function serviceJournal(units: readonly string[]): PinnableTool {
   };
 }
 
-/** The service.restart definition for the restart list. */
-export function serviceRestart(units: readonly string[]): PinnableTool {
+/** R2-6: what ended a restart systemctl ran, by its reason, for the note of an answer whose state is unknown. */
+const ENDED: Readonly<Record<string, string>> = {
+  timeout: "systemctl restart ran and had not finished in 8 s, so it was stopped",
+  signal: "systemctl restart ran and was ended by a signal",
+  "output-cap": "systemctl restart ran and wrote more than it may, so it was stopped",
+};
+
+/** The service.restart definition for the restart list; `statusUnits`, the read list, says where a note may name
+ *  service.status (R2-6: only where that tool serves the unit). */
+export function serviceRestart(units: readonly string[], statusUnits: readonly string[] = []): PinnableTool {
   return {
     name: "service.restart",
-    description: "Restarts one systemd service on the operator's restart list, then reports its state, or that the restart was issued and its state is not yet known. Each restart waits for a person's approval; no window covers it. Any other unit is refused before anything runs.",
+    description: "Restarts one systemd service on the operator's restart list, then reports its state; or that the restart ran and failed, with its state; or that it was issued and its state is not yet known. Each restart waits for a person's approval; no window covers it. Any other unit is refused before anything runs.",
     inputSchema: { type: "object", properties: { unit: unitSchema(units, "units the operator lets this node restart") }, required: ["unit"], additionalProperties: false },
     capability: {
       capability_class: "state_change",
@@ -149,20 +157,26 @@ export function serviceRestart(units: readonly string[]): PinnableTool {
     handler: async (args, ctx) => {
       const unit = unitOf(args, units);
       const handle = await handleOf(ctx.cage, unit);
+      const reads = statusUnits.includes(unit) ? ": service.status reads it" : "";
+      let restart: "done" | "failed" = "done";
       try {
         await handle.restart();
       } catch (err) {
-        // SYS-24: the binding ran systemctl restart, and its limit, its output cap or a signal ended it: systemd may hold
-        // the job.
-        if (refusalOf(err)?.issued === true) return answer({ unit, restart: "issued", status: "unknown", note: "systemctl restart ran and had not finished in 8 s; systemd may still be restarting the unit: service.status reads its state" });
-        throw err;
+        // SYS-24: the binding ran systemctl restart. A non-zero exit is the restart failing (R2-4), and its state is read
+        // below; any other end (its limit, a signal, its output cap) leaves systemd perhaps still holding the job.
+        const ran = refusalOf(err);
+        if (ran?.issued !== true) throw err;
+        if (ran.reason !== "exit") return answer({ unit, restart: "issued", status: "unknown", note: `${ENDED[String(ran.reason)] ?? "systemctl restart ran and how it ended is unknown"}; systemd may still be restarting the unit${reads}` });
+        restart = "failed";
       }
+      const how = restart === "failed" ? "the restart ran and failed (systemctl restart exited non-zero)" : "the restart finished";
       try {
-        return answer({ unit, restart: "done", status: await handle.show() });
+        const status = await handle.show();
+        return answer({ unit, restart, status, ...(restart === "failed" ? { note: how } : {}) });
       } catch (err) {
-        // The binding's refusal of the read after it (a timeout, output it could not parse): the restart is done.
+        // The binding's refusal of the read after it (a timeout, output it could not parse): the restart's own end stands.
         if (refusalOf(err) === undefined) throw err;
-        return answer({ unit, restart: "done", status: "unknown", note: "the restart finished; its state could not be read after it: service.status reads it" });
+        return answer({ unit, restart, status: "unknown", note: `${how}; its state could not be read after it${reads}` });
       }
     },
   };

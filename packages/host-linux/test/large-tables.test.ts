@@ -10,7 +10,7 @@ import { describe, it } from "node:test";
 import type { Cage } from "@clearseal/core";
 
 import { definitions } from "../src/index.ts";
-import { MAX_SOCKETS, NET_DEV } from "../src/network.ts";
+import { MAX_SOCKETS, NET_DEV, networkSummary } from "../src/network.ts";
 import { eachLine, MAX_PROC_BYTES, MAX_TEXT_BYTES, TableTooLarge } from "../src/read.ts";
 import { call, dataOf, toolNamed } from "./helpers.ts";
 
@@ -86,5 +86,25 @@ void describe("CSR-WO-3000 R1-6: the summaries answer a host of any size within 
     const r = await call(toolNamed(TOOLS, "disk.mounts"), {}, fakeCage({ "/proc/self/mountinfo": Buffer.alloc(16 * 1024 * 1024 + 1, 0x20) }));
     assert.equal(r.isError, true);
     assert.match(r.text, /^The mount table is larger than this tool reads \(\/proc\/self\/mountinfo is larger than 16777216 bytes\): the host has more mounts than disk\.mounts can count\.$/);
+  });
+});
+
+void describe("CSR-WO-3000 R2-5: network.summary reads its socket tables within one budget a call", () => {
+  void it("past the budget it answers the sockets it counted, complete: false, never a refusal and never the call's limit", async () => {
+    const lines = 40_000;
+    const udp = TABLE_HEAD + Array.from({ length: lines }, (_, i) => socketLine(i, "07")).join("");
+    const tcp = TABLE_HEAD + socketLine(0, "0A");
+    // A clock that has passed every budget once the tables have been read from a few times.
+    let reads = 0;
+    const clock = (): number => (reads++ < 8 ? 0 : 60_000);
+    const r = await call(networkSummary(clock), {}, fakeCage({ [NET_DEV]: DEV, "/proc/net/tcp": tcp, "/proc/net/udp": udp }));
+    assert.equal(r.isError, false, r.text.slice(0, 300));
+    const data = dataOf<{ sockets: { total: number; shown: number; complete?: boolean; note?: string } }>(r);
+    assert.equal(data.sockets.complete, false, JSON.stringify(data.sockets).slice(0, 300));
+    assert.match(data.sockets.note ?? "", /this call's budget, and not to their end/);
+    assert.ok(data.sockets.total > 0 && data.sockets.total < 1 + lines, `${String(data.sockets.total)} counted before the stop`);
+    // With time to spare the same tables are read whole, and nothing says otherwise.
+    const whole = dataOf<{ sockets: { total: number; complete?: boolean } }>(await call(networkSummary(() => 0), {}, fakeCage({ [NET_DEV]: DEV, "/proc/net/tcp": tcp, "/proc/net/udp": udp })));
+    assert.deepEqual([whole.sockets.total, whole.sockets.complete], [1 + lines, undefined]);
   });
 });

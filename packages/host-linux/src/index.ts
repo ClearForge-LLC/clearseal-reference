@@ -26,7 +26,7 @@ export function definitions(settings: Readonly<Record<string, string>>): Pinnabl
   const { root, units, restartUnits } = settingsOf(settings);
   const tools = [hostStatus(), networkSummary(), diskMounts(), processList(), fileRead(root), fileCreate(root), dirList(root)];
   if (units.length > 0) tools.push(serviceStatus(units), serviceJournal(units));
-  if (restartUnits.length > 0) tools.push(serviceRestart(restartUnits));
+  if (restartUnits.length > 0) tools.push(serviceRestart(restartUnits, units));
   return tools;
 }
 

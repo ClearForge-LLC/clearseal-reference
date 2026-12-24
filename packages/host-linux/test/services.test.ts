@@ -29,8 +29,8 @@ import { cageFor, NOW, refusedHere, removeMade, SERVES, stubSystemd, toolNamed }
 
 after(removeMade);
 
-const READ = "web.service,big.service,alias.service,huge.service";
-const RESTART = "web.service,alias.service,slow.service,flaky.service,hung.service";
+const READ = "web.service,big.service,alias.service,huge.service,killed.service";
+const RESTART = "web.service,alias.service,slow.service,flaky.service,hung.service,broken.service,killed.service";
 const SINCE = (seconds: number): number => Math.floor(NOW / 1000) - seconds;
 
 /** A node's registry and transport over the edition's tools, with the stub binding behind every cage, and an approval
@@ -212,11 +212,39 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
       await node.approve(0);
       const r = await node.callTool("service.restart", { unit: "slow.service" }, pending.approval?.requestId);
       assert.equal(r.isError, false, r.text);
-      assert.deepEqual(JSON.parse(r.text), { unit: "slow.service", restart: "issued", status: "unknown", note: "systemctl restart ran and had not finished in 8 s; systemd may still be restarting the unit: service.status reads its state" });
+      assert.deepEqual(JSON.parse(r.text), { unit: "slow.service", restart: "issued", status: "unknown", note: "systemctl restart ran and had not finished in 8 s, so it was stopped; systemd may still be restarting the unit" });
     } finally {
       await node.close();
     }
     assert.deepEqual(node.audits.filter((a) => a["phase"] === "ended").map((a) => [a["op"], a["outcome"], a["reason"]]), [["restart", "issued", "timeout"]]);
+  });
+
+  /** One approved restart of `unit`: its answer, and its ended rows as [op, outcome, reason]. */
+  const restarted = async (s: ReturnType<typeof stubSystemd>, unit: string): Promise<{ answer: unknown; ended: unknown[][] }> => {
+    const node = await serving(s.binding);
+    try {
+      const pending = await node.callTool("service.restart", { unit });
+      await node.approve(0);
+      const r = await node.callTool("service.restart", { unit }, pending.approval?.requestId);
+      assert.equal(r.isError, false, r.text);
+      return { answer: JSON.parse(r.text) as unknown, ended: node.audits.filter((a) => a["phase"] === "ended").map((a) => [a["op"], a["outcome"], a["reason"]]) };
+    } finally {
+      await node.close();
+    }
+  };
+
+  void it("R2-4: a restart systemctl ran that exited non-zero answers failed, with the state read after it, and its row says failed", async () => {
+    if (!SERVES) return refusedHere();
+    const { answer, ended } = await restarted(stubSystemd(), "broken.service");
+    assert.deepEqual(answer, { unit: "broken.service", restart: "failed", status: { id: "broken.service", loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 }, note: "the restart ran and failed (systemctl restart exited non-zero)" });
+    assert.deepEqual(ended, [["restart", "failed", "exit"], ["show", "ok", undefined]]);
+  });
+
+  void it("R2-6: a restart ended by a signal says so, and names service.status only where it serves the unit", async () => {
+    if (!SERVES) return refusedHere();
+    const { answer, ended } = await restarted(stubSystemd(), "killed.service");
+    assert.deepEqual(answer, { unit: "killed.service", restart: "issued", status: "unknown", note: "systemctl restart ran and was ended by a signal; systemd may still be restarting the unit: service.status reads it" });
+    assert.deepEqual(ended, [["restart", "issued", "signal"]]);
   });
 
   void it("R1-5: a restart and the shows around it fit within the call's handler limit", () => {
@@ -253,7 +281,7 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
       await node.approve(0);
       const r = await node.callTool("service.restart", { unit: "flaky.service" }, pending.approval?.requestId);
       assert.equal(r.isError, false, r.text);
-      assert.deepEqual(JSON.parse(r.text), { unit: "flaky.service", restart: "done", status: "unknown", note: "the restart finished; its state could not be read after it: service.status reads it" });
+      assert.deepEqual(JSON.parse(r.text), { unit: "flaky.service", restart: "done", status: "unknown", note: "the restart finished; its state could not be read after it" });
     } finally {
       await node.close();
     }
