@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -64,7 +64,6 @@
+   const handle = await cage.open(path, "r");
+   try {
+     const bytes = await readUpTo(handle, max);
+-    if (bytes.length > max) throw new Error(`${path} is larger than ${String(max)} bytes`);
+     return LATIN.decode(bytes);
+   } finally {
+     await handle.close();

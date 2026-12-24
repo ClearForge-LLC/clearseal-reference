@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -511,7 +511,7 @@ export class SystemdBinding {
+@@ -691,7 +691,7 @@
          (code: number | null, signal: string | null) => {
            if (refusal !== undefined) settle(refusal, "");
-           else if (signal !== null) settle(new ServiceRefusal(op, unit, "signal", `${name} ended on ${signal}`), "");
--          else if (code !== 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`), "");
-+          else if (code !== 0 && cap < 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`), "");
+           else if (signal !== null) settle(new ServiceRefusal(op, unit, "signal", `${name} ended on ${signal}`, issuing), "");
+-          else if (code !== 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`, issuing), "");
++          else if (code !== 0 && cap < 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`, issuing), "");
            else settle(undefined, text + applyOwn(decode, out, []));
          },
        ]);

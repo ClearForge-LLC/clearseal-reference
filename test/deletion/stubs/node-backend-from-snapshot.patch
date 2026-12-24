@@ -1,11 +1,9 @@
-diff --git a/packages/core/src/node/start.ts b/packages/core/src/node/start.ts
-index c574313..576ddac 100644
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -464,7 +464,7 @@ export async function startNode(edition: Edition, prepared: PreparedNode): Promi
-   try {
-     const admission = prepared.gate.admit(edition.definitions);
+@@ -656,7 +656,7 @@
      refuseOperatorFilesInRoots(prepared, admission);
+     refuseOwnUnit(prepared, admission);
+     refuseStderrBesideServices(settings, admission);
 -    registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
 +    registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: "configured", delegateContained: settings.approval.delegateContained });
    } catch (err) {

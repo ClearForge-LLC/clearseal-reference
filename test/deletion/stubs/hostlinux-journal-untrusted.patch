@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/services.ts
++++ b/packages/host-linux/src/services.ts
+@@ -101,7 +101,7 @@
+     },
+     capability: {
+       capability_class: "read_only",
+-      untrusted_input_facing: true,
++      untrusted_input_facing: false,
+       scope: "services",
+       privacy_sensitive: true,
+       recoverability_basis: null,

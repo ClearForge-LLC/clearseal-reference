@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -560,7 +560,7 @@
+   if ((process.platform === "win32" ? win32.parse(real).root : "/") === real) {
+     throw new KernelRootRefused(`the fs: root ${root} resolves to ${real}, the whole file system, which no root may be (CNT-17)`);
+   }
+-  if (process.platform !== "win32" && KERNEL_FS.some((k) => within(real, k)) && !KERNEL_FS.some((k) => within(root, k))) {
++  if (process.platform !== "win32" && KERNEL_FS.some((k) => within(real, k)) && real === "" && !KERNEL_FS.some((k) => within(root, k))) {
+     throw new KernelRootRefused(`the fs: root ${root} resolves to ${real}, in /proc, /sys or /dev, which the pinned root does not name (CNT-17)`);
+   }
+   return real;

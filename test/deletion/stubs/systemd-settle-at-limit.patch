@@ -1,8 +1,6 @@
-diff --git a/packages/core/src/containment/systemd.ts b/packages/core/src/containment/systemd.ts
-index 87a52fb..d656550 100644
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -621,9 +621,6 @@ export class SystemdBinding {
+@@ -651,9 +651,6 @@
        // are let go of here.
        const halt = (r: ServiceRefusal): void => {
          stop(r);
@@ -11,4 +9,4 @@ index 87a52fb..d656550 100644
 -        settle(refusal, "");
        };
        limitReached = (): void => {
-         halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
+         halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${issuing ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`, issuing));

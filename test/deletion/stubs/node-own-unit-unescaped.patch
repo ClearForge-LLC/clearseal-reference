@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -552,7 +552,7 @@
+   for (const line of cgroup.split("\n")) {
+     const path = line.slice(line.indexOf(":", line.indexOf(":") + 1) + 1);
+     for (const escaped of path.split("/")) {
+-      const part = escaped.startsWith("_") ? escaped.slice(1) : escaped;
++      const part = escaped;
+       if (part.endsWith(".service") && !units.includes(part)) units.push(part);
+     }
+   }

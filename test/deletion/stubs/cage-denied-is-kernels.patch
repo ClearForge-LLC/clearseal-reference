@@ -1,0 +1,12 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -962,8 +962,7 @@
+     // Linux's only: there the checks after the open back it (CNT-2, CNT-13); Windows has none (CNT-3). A read only: a
+     // write-mode open creates its file before those checks, so a permission changed between could leave one outside.
+     if (process.platform !== "linux" || !reading) return false;
+-    const ancestor = deniedBelow(normalized);
+-    return ancestor !== undefined && this.#inside(ancestor);
++    return false;
+   }
+ 
+   /**

@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/files.ts
++++ b/packages/host-linux/src/files.ts
+@@ -74,7 +74,6 @@
+       try {
+         // No more is read than a result could carry (MAX_TEXT_BYTES); escaping may still make the answer too large.
+         const bytes = await readUpTo(handle, MAX_TEXT_BYTES);
+-        if (bytes.length > MAX_TEXT_BYTES) return refusal(`The file ${path} is larger than 248 KiB.`);
+         try {
+           return textAnswer(UTF8.decode(bytes), `the file ${path} cannot be read whole by this tool`);
+         } catch {

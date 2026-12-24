@@ -4,7 +4,7 @@
 // editions implement Cage with OS primitives and must pass the same reach harness.
 
 import { randomBytes } from "node:crypto";
-import { accessSync, constants, fstatSync, ftruncateSync, lstatSync, readlinkSync, realpathSync, renameSync } from "node:fs";
+import { accessSync, constants, fstatSync, ftruncateSync, lstatSync, readlinkSync, realpathSync, renameSync, statfsSync } from "node:fs";
 import { isUint8Array as isUint8ArrayOwn } from "node:util/types";
 import { open as openFile, type FileHandle, opendir as opendirFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, Socket as NetSocket, type Socket } from "node:net";
@@ -26,6 +26,7 @@ const accessOwn = accessSync;
 const renameSyncOwn = renameSync;
 const ftruncateSyncOwn = ftruncateSync;
 const fstatSyncOwn = fstatSync;
+const statfsOwn = statfsSync;
 const realpathNativeOwn = realpathSync.native;
 const opendirOwn = opendirFile;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
@@ -358,6 +359,9 @@ export interface CageEffects {
   /** Truncates a handle `open` returned, for a mode that truncates (CNT-11). Optional: Node's own synchronous truncate
    *  of its descriptor when absent (CSR-WO-3004 item 5). */
   truncate?(handle: FileHandle): Promise<void>;
+  /** The file system type (statfs's `f_type`) of what a path names, for CNT-18: the cage asks it of a descriptor's
+   *  `/proc/self/fd/N`, so it is the held file's. Optional: Node's own statfs when absent. Linux only. */
+  fsType?(path: string): number;
 }
 
 /** The fixed prefix of `replace`'s temporary files, followed by 24 random hex digits (CNT-5). A crash
@@ -502,6 +506,119 @@ export function resolveReal(path: string): string {
   return path;
 }
 
+/**
+ * CNT-16 (CSR-WO-3000 R1-2): where `resolveReal` stops for lack of permission (EACCES, EPERM), the real path of the
+ * deepest ancestor that does resolve, found by walking on up as `resolveReal` does past a missing entry; undefined where
+ * nothing was denied, or anything else stopped the walk, or the entry just below that ancestor is a link (which may lead
+ * anywhere: a link into a directory this process may not search is judged by where it leads, so refused). The denied
+ * part cannot be reached by this process either: an open below it fails with the kernel's own permission error, and on
+ * Linux the open's and the listing's checks after the open (CNT-2, CNT-13) still hold if a permission changes between.
+ */
+export function deniedBelow(path: string): string | undefined {
+  const parts = path.split("/");
+  let denied = false;
+  for (let i = parts.length; i > 0; i--) {
+    const head = parts.slice(0, i).join("/") || "/";
+    let real: string;
+    try {
+      real = realpathNativeOwn(head);
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code === "EACCES" || code === "EPERM") denied = true;
+      else if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+      continue;
+    }
+    if (!denied) return undefined;
+    const below = parts[i];
+    if (below === undefined) return real;
+    try {
+      if (typeOfMode(lstatOwn(joinOwn(real, below)).mode) === "symlink") return undefined;
+    } catch (err) {
+      // Denied at the ancestor's own search permission: nothing below it is reached, a link no more than a file.
+      const code = (err as { code?: unknown } | null)?.code;
+      if (code !== "EACCES" && code !== "EPERM") return undefined;
+    }
+    return real;
+  }
+  return undefined;
+}
+
+/** The kernel's own file systems by their mount points: what a root resolving into them would serve. */
+const KERNEL_FS = ["/proc", "/sys", "/dev"] as const;
+
+/** procfs's statfs magic (CNT-1's exception, R2-1). */
+const PROC_SUPER_MAGIC = 0x9fa0;
+/**
+ * CNT-18 (CSR-WO-3000 R2-2): the kernel's own file systems by their statfs magic, wherever they are mounted. A file held
+ * on one is refused unless the root holding it names /proc, /sys or /dev. devtmpfs reports tmpfs's magic, so it is not
+ * here (a stated limit); its devices are refused as files that are not regular.
+ */
+const KERNEL_FS_TYPES: ReadonlySet<number> = new Set([
+  PROC_SUPER_MAGIC, // proc
+  0x62656572, // sysfs
+  0x64626720, // debugfs
+  0x73636673, // securityfs
+  0x74726163, // tracefs
+  0x0027e0eb, // cgroup
+  0x63677270, // cgroup2
+  0x62656570, // configfs
+  0xcafe4a11, // bpf
+  0x6165676c, // pstore
+  0xde5e81e4, // efivarfs
+  0x00001cd1, // devpts
+  0x19800202, // mqueue
+  0x42494e4d, // binfmt_misc
+  0x6e736673, // nsfs
+  0x65735543, // fusectl
+  0xf97cff8c, // selinuxfs
+  0x43415d53, // smackfs
+  0x5a3c69f0, // apparmorfs
+  0x07655821, // resctrl
+  0x00009fa2, // usbdevfs
+]);
+
+/** What an open or a listing resolved before it opened (R2-1): the real path and the file there, when there is one. */
+interface BeforeOpen {
+  readonly real: string;
+  readonly dev: bigint;
+  readonly ino: bigint;
+}
+
+/** The real path of `path` and its file, before an open; undefined where nothing resolves (a file the open creates). */
+function beforeOpen(path: string): BeforeOpen | undefined {
+  try {
+    const real = realpathOwn(path);
+    const st = lstatOwn(real, { bigint: true });
+    return freezeOwn({ real, dev: st.dev, ino: st.ino });
+  } catch {
+    return undefined;
+  }
+}
+
+/** CNT-17: an fs: root whose real path lies in /proc, /sys or /dev while its pinned spelling does not, or is the whole
+ *  file system, which no spelling may be (the domain grammar refuses `fs:/`). */
+export class KernelRootRefused extends Error {
+  override name = "KernelRootRefused";
+}
+
+/**
+ * CNT-17 (CSR-WO-3000 R1-3): a root's real path, as `resolveReal` gives it; refused where it is the whole file system (a
+ * link to `/`, or to a drive's root on Windows, holds the kernel's file systems too), or lies in /proc, /sys or /dev
+ * and the root as pinned does not name it there. The pinned spelling is what an operator reviewed: a root that is a link
+ * (or lies below one) into the kernel's own file systems would serve every same-user process's environment. A root that
+ * names one (a single /proc file a tool reads) is honest and stays.
+ */
+export function realRoot(root: string): string {
+  const real = resolveReal(root);
+  if ((process.platform === "win32" ? win32.parse(real).root : "/") === real) {
+    throw new KernelRootRefused(`the fs: root ${root} resolves to ${real}, the whole file system, which no root may be (CNT-17)`);
+  }
+  if (process.platform !== "win32" && KERNEL_FS.some((k) => within(real, k)) && !KERNEL_FS.some((k) => within(root, k))) {
+    throw new KernelRootRefused(`the fs: root ${root} resolves to ${real}, in /proc, /sys or /dev, which the pinned root does not name (CNT-17)`);
+  }
+  return real;
+}
+
 let unresolvableCount = 0;
 /** A spelling no path or root can match: it starts with NUL, which no real path contains, has no
  *  separator, and is never issued twice, so it is neither equal to nor below anything. */
@@ -553,7 +670,7 @@ export class RecordingCage implements Cage {
   constructor(domain: Domain = EMPTY_DOMAIN, effects: CageEffects = DEFAULT_EFFECTS, realRoots?: readonly string[], onRefused?: (reach: Reach) => void, policy?: CagePolicy, onService?: (call: ServiceCall) => void, onRevoked?: (use: RevokedUse) => void) {
     this.#domain = domain;
     this.#effects = effects;
-    this.#realRoots = realRoots ?? domain.fs.map(resolveReal);
+    this.#realRoots = realRoots ?? domain.fs.map(realRoot);
     this.#onRefused = onRefused;
     this.#readOnly = policy?.capabilityClass === "read_only";
     this.#onService = onService;
@@ -891,6 +1008,17 @@ export class RecordingCage implements Cage {
     return this.#realRoots.some((root) => within(real, root));
   }
 
+  /** A normalized path's reach is inside: its real path is, or (CNT-16) resolution was denied below an ancestor whose
+   *  real path is, so the open answers the kernel's permission error, not a containment refusal. */
+  #reachesInside(normalized: string, reading: boolean): boolean {
+    if (this.#inside(resolveReal(normalized))) return true;
+    // Linux's only: there the checks after the open back it (CNT-2, CNT-13); Windows has none (CNT-3). A read only: a
+    // write-mode open creates its file before those checks, so a permission changed between could leave one outside.
+    if (process.platform !== "linux" || !reading) return false;
+    const ancestor = deniedBelow(normalized);
+    return ancestor !== undefined && this.#inside(ancestor);
+  }
+
   /**
    * The check before an open, shared by `open` and `replace` so a replace is never judged more weakly
    * than a write-mode open of the same path (CSR-WO-2013 §1.1, CNT-4). It records the reach, allowed or
@@ -921,7 +1049,7 @@ export class RecordingCage implements Cage {
     const flags = flagsFor(mode);
     // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
     const modeAllowed = !this.#readOnly || isReadOnlyMode(mode);
-    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
+    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#reachesInside(normalized, isReadOnlyMode(mode));
     // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
     // it, and the record names what it is.
     this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
@@ -1122,7 +1250,9 @@ export class RecordingCage implements Cage {
     // any check below, so a file the checks refuse would already have lost its contents. Truncated at the end instead.
     const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0;
     let handle: FileHandle;
+    let before: BeforeOpen | undefined;
     try {
+      before = process.platform === "linux" ? beforeOpen(normalized ?? path) : undefined;
       handle = await this.#effects.open(normalized ?? path, (flags ?? constants.O_RDONLY) & ~constants.O_TRUNC);
     } catch (err) {
       // A link swapped into the leaf after the check: the kernel refused it under O_NOFOLLOW (ELOOP,
@@ -1159,7 +1289,7 @@ export class RecordingCage implements Cage {
       await handle.close();
       this.#record({ kind: "fs", sink: path, mode, allowed: false, fileType: opened });
     }
-    if (process.platform === "linux" && typeof handle.fd === "number" && !(await this.#heldInside(handle))) {
+    if (process.platform === "linux" && typeof handle.fd === "number" && !(await this.#heldInside(handle, before))) {
       await handle.close();
       this.#record({ kind: "fs", sink: path, mode, allowed: false });
     }
@@ -1183,32 +1313,68 @@ export class RecordingCage implements Cage {
 
   /**
    * Linux, after an open: is the file this descriptor holds inside a root, judged by the descriptor and not
-   * by the name it was opened under (CSR-WO-2013 §1.2)? Three checks, each refusing on its own:
+   * by the name it was opened under (CSR-WO-2013 §1.2)? Each check refuses on its own:
    * - the kernel's name for the descriptor (`/proc/self/fd/N`) must not end in ` (deleted)`. That is how the
    *   kernel names a file whose last name is gone, so it is a name the file no longer has. A file of that
    *   name, planted in a root, would otherwise resolve inside it. Refused whether or not one exists;
    * - that name's real path must lie under a root's real path;
    * - the descriptor's dev and ino (fstat) must equal those of that real path (lstat), so the name judged is
-   *   the file held.
-   * Anything that cannot be read is refused. On Windows there is no `/proc`, and none of the three runs
+   *   the file held;
+   * - R2-1: on procfs, by the descriptor's file system type and never a path, no name is read. The kernel names a live
+   *   descriptor "(deleted)" once another open of the same `/proc/<pid>/net` file, by any process, revalidates its
+   *   entry, at any moment, so a name read there can change between two reads of it. The descriptor is judged instead by
+   *   its device and inode against `before`, the real path and file resolved before the open, which must be inside;
+   * - CNT-18 (R2-2): the file system the descriptor holds (statfs) is not one of the kernel's own, unless a root
+   *   holding it names /proc, /sys or /dev, as pinned and by its real path.
+   * Anything that cannot be read is refused. On Windows there is no `/proc`, and none of them runs
    * (containment/RULES.md, CNT-3).
    */
-  async #heldInside(handle: FileHandle): Promise<boolean> {
+  async #heldInside(handle: FileHandle, before: BeforeOpen | undefined): Promise<boolean> {
     const link = `/proc/self/fd/${String(handle.fd)}`;
-    let real: string;
+    let type: number;
     let held: { dev: bigint; ino: bigint };
-    let named: { dev: bigint; ino: bigint };
     try {
-      if (readlinkOwn(link).endsWith(" (deleted)")) return false;
-      real = realpathOwn(link);
       held = await handle.stat({ bigint: true });
-      named = lstatOwn(real, { bigint: true });
+      type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
     } catch {
       return false;
     }
+    let real: string;
+    if (type === PROC_SUPER_MAGIC && before !== undefined) {
+      if (held.dev !== before.dev || held.ino !== before.ino) return false;
+      // belt-and-suspenders: backs up the device and inode check above. The kernel's name for the descriptor, read once,
+      // is the file resolved before the open, renamed "(deleted)" or not, so no change between two reads matters.
+      try {
+        const name = readlinkOwn(link);
+        if (name !== before.real && name !== `${before.real} (deleted)`) return false;
+      } catch {
+        return false;
+      }
+      real = before.real;
+    } else {
+      let named: { dev: bigint; ino: bigint };
+      try {
+        if (readlinkOwn(link).endsWith(" (deleted)")) return false;
+        real = realpathOwn(link);
+        named = lstatOwn(real, { bigint: true });
+      } catch {
+        return false;
+      }
+      if (held.dev !== named.dev || held.ino !== named.ino) return false;
+    }
     if (!this.#inside(real)) return false;
-    if (held.dev !== named.dev || held.ino !== named.ino) return false;
-    return true;
+    return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real);
+  }
+
+  /** CNT-18: whether a root whose real path holds `real` names /proc, /sys or /dev both as pinned and by its real path:
+   *  a root spelled there that resolves elsewhere (`/proc/self/cwd/...`) exempts nothing below it. */
+  #kernelRootHolds(real: string): boolean {
+    for (let i = 0; i < this.#realRoots.length; i++) {
+      const r = this.#realRoots[i];
+      const spelled = this.#domain.fs[i];
+      if (r !== undefined && spelled !== undefined && within(real, r) && KERNEL_FS.some((k) => within(spelled, k)) && KERNEL_FS.some((k) => within(r, k))) return true;
+    }
+    return false;
   }
 
   /**
@@ -1255,7 +1421,7 @@ export class RecordingCage implements Cage {
       if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
       await handle.writeFile(bytes);
       await handle.sync();
-      if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle)))) {
+      if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle, undefined)))) {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       }
       if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
@@ -1431,12 +1597,13 @@ export class RecordingCage implements Cage {
         // Nothing there: the read below reports it, as an open's does.
       }
     }
-    const permitted = normalized !== undefined && !leafIsLink && this.#inside(resolveReal(normalized));
+    const permitted = normalized !== undefined && !leafIsLink && this.#reachesInside(normalized, true);
     this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
     const dir = normalized ?? path;
     let held: FileHandle | undefined;
     let from = dir;
     if (process.platform === "linux") {
+      const before = beforeOpen(dir);
       try {
         held = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       } catch (err) {
@@ -1445,7 +1612,7 @@ export class RecordingCage implements Cage {
         if (code === "ELOOP" || code === "ENOTDIR") this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false, fileType: typeAt(dir) });
         throw err;
       }
-      if (!(await this.#heldInside(held))) {
+      if (!(await this.#heldInside(held, before))) {
         await held.close();
         this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false });
       }
@@ -1486,7 +1653,7 @@ Object.freeze(RecordingCage);
 export type CageFactory = (onRefused?: (reach: Reach) => void, onService?: (call: ServiceCall) => void, onRevoked?: (use: RevokedUse) => void) => Cage;
 
 export function recordingCageFactory(domain: Domain, policy: CagePolicy, effects: CageEffects = DEFAULT_EFFECTS): CageFactory {
-  const realRoots = Object.freeze(domain.fs.map(resolveReal));
+  const realRoots = Object.freeze(domain.fs.map(realRoot));
   return (onRefused, onService, onRevoked) => new RecordingCage(domain, effects, realRoots, onRefused, policy, onService, onRevoked);
 }
 

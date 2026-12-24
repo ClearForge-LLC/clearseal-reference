@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -522,7 +522,7 @@
+       }
+       const cap = SERVICE_OUTPUT_CAP[op];
+       // SYS-24: the show before a restart runs within the show's limit; only systemctl restart itself is issuing one.
+-      const limit = this.#timeouts[vector];
++      const limit = this.#timeouts[op];
+       const issuing = vector === "restart";
+       const name = basenameOwn(program.path);
+       // Node's own options shape for ChildProcess.prototype.spawn (measured on Node 24), built here, null-prototype,

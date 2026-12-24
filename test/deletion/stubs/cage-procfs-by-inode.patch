@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1340,7 +1340,7 @@
+       return false;
+     }
+     let real: string;
+-    if (type === PROC_SUPER_MAGIC && before !== undefined) {
++    if (type === PROC_SUPER_MAGIC && before !== undefined && before.dev < 0n) {
+       if (held.dev !== before.dev || held.ino !== before.ino) return false;
+       // belt-and-suspenders: backs up the device and inode check above. The kernel's name for the descriptor, read once,
+       // is the file resolved before the open, renamed "(deleted)" or not, so no change between two reads matters.

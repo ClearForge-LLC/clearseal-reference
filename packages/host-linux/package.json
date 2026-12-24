@@ -1,0 +1,30 @@
+{
+  "name": "@clearseal/host-linux",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The ClearSeal Linux host edition: read-only host, process, disk and network summaries, service status and journal reads, file reads, create-only writes and listings fenced to one root, and restarts bounded to a declared allowlist. Thin by rule: tool definitions built from the operator's settings and a configuration schema; no exec, and every host operation through the core's cage.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@clearseal/core": "0.0.0"
+  },
+  "clearseal": {
+    "exports": {
+      "definitions": "tool-definitions",
+      "configSchema": "configuration-schema"
+    },
+    "builtins": []
+  }
+}

@@ -1,6 +1,6 @@
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -29,7 +29,7 @@ import type { Worker } from "node:worker_threads";
+@@ -31,7 +31,7 @@
  import { resolveReal } from "../containment/cage.ts";
  import { within } from "../containment/within.ts";
  import { type Admission, PinGate } from "../pinning/gate.ts";
@@ -9,12 +9,12 @@
  import { lockDown } from "./lockdown.ts";
  import { type ManifestFile, readManifestFile } from "./manifest-file.ts";
  import { PinnedRegistry } from "../pinning/registry.ts";
-@@ -541,7 +541,7 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared:
+@@ -652,7 +652,7 @@
    }
    let registry: PinnedRegistry;
    try {
 -    const admission = prepared.gate.admit(edition.definitions);
 +    const admission = (prepared.gate.admit(edition.definitions).refused.length > 0 ? PinGate.load(serializeManifest(buildManifest(edition.definitions))) : prepared.gate).admit(edition.definitions);
      refuseOperatorFilesInRoots(prepared, admission);
-     registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
-   } catch (err) {
+     refuseOwnUnit(prepared, admission);
+     refuseStderrBesideServices(settings, admission);

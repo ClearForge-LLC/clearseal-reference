@@ -93,6 +93,12 @@ the costliest characters, in `test/writing.test.ts`, which also derives 2,713 fr
 and fails if either moves. `notes.append` needs no approval and takes 64 KiB. A caller that adds
 `inputResponses` or `requestState` to its call (modern-era fields these tools never ask for, outside
 their schemas) counts them toward the 16,384 bytes too, and can make its own call too large to approve.
+**The stderr notifier is for a terminal** (APR-40, CSR-WO-3000). With `APPROVAL_NOTIFIER=stderr`, the default, the
+node writes each approval's link and code to standard error, and refuses to start unless standard error is an
+interactive terminal. Anywhere else (a systemd service, whose standard error is the journal; a container with no TTY;
+`nohup`; CI; `2>` to a file) the link and code would sit in a store something can read back, `notes.read` among them
+when the file is under the notes root, and a caller could approve its own call. A deployment sets
+`APPROVAL_NOTIFIER=webhook` and `APPROVAL_WEBHOOK_URL`.
 The webhook URL is the operator's to choose, and the node checks only that it is `https`: it does
 not refuse an IP literal, a private address or a cloud metadata address. Name the service that
 delivers the notification to a person, by its host name, and nothing else.

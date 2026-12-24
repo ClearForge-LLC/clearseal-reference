@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -383,7 +383,6 @@ export class RecordingCage implements Cage {
-     } catch {
-       return false;
+@@ -1362,7 +1362,6 @@
+       }
+       if (held.dev !== named.dev || held.ino !== named.ino) return false;
      }
 -    if (!this.#inside(real)) return false;
-     if (held.dev !== named.dev || held.ino !== named.ino) return false;
-     return true;
+     return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real);
    }
+ 

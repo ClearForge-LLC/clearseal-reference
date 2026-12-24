@@ -52,6 +52,13 @@ from a command outside the root. Never `npm start` or `npx`: they read the root'
 | `RELEASE_INTEGRITY=off` | Development mode, never a release's: starts an unsigned tree, an install still checked against its bundle or this repository's own source tree (RI-44), and only with `CLEARSEAL_DEVELOPMENT=unsigned-tree` as well. With a key set also named, start is refused (RI-20). |
 | `CLEARSEAL_DEVELOPMENT=unsigned-tree` | Required with `RELEASE_INTEGRITY=off`, refused without it, with the check on, with a signed manifest, and where the node is a systemd unit's main process (systemd 248 and later). At every start in development mode the node writes a `development-mode` audit row that a checkpoint signs at once, prints one `DEVELOPMENT MODE` line on stderr, and `/health` reports `"mode": "development"` (a verified node reports `"release"`): alert on any other mode than `release`. It is no boundary: the launcher and the tree's writer are its trust anchor (RI-47). |
 
+**A node with the stderr notifier needs a terminal (CSR-WO-3000, APR-40).** With `APPROVAL_BACKEND=listener` and
+`APPROVAL_NOTIFIER=stderr` (the default notifier), start is now refused unless standard error is an interactive
+terminal: as a systemd service, in a container without a TTY, under `nohup`, in CI or with standard error redirected
+to a file, each approval's link and code would land where a tool might read them back to the caller. Such a deployment
+sets `APPROVAL_NOTIFIER=webhook` and `APPROVAL_WEBHOOK_URL` (`packages/core/src/approval/RULES.md`). **Since R2 (APR-41)** a
+node that pins any `svc:` unit refuses the stderr notifier at a terminal too: a service's journal can hold what it writes.
+
 **Re-sign every release made before CSR-WO-2020.** The digest now covers the files npm packs of the core and the
 edition whatever their `files` say, such as the edition's README (RI-9). So the same tree digests differently, and a
 build block signed before then refuses start with `digest-differs`. An edit to the edition's README also needs a new

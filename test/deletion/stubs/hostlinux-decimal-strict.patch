@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -79,7 +79,7 @@
+ 
+ // A decimal as the kernel writes one: at most 15 integer digits, so the value is exact as a JavaScript number, and an
+ // optional fraction.
+-const DECIMAL = /^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,9})?$/;
++const DECIMAL = /^.*$/;
+ // A counter that may pass 2^53: answered as its exact decimal string.
+ const COUNTER = /^(?:0|[1-9][0-9]{0,19})$/;
+ const HEX = /^[0-9A-F]{1,8}$/;

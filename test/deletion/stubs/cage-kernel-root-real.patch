@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1372,7 +1372,7 @@
+     for (let i = 0; i < this.#realRoots.length; i++) {
+       const r = this.#realRoots[i];
+       const spelled = this.#domain.fs[i];
+-      if (r !== undefined && spelled !== undefined && within(real, r) && KERNEL_FS.some((k) => within(spelled, k)) && KERNEL_FS.some((k) => within(r, k))) return true;
++      if (r !== undefined && spelled !== undefined && within(real, r) && KERNEL_FS.some((k) => within(spelled, k))) return true;
+     }
+     return false;
+   }

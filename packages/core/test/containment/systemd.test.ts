@@ -91,6 +91,8 @@ const UID = typeof process.getuid === "function" ? process.getuid() : -1;
 
 // The stub systemctl: logs its argument vector and environment beside itself, then answers by the unit (its last
 // argument). No PATH reaches it (the binding's child environment is LANG=C alone), so it uses builtins and absolute paths.
+// A grandchild in a session of its own writes a ready file from inside that session, and the stub waits for it, so the
+// group kill never reaches it before it has left the group (a race a slow runner lost, CSR-WO-3000 R2).
 const SYSTEMCTL = `#!/bin/sh
 d=\${0%/*}
 { for a in "$@"; do printf '%s\\n' "$a"; done; printf '%s\\n' '--end--'; } >> "$d/argv.log"
@@ -102,8 +104,8 @@ show)
     alias.service) printf 'Id=other.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
     slow.service) /bin/sleep 5 ;;
     paced.service) /bin/sleep 1 ;;
-    setsid.service) /usr/bin/setsid /bin/sleep 6 & exec /bin/sleep 30 ;;
-    capsetsid.service) /usr/bin/setsid /bin/sleep 6 & i=0; while [ $i -lt 4000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exec /bin/sleep 30 ;;
+    setsid.service) /usr/bin/setsid /bin/sh -c ': > "$0"; exec /bin/sleep 6' "$d/$last.ready" & while [ ! -e "$d/$last.ready" ]; do :; done; exec /bin/sleep 30 ;;
+    capsetsid.service) /usr/bin/setsid /bin/sh -c ': > "$0"; exec /bin/sleep 6' "$d/$last.ready" & while [ ! -e "$d/$last.ready" ]; do :; done; i=0; while [ $i -lt 4000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exec /bin/sleep 30 ;;
     group.service) /bin/sleep 30 & printf '%s' $! > "$d/group.pid"; exec /bin/sleep 30 ;;
     leaves.service) /bin/sleep 30 & printf '%s' $! > "$d/leaves.pid"; exit 0 ;;
     loud.service) i=0; while [ $i -lt 2000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exit 0 ;;
@@ -114,7 +116,7 @@ show)
   printf 'Id=%s\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=4242\\n' "$last"
   ;;
 restart)
-  case "$last" in restartfail.service) printf 'Job failed\\n' >&2; exit 1 ;; esac
+  case "$last" in restartfail.service) printf 'Job failed\\n' >&2; exit 1 ;; pacedrestart.service) /bin/sleep 1 ;; esac
   ;;
 esac
 `;
@@ -356,13 +358,15 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     assert.throws(() => parseDomain([`svc:${"a".repeat(248)}.service`]), /at most 255 characters/);
   });
 
-  void it("SYS-5, §3: against the real systemctl, each such name is shown as its own not-found unit, never read as an option", async () => {
-    if (!OPENS) {
-      // Where the real binding cannot open, it says why: the manager (SYS-2) or a program (SYS-3), never silently.
-      assert.throws(() => SystemdBinding.open(), SystemdUnavailable);
-      console.log("SYSTEMD real show: the real binding does not open here, and refuses");
+  // CSR-WO-3000 R2-7: this one runs the real systemctl, so only where the runner's polkit rule is installed and
+  // CLEARSEAL_SYSTEMD_TESTS=1 (CI), as systemd-real.test.ts does: no test reaches a real service manager elsewhere.
+  void it("SYS-5, §3: against the real systemctl, each such name is shown as its own not-found unit, never read as an option", async (t) => {
+    if (process.platform !== "linux" || process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1") {
+      t.skip(`not run: ${process.platform === "linux" ? "CLEARSEAL_SYSTEMD_TESTS is not 1: it runs the real systemctl, only on the CI runner" : `the binding is Linux's, and this is ${process.platform}`}`);
       return;
     }
+    // Where the flag is set the real binding must open: it is the runner's systemd.
+    assert.ok(OPENS, "CLEARSEAL_SYSTEMD_TESTS=1, and the real binding does not open");
     const binding = SystemdBinding.open();
     for (const name of [`csr-wo3003-absent-${randomBytes(4).toString("hex")}.service`, "\\x2dhelp.service", "x\\x2d--help.service", "unit@inst_1.service", "a:b.service", "UPPER.service", `${"a".repeat(247)}.service`]) {
       const st = await binding.unit(name, readOnly).show();
@@ -855,6 +859,48 @@ void describe("CSR-WO-3003 R1: the spawn mark, the limit and the rows (SYS-7, SY
     assert.ok(!audits.some((a) => a.includes('"phase":"started"')), "no started row: nothing was about to spawn");
     assert.ok(audits.some((a) => a.startsWith("service-call ") && a.includes('"reason":"revoked"')), "the call's own restart ended refused, as revoked");
   });
+  void it("SYS-24 (R2-4): a restart systemctl ran and that exited non-zero ends failed, not refused; a show before it that fails stays refused", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs);
+    const calls: ServiceCall[] = [];
+    const failed = await refusedWith((cageOver(binding, ["svc:restartfail.service"], calls).service("restartfail.service") as Promise<UnitHandle>).then((h) => h.restart()), "exit");
+    assert.equal(failed.issued, true, "the refusal says the restart ran");
+    assert.deepEqual(calls.map((c) => (c.phase === "ended" ? `${c.op} ${c.outcome} ${c.reason ?? ""}` : `${c.op} started`)), ["restart started", "restart failed exit"]);
+    const before: ServiceCall[] = [];
+    const pre = await refusedWith((cageOver(binding, ["svc:fail.service"], before).service("fail.service") as Promise<UnitHandle>).then((h) => h.restart()), "exit");
+    assert.equal(pre.issued, false, "the show before it ran, not the restart");
+    assert.deepEqual(before.map((c) => (c.phase === "ended" ? `${c.op} ${c.outcome} ${c.reason ?? ""}` : `${c.op} started`)), ["restart refused exit"]);
+  });
+
+  void it("SYS-24 (R2-4): a restart whose call ends while systemctl runs never ends as refused", async () => {
+    if (!SERVES) return refusedHere();
+    const s = stubs();
+    const binding = open(s.programs);
+    let settled: Promise<unknown> = Promise.resolve();
+    const fire: PinnableTool = { name: "fire", description: "Restarts pacedrestart.", inputSchema: { type: "object" }, capability: tag("fire", { capability_class: "state_change", containment_domain: ["svc:pacedrestart.service"] }), handler: async (_a, ctx) => {
+      const h = (await ctx.cage.service("pacedrestart.service")) as UnitHandle;
+      settled = h.restart().then(() => "restarted", (err: unknown) => (err as Error).name);
+      await settled;
+      return { content: [] };
+    } };
+    const audits: string[] = [];
+    const registry = pinForTest([fire], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, withService(systemdService(binding, p, d.services))) });
+    const t = await startTransport({ registry, serverInfo: { name: "x", version: "0" }, verifier: new TestBearerVerifier(), requestStateKey: randomBytes(32), config: { limits: { ...DEFAULT_LIMITS, handlerTimeoutMs: 300 } }, audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`) });
+    try {
+      await modern(t, "tools/call", { name: "fire", arguments: {} });
+      console.log(`SYSTEMD R2-4 settled: ${String(await settled)}`);
+    } finally {
+      await t.close();
+    }
+    const rows = audits.filter((a) => a.startsWith("service-call "));
+    console.log(`SYSTEMD R2-4 rows: ${rows.join(" | ")}`);
+    assert.deepEqual(s.argv().map((a) => a[0]), ["show", "restart"], "systemctl restart ran");
+    assert.ok(rows.some((a) => a.includes('"op":"restart"') && a.includes('"phase":"started"')), rows.join(", "));
+    assert.ok(rows.some((a) => a.includes('"op":"restart"') && a.includes('"outcome":"issued","reason":"revoked"')), `ended issued, as revoked: ${rows.join(", ")}`);
+    assert.ok(!rows.some((a) => a.includes('"op":"restart"') && a.includes('"outcome":"refused"')), rows.join(", "));
+  });
+
   void it("SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included", { skip: ONLY_LINUX }, async () => {
     // No binding here: this test's guard is R1's, unchanged.
     let kept: { open: (p: string, m?: string) => Promise<unknown>; list: (p: string) => Promise<unknown> } | undefined;

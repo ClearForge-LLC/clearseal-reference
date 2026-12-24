@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -574,7 +574,7 @@
+   try {
+     cgroup = prepared.controlGroup();
+   } catch (err) {
+-    if ((err as { code?: unknown } | null)?.code === "ENOENT") return;
++    if ((err as { code?: unknown } | null)?.code !== "") return;
+     throw new NodeStartError(`the node's own control group (/proc/self/cgroup) cannot be read, so whether a pinned svc: unit is the node's own cannot be told (SYS-23): ${err instanceof Error ? err.message : String(err)}`);
+   }
+   const own = ownUnits(cgroup);

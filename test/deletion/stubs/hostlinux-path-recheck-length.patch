@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/files.ts
++++ b/packages/host-linux/src/files.ts
+@@ -34,7 +34,7 @@
+ /** The path a handler was given, checked again against the pinned pattern. */
+ export function pathOf(args: Record<string, unknown>): string {
+   const path = args["path"];
+-  if (typeof path !== "string" || path.length > MAX_PATH || !PATH_RE.test(path) || NOT_PATH_RE.test(path)) throw new Error("not a path relative to the root");
++  if (typeof path !== "string" || !PATH_RE.test(path) || NOT_PATH_RE.test(path)) throw new Error("not a path relative to the root");
+   return path;
+ }
+ 

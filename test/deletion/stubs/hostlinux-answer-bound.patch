@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -29,7 +29,6 @@
+ /** A tool's text, or a refusal naming the fix when it would not fit in a result. */
+ export function textAnswer(text: string, fix: string): Answer {
+   const bytes = Buffer.byteLength(JSON.stringify(text), "utf8");
+-  if (bytes > MAX_TEXT_BYTES) return refusal(`The answer is larger than a result may be (${String(bytes)} bytes once escaped): ${fix}.`);
+   return { content: [{ type: "text", text }] };
+ }
+ 

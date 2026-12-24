@@ -88,7 +88,7 @@ void describe("CSR-WO-1007b §1.2: the snapshot is the only environment the core
         (settings.env as Record<string, string>)["CLEARSEAL_MANIFEST"] = hostile;
       }, TypeError, "the snapshot's environment cannot be written");
       // And the node built from it serves the manifest's tool, under the strictness captured.
-      const prepared = PreparedNode.prepare(settings);
+      const prepared = PreparedNode.prepare(settings, { stderrIsTerminal: () => true });
       const t = await (async () => {
         const { startNode } = await import("../../src/node/start.ts");
         return startNode({ definitions: [echo], configSchema }, prepared);
@@ -266,7 +266,7 @@ void describe("CSR-WO-1007b §1.6: what the manifest's audit rows say", () => {
     const rows: string[] = [];
     let caught: unknown;
     try {
-      PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: bad }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+      PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: bad }), { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
     } catch (err) {
       caught = err;
     }
@@ -324,7 +324,7 @@ void describe("CSR-WO-2007 §1.4: the rate limit's and the tripwire's settings a
     assert.deepEqual(settings.tripwire, { threshold: 3, windowSeconds: 60, quietSeconds: 300, maxPrincipals: 1_000 });
     assert.ok(Object.isFrozen(settings.rateLimit) && Object.isFrozen(settings.tripwire));
     const rows: string[] = [];
-    const prepared = PreparedNode.prepare(settings, { audit: (event, fields) => rows.push(`${event} ${JSON.stringify(fields)}`) });
+    const prepared = PreparedNode.prepare(settings, { stderrIsTerminal: () => true, audit: (event, fields) => rows.push(`${event} ${JSON.stringify(fields)}`) });
     const { startNode } = await import("../../src/node/start.ts");
     const t = await startNode({ definitions: [echo], configSchema }, prepared);
     try {
@@ -364,12 +364,12 @@ void describe("CSR-WO-2001 §1.6, §1.7: the approval backend comes from the sna
     writeFileSync(manifest, serializeManifest(buildManifest([deploy])));
     const env = { ...base, CLEARSEAL_MANIFEST: manifest };
     const { startNode } = await import("../../src/node/start.ts");
-    const refusedPrep = PreparedNode.prepare(captureSettings(env));
+    const refusedPrep = PreparedNode.prepare(captureSettings(env), { stderrIsTerminal: () => true });
     await assert.rejects(() => startNode({ definitions: [deploy], configSchema }, refusedPrep), /elevated requires an approval backend; none is configured/);
     await refusedPrep.close();
     const settings = captureSettings({ ...env, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" });
     assert.equal(settings.approval.backend, "listener");
-    const t = await startNode({ definitions: [deploy], configSchema }, PreparedNode.prepare(settings));
+    const t = await startNode({ definitions: [deploy], configSchema }, PreparedNode.prepare(settings, { stderrIsTerminal: () => true }));
     try {
       assert.match(t.approvalUrl ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
       assert.notEqual(new URL(t.approvalUrl ?? "http://x").port, String(t.port), "its own port");
@@ -394,10 +394,10 @@ void describe("CSR-WO-2001b APR-6: APPROVAL_DELEGATE_CONTAINED at start", () => 
     const env = { ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" };
     const { startNode } = await import("../../src/node/start.ts");
     const rows: string[] = [];
-    const t = await startNode({ definitions: [contained], configSchema }, PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${hash}` }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }));
+    const t = await startNode({ definitions: [contained], configSchema }, PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${hash}` }), { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }));
     await t.close();
     assert.deepEqual(rows.filter((r) => r.startsWith("approval-delegation-contained ")), [`approval-delegation-contained ${JSON.stringify({ tool: "contained", hash, domain: "host:queue.example.invalid:443" })}`]);
-    const stale = PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${"0".repeat(64)}` }));
+    const stale = PreparedNode.prepare(captureSettings({ ...env, APPROVAL_DELEGATE_CONTAINED: `contained@${"0".repeat(64)}` }), { stderrIsTerminal: () => true });
     let caught: unknown;
     try {
       await (await startNode({ definitions: [contained], configSchema }, stale)).close();
@@ -418,7 +418,7 @@ void describe("CSR-WO-2001b M5b: an untrusted-input state change always needs ap
     writeFileSync(manifest, serializeManifest(buildManifest([writer(false)])));
     const { startNode } = await import("../../src/node/start.ts");
     for (const backend of [{}, { APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" }]) {
-      const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, ...backend }));
+      const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, ...backend }), { stderrIsTerminal: () => true });
       // A node that starts anyway is closed before the assertion fails, so the failure is reported, never a hang.
       let caught: unknown;
       try {
@@ -436,7 +436,7 @@ void describe("CSR-WO-2001b M5b: an untrusted-input state change always needs ap
     const manifest = join(DIR, "m5b-elevated-manifest.json");
     writeFileSync(manifest, serializeManifest(buildManifest([writer(true)])));
     const { startNode } = await import("../../src/node/start.ts");
-    const t = await startNode({ definitions: [writer(true)], configSchema }, PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" })));
+    const t = await startNode({ definitions: [writer(true)], configSchema }, PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0" }), { stderrIsTerminal: () => true }));
     try {
       const token = issuer.mint(TestIssuer.claims(Math.floor(Date.now() / 1000)));
       const reply = await modern(t, "tools/call", { name: "queue-writer", arguments: { target: "q" } }, { headers: { authorization: `Bearer ${token}` } });
@@ -456,7 +456,7 @@ void describe("CSR-WO-2012 L8: approver attribution", () => {
     const { startNode } = await import("../../src/node/start.ts");
     const rowsFor = async (extra: Record<string, string>): Promise<string[]> => {
       const rows: string[] = [];
-      const t = await startNode({ definitions: [deploy], configSchema }, PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0", ...extra }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }));
+      const t = await startNode({ definitions: [deploy], configSchema }, PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_MANIFEST: manifest, APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_PORT: "0", ...extra }), { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }));
       await t.close();
       return rows.filter((r) => r.startsWith("approval-approver-default "));
     };

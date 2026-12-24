@@ -1,9 +1,9 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -399,7 +399,7 @@ export class RecordingCage implements Cage {
-     const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0;
-     let handle: FileHandle;
+@@ -1253,7 +1253,7 @@
+     let before: BeforeOpen | undefined;
      try {
+       before = process.platform === "linux" ? beforeOpen(normalized ?? path) : undefined;
 -      handle = await this.#effects.open(normalized ?? path, (flags ?? constants.O_RDONLY) & ~constants.O_TRUNC);
 +      handle = await this.#effects.open(normalized ?? path, flags ?? constants.O_RDONLY);
      } catch (err) {

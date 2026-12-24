@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/files.ts
++++ b/packages/host-linux/src/files.ts
+@@ -113,7 +113,7 @@
+       if (typeof text !== "string" || text.length > MAX_CREATE_CHARS) throw new Error("not a text");
+       let handle;
+       try {
+-        handle = await ctx.cage.open(`${root}/${path}`, "wx");
++        handle = await ctx.cage.open(`${root}/${path}`, "w");
+       } catch (err) {
+         if (codeOf(err) === "EEXIST") return refusal(`${path} already exists under the root; file.create never overwrites.`);
+         if (codeOf(err) === "ENOENT") return refusal(`The directory for ${path} does not exist under the root.`);

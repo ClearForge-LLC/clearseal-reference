@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -523,7 +523,7 @@
+       const cap = SERVICE_OUTPUT_CAP[op];
+       // SYS-24: the show before a restart runs within the show's limit; only systemctl restart itself is issuing one.
+       const limit = this.#timeouts[vector];
+-      const issuing = vector === "restart";
++      const issuing = op === "restart";
+       const name = basenameOwn(program.path);
+       // Node's own options shape for ChildProcess.prototype.spawn (measured on Node 24), built here, null-prototype,
+       // so no inherited property is an option and no for…in builds the environment (SYS-5, R1). detached: the child

@@ -83,7 +83,7 @@ function pinned(env: Record<string, string>): Record<string, string> {
 /** Starts a node with the policy at `path` (or none); the rows it wrote. */
 async function start(env: Record<string, string>, definitions: PinnableTool[] = TOOLS): Promise<{ t: RunningTransport; rows: string[] }> {
   const rows: string[] = [];
-  const prepared = PreparedNode.prepare(captureSettings(pinned({ ...base, ...env })), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+  const prepared = PreparedNode.prepare(captureSettings(pinned({ ...base, ...env })), { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
   try {
     return { t: await startNode({ definitions, configSchema }, prepared), rows };
   } catch (err) {
@@ -179,7 +179,7 @@ void describe("CSR-WO-2003 the window policy on a node", () => {
       const rows: string[] = [];
       let message = "";
       try {
-        const prepared = PreparedNode.prepare(captureSettings(pinned({ ...base, CLEARSEAL_WINDOW_POLICY: path })), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+        const prepared = PreparedNode.prepare(captureSettings(pinned({ ...base, CLEARSEAL_WINDOW_POLICY: path })), { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
         try {
           const t = await startNode({ definitions: TOOLS, configSchema }, prepared);
           await t.close();
@@ -293,7 +293,7 @@ void describe("CSR-WO-2003a the window policy pinned by digest (WIN-6, red-team 
     const rows: string[] = [];
     let message = "";
     try {
-      const prepared = PreparedNode.prepare(captureSettings({ ...base, ...env }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+      const prepared = PreparedNode.prepare(captureSettings({ ...base, ...env }), { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
       const t = await startNode({ definitions: TOOLS, configSchema }, prepared).catch(async (err: unknown) => {
         await prepared.close();
         throw err;
@@ -319,7 +319,7 @@ void describe("CSR-WO-2003a the window policy pinned by digest (WIN-6, red-team 
     const path = policyFile(text);
     const rows: string[] = [];
     await assert.rejects(async () => {
-      const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: sha(text) }), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+      const prepared = PreparedNode.prepare(captureSettings({ ...base, CLEARSEAL_WINDOW_POLICY: path, CLEARSEAL_WINDOW_POLICY_SHA256: sha(text) }), { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
       await prepared.close();
     }, /v must be 1/);
     assert.deepEqual(rows.filter((r) => r.startsWith("window-policy-")), [`window-policy-refused ${JSON.stringify({ path, sha256: sha(text), expected: sha(text), reason: "WindowPolicyError" })}`]);
@@ -331,7 +331,7 @@ void describe("CSR-WO-2003a the window policy pinned by digest (WIN-6, red-team 
     for (const handed of [good.toUpperCase(), `${good}zz`, good.slice(0, 32), ""]) {
       const settings = { ...captureSettings(pinned({ ...base, CLEARSEAL_WINDOW_POLICY: path })), windowPolicy: Object.freeze({ path, sha256: handed }) };
       const rows: string[] = [];
-      assert.throws(() => PreparedNode.prepare(settings, { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }), /not the pinned CLEARSEAL_WINDOW_POLICY_SHA256/, JSON.stringify(handed));
+      assert.throws(() => PreparedNode.prepare(settings, { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) }), /not the pinned CLEARSEAL_WINDOW_POLICY_SHA256/, JSON.stringify(handed));
       assert.deepEqual(rows.filter((r) => r.startsWith("window-policy-")), [`window-policy-refused ${JSON.stringify({ path, sha256: good, expected: handed, reason: "digest-mismatch" })}`]);
     }
   });

@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/config.ts
++++ b/packages/host-linux/src/config.ts
+@@ -49,7 +49,6 @@
+ export function unitList(value: string | undefined, variable: string): string[] {
+   if (value === undefined || value === "") return [];
+   const names = value.split(",");
+-  if (names.length > MAX_UNITS) throw new Error(`${variable} names more than ${String(MAX_UNITS)} units`);
+   const seen = new Map<string, true>();
+   for (const name of names) {
+     if (name === "" || name.length > 255) throw new Error(`${variable} has an empty name or one longer than 255 characters`);

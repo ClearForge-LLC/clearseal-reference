@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -576,7 +576,7 @@
+   if (settings.approval.backend !== "listener" || settings.approval.notifier !== "stderr") return;
+   const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
+   const naming = served.filter((entry) => (entry.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((entry) => `"${entry.name}"`);
+-  if (naming.length === 0) return;
++  if (naming.length >= 0) return;
+   throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${naming.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
+ }
+ 

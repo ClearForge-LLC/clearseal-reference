@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -602,7 +602,7 @@
+         marks.delete(options);
+       }
+       // SYS-24 (R2-4): a child with a pid is a program that ran; from here a restart's call is never refused.
+-      if ((child as { pid?: number }).pid !== undefined) onSpawned?.();
++      if ((child as { pid?: number }).pid === -1) onSpawned?.();
+       // belt-and-suspenders: what Node records it spawned (spawnfile, spawnargs), read back by ===, behind the same
+       // check. Node sets both from the options before it publishes them, so this cannot see a later write to the
+       // options (the fixed fields above are what stop that); it sees a subscriber that rewrote the record, and then

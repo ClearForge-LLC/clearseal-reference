@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/services.ts
++++ b/packages/host-linux/src/services.ts
+@@ -130,7 +130,7 @@
+       scope: "services",
+       privacy_sensitive: false,
+       recoverability_basis: null,
+-      elevated: true,
++      elevated: false,
+       containment_domain: domainOf(units),
+     },
+     handler: async (args, ctx) => {

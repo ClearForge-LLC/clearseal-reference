@@ -24,6 +24,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isatty } from "node:tty";
 import type { Worker } from "node:worker_threads";
 import process from "node:process";
 
@@ -92,6 +93,12 @@ export interface StartNodeOptions {
   /** The schema worker module for each spawn, for the core's own tests of the release re-check (RI-27): a node's
    *  entry passes none, and the worker beside the pool is used. */
   validationWorkerUrl?: () => URL;
+  /** APR-40: whether standard error is an interactive terminal, for the core's own in-process tests, whose standard error
+   *  is the test runner's pipe: a node's entry passes none, and the kernel's answer for fd 2 is used. */
+  stderrIsTerminal?: () => boolean;
+  /** SYS-23: the text of the node's /proc/self/cgroup, for the core's own in-process tests, which run in whatever unit
+   *  holds the test runner: a node's entry passes none, and the kernel's file is read. */
+  controlGroup?: () => string;
 }
 
 /** The identity every node reports: the core's, not the edition's, so an edition cannot claim one. */
@@ -199,6 +206,8 @@ export class PreparedNode {
   #recheck: (() => boolean) | undefined;
   #drifted = false;
   #workerUrl: (() => URL) | undefined;
+  #stderrIsTerminal: () => boolean = () => isatty(2);
+  #controlGroup: () => string = () => readFileSync("/proc/self/cgroup", "utf8");
   #spawnWorker: ((url: URL) => Worker) | undefined;
 
   private constructor(settings: Settings, manifest: Readonly<{ path: string; sha256: string }>, gate: PinGate, store: ReturnType<typeof openAuditStore>, audit: (event: string, fields: AuditFields) => void, release: ReleaseHealth) {
@@ -222,6 +231,16 @@ export class PreparedNode {
   /** The test seam's worker module, when a test named one (StartNodeOptions.validationWorkerUrl). */
   get workerUrl(): (() => URL) | undefined {
     return this.#workerUrl;
+  }
+
+  /** APR-40: whether standard error is an interactive terminal (StartNodeOptions.stderrIsTerminal, else fd 2's own answer). */
+  get stderrIsTerminal(): boolean {
+    return this.#stderrIsTerminal();
+  }
+
+  /** SYS-23: the text of the node's own control-group file (StartNodeOptions.controlGroup, else /proc/self/cgroup). */
+  controlGroup(): string {
+    return this.#controlGroup();
   }
 
   /** The verified release's worker factory (RI-32); undefined under RELEASE_INTEGRITY=off. */
@@ -363,6 +382,8 @@ export class PreparedNode {
       const node = new PreparedNode(settings, Object.freeze({ path: file.path, sha256 }), gate, store, audit, health);
       node.#recheck = release === undefined ? undefined : (): boolean => release.recheck();
       node.#workerUrl = options.validationWorkerUrl;
+      if (options.stderrIsTerminal !== undefined) node.#stderrIsTerminal = options.stderrIsTerminal;
+      if (options.controlGroup !== undefined) node.#controlGroup = options.controlGroup;
       node.#spawnWorker = release === undefined ? undefined : (url: URL): Worker => release.spawnWorker(url);
       prepared.value = node;
       return node;
@@ -522,6 +543,60 @@ function refuseOperatorFilesInRoots(prepared: PreparedNode, admission: Admission
   }
 }
 
+/** SYS-23: the units a process runs inside, from its control-group file: every component of each path that is a
+ *  `.service` unit's name. The deepest holds its standard streams; those above it are refused as well. systemd escapes
+ *  a component that starts with `_` or `.`, or with a controller's name and a dot (`io.x.service`), by one leading `_`,
+ *  and escapes every name that starts with `_`: one leading `_` is that escape, and is removed. */
+export function ownUnits(cgroup: string): string[] {
+  const units: string[] = [];
+  for (const line of cgroup.split("\n")) {
+    const path = line.slice(line.indexOf(":", line.indexOf(":") + 1) + 1);
+    for (const escaped of path.split("/")) {
+      const part = escaped.startsWith("_") ? escaped.slice(1) : escaped;
+      if (part.endsWith(".service") && !units.includes(part)) units.push(part);
+    }
+  }
+  return units;
+}
+
+/**
+ * SYS-23 (CSR-WO-3000 R1-1): a node refuses to start when a pinned `svc:` unit is one it runs inside. That unit's journal
+ * holds what the node writes to its standard streams, and a tool reading it would hand that to a caller. Resolved from the
+ * kernel's record of the node's own control group, never from a spelling. The pinned side is compared by name: an alias
+ * of the node's unit pinned under another name is not refused here, and the binding's alias check (SYS-8) runs for
+ * `show` and `restart`, not `journal` (a stated limit; APR-40 closes the flow alone). Off Linux there is no such file.
+ */
+function refuseOwnUnit(prepared: PreparedNode, admission: Admission): void {
+  const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
+  const pinned = served.flatMap((entry) => (entry.capability.containment_domain ?? []).filter((d) => d.startsWith("svc:")).map((d) => ({ name: entry.name, unit: d.slice(4) })));
+  if (pinned.length === 0) return;
+  let cgroup: string;
+  try {
+    cgroup = prepared.controlGroup();
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === "ENOENT") return;
+    throw new NodeStartError(`the node's own control group (/proc/self/cgroup) cannot be read, so whether a pinned svc: unit is the node's own cannot be told (SYS-23): ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const own = ownUnits(cgroup);
+  for (const { name, unit } of pinned) {
+    if (own.includes(unit)) throw new NodeStartError(`${JSON.stringify(name)} pins svc:${unit}, a unit this node runs inside: its journal holds what the node writes, approval links and codes among it, and a tool would hand that to a caller (SYS-23). Remove it from the edition's unit list`);
+  }
+}
+
+/**
+ * APR-41 (CSR-WO-3000 R2-3): with the listener backend, the stderr notifier is refused wherever any served entry pins an
+ * `svc:` unit. A node whose tools read or restart services may serve the journal its own standard error lands in, and
+ * neither APR-40 (a terminal can be recorded) nor SYS-23 (a private cgroup namespace or an alias blinds it) settles that
+ * alone; this needs neither the terminal nor the control group. Checked after SYS-23, before the registry is built.
+ */
+function refuseStderrBesideServices(settings: Settings, admission: Admission): void {
+  if (settings.approval.backend !== "listener" || settings.approval.notifier !== "stderr") return;
+  const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
+  const naming = served.filter((entry) => (entry.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((entry) => `"${entry.name}"`);
+  if (naming.length === 0) return;
+  throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${naming.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
+}
+
 /**
  * Starts a node for an edition, from a prepared node: the edition's two values, the snapshot's
  * settings, the manifest already read and parsed. Refuses to start (throws) on a configuration outside
@@ -553,6 +628,12 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
     throw err;
   }
   if (settings.approval.backend === "listener") {
+    // APR-40 (CSR-WO-3000 R1-1): the stderr notifier writes each link and code to standard error, which only a live
+    // terminal keeps from being read back: a journal, a file or a pipe can be, a node's own read tools among others.
+    if (settings.approval.notifier === "stderr" && !prepared.stderrIsTerminal) {
+      await pool.close();
+      throw new NodeStartError("APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, which is not an interactive terminal here: a journal, a file or a pipe can be read back, by a tool among others (APR-40). Set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL");
+    }
     // CSR-WO-2003 §1.6.1 (APR-30): the webhook is reached only past the address guard, unless the operator allows.
     const webhook = settings.approval.notifier !== "webhook" ? undefined : settings.webhookAllowPrivate ? new WebhookNotifier(settings.approval.webhookUrl) : new GuardedWebhookNotifier(settings.approval.webhookUrl);
     const notifier: Notifier = webhook ?? new StderrNotifier();
@@ -573,6 +654,8 @@ export async function startNode(edition: Edition | ConfiguredEdition, prepared: 
   try {
     const admission = prepared.gate.admit(edition.definitions);
     refuseOperatorFilesInRoots(prepared, admission);
+    refuseOwnUnit(prepared, admission);
+    refuseStderrBesideServices(settings, admission);
     registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
   } catch (err) {
     await pool.close();

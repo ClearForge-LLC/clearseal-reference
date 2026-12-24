@@ -523,13 +523,13 @@ void describe("development mode is explicit, and refused under the documented re
     writeFileSync(join(t.ops, "manifest.json"), PINNED);
     const environment = env({ manifest: join(t.ops, "manifest.json") }, { RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree" });
     const rows: string[] = [];
-    const prepared = PreparedNode.prepare(captureSettings(environment), { audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
+    const prepared = PreparedNode.prepare(captureSettings(environment), { stderrIsTerminal: () => true, audit: (e, f) => rows.push(`${e} ${JSON.stringify(f)}`) });
     await prepared.close();
     assert.ok(rows.includes('development-mode {"tree":"workspace","start":"in-process"}'), rows.join("\n"));
     const core = (path: string): string => pathToFileURL(at(t.root, `node_modules/@clearseal/core/dist/node/${path}`)).href;
     const installed = (await import(core("start.js"))) as typeof import("../../src/node/start.ts");
     const installedSettings = (await import(core("settings.js"))) as typeof import("../../src/node/settings.ts");
-    assert.throws(() => installed.PreparedNode.prepare(installedSettings.captureSettings(environment), { audit: () => undefined }), /an installed core starts only by its entry \(clearseal-node\), which holds the tree to its bundle/);
+    assert.throws(() => installed.PreparedNode.prepare(installedSettings.captureSettings(environment), { stderrIsTerminal: () => true, audit: () => undefined }), /an installed core starts only by its entry \(clearseal-node\), which holds the tree to its bundle/);
   });
 });
 

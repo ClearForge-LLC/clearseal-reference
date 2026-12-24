@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -109,7 +109,7 @@
+  *  the pinned schema before the handler runs; it is checked again so a handler acts on nothing the schema refused. */
+ export function wholeNumber(value: unknown, low: number, high: number, fallback: number, what: string): number {
+   if (value === undefined) return fallback;
+-  if (typeof value !== "number" || value % 1 !== 0 || value < low || value > high) throw new Error(`${what}: a whole number from ${String(low)} to ${String(high)}`);
++  if (typeof value !== "number" || value % 1 !== 0) throw new Error(`${what}: a whole number from ${String(low)} to ${String(high)}`);
+   return value;
+ }
+ 

@@ -246,6 +246,9 @@ const steps: Step[] = [
       const env: Record<string, string> = {
         RELEASE_INTEGRITY: "off", CLEARSEAL_DEVELOPMENT: "unsigned-tree", CLEARSEAL_EDITION: "@clearseal/teaching", CLEARSEAL_MANIFEST: `${ROOT}/pins/teaching.json`, AUDIT_STORE: "seam-only",
         APPROVAL_BACKEND: "listener", APPROVAL_LISTENER_HOST: "127.0.0.1", APPROVAL_LISTENER_PORT: "0",
+        // APR-40: the node's standard error is this script's pipe, not a terminal, so the stderr notifier refuses start.
+        // The walkthrough approves nothing: a webhook to a closed loopback port is enough to start.
+        APPROVAL_NOTIFIER: "webhook", APPROVAL_WEBHOOK_URL: "https://localhost:9/hook", APPROVAL_WEBHOOK_ALLOW_PRIVATE: "true",
         ...authEnv, AUTH_AUDIENCE: RESOURCE, AUTH_CLOCK_SKEW_S: "0",
         TEACHING_RESOURCE_URL: RESOURCE, TEACHING_HOST: "127.0.0.1", TEACHING_PORT: String(nodePort),
       };

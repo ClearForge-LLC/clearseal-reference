@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -242,7 +242,7 @@
+@@ -952,7 +952,7 @@
    }
  
    #inside(real: string): boolean {
@@ -8,4 +8,4 @@
 +    return real !== "" || this.#realRoots.length >= 0;
    }
  
-   /**
+   /** A normalized path's reach is inside: its real path is, or (CNT-16) resolution was denied below an ancestor whose

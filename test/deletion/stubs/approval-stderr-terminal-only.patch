@@ -1,0 +1,13 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -616,10 +616,6 @@
+   if (settings.approval.backend === "listener") {
+     // APR-40 (CSR-WO-3000 R1-1): the stderr notifier writes each link and code to standard error, which only a live
+     // terminal keeps from being read back: a journal, a file or a pipe can be, a node's own read tools among others.
+-    if (settings.approval.notifier === "stderr" && !prepared.stderrIsTerminal) {
+-      await pool.close();
+-      throw new NodeStartError("APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, which is not an interactive terminal here: a journal, a file or a pipe can be read back, by a tool among others (APR-40). Set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL");
+-    }
+     // CSR-WO-2003 §1.6.1 (APR-30): the webhook is reached only past the address guard, unless the operator allows.
+     const webhook = settings.approval.notifier !== "webhook" ? undefined : settings.webhookAllowPrivate ? new WebhookNotifier(settings.approval.webhookUrl) : new GuardedWebhookNotifier(settings.approval.webhookUrl);
+     const notifier: Notifier = webhook ?? new StderrNotifier();

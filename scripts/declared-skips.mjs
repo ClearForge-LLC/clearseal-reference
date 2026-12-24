@@ -23,6 +23,12 @@ export const DECLARED_SKIPS = Object.freeze({
       "two runs anchor to the journal; the export verifies clean, a dropped checkpoint is exit 4, a truncation exit 1",
     ),
   ),
+  "packages/core/test/containment/kernelfs-real.test.ts": groups(
+    group(
+      () => process.platform !== "linux" || process.env["CLEARSEAL_KERNELFS_ROOT"] === undefined,
+      "an open and a listing through a bind mount of /proc, a link to it, procfs below the root, and a bind mount of /sys are refused",
+    ),
+  ),
   "packages/core/test/audit/tmpfs-real.test.ts": groups(
     group(
       () => process.platform !== "linux" || process.env["CLEARSEAL_TMPFS"] === undefined,
@@ -92,10 +98,89 @@ export const DECLARED_SKIPS = Object.freeze({
       "a node sent more FIFO reads than it has slots refuses every one inside the timeout and frees every slot",
     ),
   ),
+  "packages/core/test/approval/terminal.test.ts": groups(
+    group(
+      offLinux,
+      "standard error a Unix stream socket, as the service manager's journal stream is: start is refused",
+      "standard error a FIFO: start is refused",
+      "standard error an interactive terminal (a pseudo-terminal): the same node starts",
+    ),
+  ),
+  "packages/core/test/containment/kernel-root.test.ts": groups(
+    group(
+      offLinux,
+      "a root that is a link into /proc or to /, or lies below one, is refused by the factory and by a cage; one naming a /proc file stays",
+      "a root swapped for a link into /proc after its factory was built reaches nothing there",
+    ),
+  ),
+  "packages/core/test/containment/kernel-fs.test.ts": groups(
+    group(
+      offLinux,
+      "overlapping opens of the same /proc/<pid>/net files each answer, none refused",
+      "another process opening this process's /proc/<pid>/net files in a loop refuses none of the cage's opens",
+      "off procfs a descriptor the kernel names deleted is still refused (CNT-1); on procfs one that is not the file resolved before the open is refused",
+      "an open and a listing on procfs or sysfs under a root that names neither are refused; on ext4 they answer",
+      "the root holding the file is judged, not another root that names /proc; a type that cannot be read refuses",
+    ),
+  ),
+  "packages/core/test/containment/denied.test.ts": groups(
+    group(
+      offLinux,
+      "an open and a listing below a directory without search permission inside the root answer EACCES; nothing is refused",
+      "a link inside the root to an outside directory without search permission is still refused, by the cage, and a write below a denied directory",
+    ),
+  ),
+  "packages/host-linux/test/files.test.ts": groups(
+    group(
+      offLinux,
+      "dir.list refuses a listing that would not fit in a result, naming the fix, rather than cut it short",
+      "file.read reads a file whole, file.create creates one, dir.list lists a directory's names sorted",
+      "a symbolic link planted inside the root that leads outside it is refused, for read, create and list, and nothing outside is read or written",
+      "a link to a directory inside the root is admitted, since the cage judges the real path; a link at a listing's leaf is refused",
+      "'..', an absolute path, a '.' segment, an empty one, a blank and an over-long path are refused by the handler before any reach, as the pinned schema refuses them",
+      "file.create never overwrites: a path in use is refused and its file unchanged; a missing directory and an over-long text are refused",
+      "file.read refuses a file over 248 KiB, one whose answer would not fit in a result once escaped, and one that is not UTF-8; a missing file or directory is refused by name",
+    ),
+  ),
+  "packages/host-linux/test/node.test.ts": groups(
+    group(
+      offLinux,
+      "a caller with a valid token reads host state, and reads, lists and creates under the root",
+      "'..' and an absolute path are refused before the handler; a planted link leading outside is refused by the cage",
+      "the node's journal carries every row as its log holds it, and its checkpoints verify the log (AU-28, AU-29)",
+    ),
+  ),
+  "packages/host-linux/test/hidepid-real.test.ts": groups(
+    group(
+      () => process.env["CLEARSEAL_HIDEPID"] !== "1",
+      "another user's pid is counted as unreadable and the call answers; no reach is refused",
+    ),
+  ),
+  "packages/host-linux/test/reach.test.ts": groups(
+    group(
+      offLinux,
+      "the kernel reads and the file tools reach only their declared sinks, and every sink they reach is named",
+      "each tool with an entry of its domain taken away goes red, naming the undeclared sink",
+      "the service tools reach only their declared units through the binding, and a unit taken from a domain goes red",
+    ),
+  ),
+  "packages/host-linux/test/reads.test.ts": groups(
+    group(
+      offLinux,
+      "host.status, network.summary and disk.mounts read live /proc, each only the files its domain pins",
+      "under each single-file domain the cage refuses every other /proc file, the node's own environment first",
+      "process.list reads /proc's names and /proc/<pid>/status alone, lists at most its limit, in pid order",
+      "process.list answers no command line: each process has its seven fields only, and this test's own arguments appear nowhere",
+    ),
+  ),
   "packages/core/test/containment/systemd.test.ts": groups(
     group(
       offLinux,
       "SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included",
+    ),
+    group(
+      () => process.platform !== "linux" || process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1",
+      "SYS-5, §3: against the real systemctl, each such name is shown as its own not-found unit, never read as an option",
     ),
   ),
   "packages/core/test/containment/truncate.test.ts": groups(
@@ -121,6 +206,7 @@ export const DECLARED_SKIPS = Object.freeze({
       onWindows,
       "resolved through links: a root that is a link to the directory holding the audit files refuses start",
     ),
+    group(offLinux, "CNT-17 (CSR-WO-3000 R1-3): a root that is a link into /proc, or to /, refuses start, naming the root and where it leads"),
   ),
   "packages/core/test/pinning/vectors.test.ts": groups(
     group(

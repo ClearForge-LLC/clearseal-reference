@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index e0b1fe4..1381811 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -415,7 +415,7 @@ export class RecordingCage implements Cage {
+@@ -995,7 +995,7 @@
      if (normalized !== undefined && process.platform === "win32" && normalized.split("/").some(isWin32DeviceName)) leafType = "character-device";
      const flags = flagsFor(mode);
      // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
 -    const modeAllowed = !this.#readOnly || isReadOnlyMode(mode);
 +    const modeAllowed = true;
-     const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
+     const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#reachesInside(normalized, isReadOnlyMode(mode));
      // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
      // it, and the record names what it is.

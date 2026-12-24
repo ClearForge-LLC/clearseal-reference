@@ -87,8 +87,11 @@ export const SHOW_PROPERTIES = ["Id", "LoadState", "ActiveState", "SubState", "M
 export const JOURNAL_MAX_LINES = 1000;
 export const JOURNAL_MAX_SINCE_SECONDS = 7 * 24 * 3600;
 
-/** Every call's limits (SYS-7). The restart waits for systemd's job, so it has the longest. */
-export const SERVICE_TIMEOUT_MS: Readonly<Record<ServiceOperation, number>> = Object.freeze({ show: 10_000, restart: 60_000, journal: 15_000 });
+/** Every call's limits (SYS-7). */
+// SYS-24 (CSR-WO-3000 R1-5): a restart (the show before it, 10 s, and systemctl restart, 8 s) and the show a tool reads
+// after it (10 s) end inside the call's handler limit (30 s), so a slow restart is the binding's own timeout, recorded
+// as issued, never the call's end.
+export const SERVICE_TIMEOUT_MS: Readonly<Record<ServiceOperation, number>> = Object.freeze({ show: 10_000, restart: 8_000, journal: 15_000 });
 export const SERVICE_OUTPUT_CAP: Readonly<Record<ServiceOperation, number>> = Object.freeze({ show: 16 * 1024, restart: 16 * 1024, journal: 1024 * 1024 });
 
 /** The child's whole environment (SYS-5): untranslated messages, nothing inherited. Measured: both programs run
@@ -108,11 +111,17 @@ export class ServiceRefusal extends Error {
   readonly operation: ServiceOperation;
   readonly unit: string;
   readonly reason: ServiceRefusalReason;
-  constructor(operation: ServiceOperation, unit: string, reason: ServiceRefusalReason, detail: string) {
+  /** SYS-24 (CSR-WO-3000 R1-5, R2-4): true only where systemctl restart itself ran: ended by its limit, its output cap
+   *  or a signal, so systemd may hold a job it queued, or exited non-zero (reason `exit`: the restart ran and failed);
+   *  never for the show before it, nor anything refused before the spawn. It does not say systemd took the job:
+   *  systemctl may have been stopped before it asked. */
+  readonly issued: boolean;
+  constructor(operation: ServiceOperation, unit: string, reason: ServiceRefusalReason, detail: string, issued = false) {
     super(`service ${operation} of ${unit} refused (${reason}): ${detail}`);
     this.operation = operation;
     this.unit = unit;
     this.reason = reason;
+    this.issued = issued;
     // SYS-21 (R13-2): frozen as it is made; the class and its prototype are frozen below, as the cage's are.
     freezeOwn(this);
   }
@@ -128,7 +137,7 @@ export class SystemdUnavailable extends Error {
  *  the node's own unit, or a crash mid-call, still leaves its row (R1); every call reports `ended` with its outcome. */
 export type ServiceCall =
   | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "started" }
-  | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "ended"; readonly outcome: "ok" | "refused"; readonly reason?: ServiceRefusalReason };
+  | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "ended"; readonly outcome: "ok" | "refused" | "issued" | "failed"; readonly reason?: ServiceRefusalReason };
 
 /** The unit's state, as `show` reads it. `mainPid` is null when the unit has no main process. */
 export interface UnitStatus {
@@ -380,8 +389,15 @@ export class SystemdBinding {
     const readOnly = policy.capabilityClass === "read_only";
     // Settles through `then` captured at load (SYS-13). The outcome row is written outside the work, so a hook that
     // throws on a success never records it as refused (SYS-9, R1).
-    const call = <T>(op: ServiceOperation, work: () => Promise<T>): Promise<T> =>
+    // SYS-24 (R2-4): `began`, called by #run once systemctl restart is spawned (the child has a pid), marks this
+    // invocation (never the handle): from then on it never ends as refused, since systemctl restart ran. A refusal
+    // between the started row and the spawn (the program's identity, the vector, the timer, an observer) ran nothing.
+    const call = <T>(op: ServiceOperation, work: (began: () => void) => Promise<T>): Promise<T> =>
       new PromiseOwn<T>((resolve, reject) => {
+        let started = false;
+        const began = (): void => {
+          started = true;
+        };
         // SYS-21 (R13-2): each rejection as the handler is handed it, after the outcome row's own check of it.
         try {
           live?.(op);
@@ -393,7 +409,11 @@ export class SystemdBinding {
         // reported as a recorded one, and nothing escapes as an unhandled rejection.
         const refused = (err: unknown): void => {
           try {
-            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed" });
+            // SYS-24 (R2-4): once systemctl restart is spawned the call never ends as refused. One whose systemctl exited
+            // non-zero is `failed`; any other end (its limit, a signal, its output cap, the call revoked) is `issued`:
+            // systemd may hold the job, and stopping systemctl does not take it back.
+            const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
+            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : "issued", reason });
           } catch (hookErr) {
             reject(handedError(hookErr));
             return;
@@ -402,7 +422,7 @@ export class SystemdBinding {
         };
         let running: Promise<T>;
         try {
-          running = track === undefined ? work() : track(op, work);
+          running = track === undefined ? work(began) : track(op, () => work(began));
         } catch (err) {
           refused(err);
           return;
@@ -433,7 +453,7 @@ export class SystemdBinding {
       restart: mintedFunction(() =>
         call(
           "restart",
-          () =>
+          (began) =>
             new PromiseOwn<void>((resolve, reject) => {
               // SYS-10: a read_only tool's cage reads; restarting is a change.
               if (readOnly) {
@@ -454,7 +474,7 @@ export class SystemdBinding {
                     reject(errorOf(err));
                     return;
                   }
-                  thenOwn(this.#run("restart", unit, this.#systemctl, undefined), () => resolve(), reject);
+                  thenOwn(this.#run("restart", unit, this.#systemctl, undefined, "restart", began), () => resolve(), reject);
                 },
                 reject,
               );
@@ -492,7 +512,7 @@ export class SystemdBinding {
   /** One spawn (SYS-4 to SYS-7, SYS-13): the program re-checked by identity, the fixed vector re-checked element by
    *  element, environment and working directory fixed, no shell, a timeout and an output cap. Resolves with stdout on
    *  exit 0; refuses otherwise. `vector` is the operation whose vector runs (show, for restart's first step). */
-  #run(op: ServiceOperation, unit: string, program: CheckedProgram, journal: { lines: number; since: number } | undefined, vector: ServiceOperation = op): Promise<string> {
+  #run(op: ServiceOperation, unit: string, program: CheckedProgram, journal: { lines: number; since: number } | undefined, vector: ServiceOperation = op, onSpawned?: () => void): Promise<string> {
     return new PromiseOwn<string>((resolve, reject) => {
       let current: string | undefined;
       try {
@@ -510,7 +530,9 @@ export class SystemdBinding {
         return;
       }
       const cap = SERVICE_OUTPUT_CAP[op];
-      const limit = this.#timeouts[op];
+      // SYS-24: the show before a restart runs within the show's limit; only systemctl restart itself is issuing one.
+      const limit = this.#timeouts[vector];
+      const issuing = vector === "restart";
       const name = basenameOwn(program.path);
       // Node's own options shape for ChildProcess.prototype.spawn (measured on Node 24), built here, null-prototype,
       // so no inherited property is an option and no for…in builds the environment (SYS-5, R1). detached: the child
@@ -579,6 +601,8 @@ export class SystemdBinding {
         // One spawn per mark: once made (or refused), the options name nothing (SYS-11, R1).
         marks.delete(options);
       }
+      // SYS-24 (R2-4): a child with a pid is a program that ran; from here a restart's call is never refused.
+      if ((child as { pid?: number }).pid !== undefined) onSpawned?.();
       // belt-and-suspenders: what Node records it spawned (spawnfile, spawnargs), read back by ===, behind the same
       // check. Node sets both from the options before it publishes them, so this cannot see a later write to the
       // options (the fixed fields above are what stop that); it sees a subscriber that rewrote the record, and then
@@ -643,11 +667,11 @@ export class SystemdBinding {
         settle(refusal, "");
       };
       limitReached = (): void => {
-        halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${op === "restart" ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`));
+        halt(new ServiceRefusal(op, unit, "timeout", `${name} did not finish within ${StringOwn(limit)} ms and was stopped${issuing ? ": the restart's outcome is unknown, since the job systemd queued may still run" : ""}`, issuing));
       };
       const take = (into: "out" | "err") => (chunk: Uint8Array): void => {
         size += applyOwn(byteLengthOf, chunk, []);
-        if (size > cap) halt(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`));
+        if (size > cap) halt(new ServiceRefusal(op, unit, "output-cap", `${name} wrote more than ${StringOwn(cap)} bytes`, issuing));
         else if (into === "out") text += applyOwn(decode, out, [chunk, STREAM]);
         else if (errFirst.length < 300) errFirst += applyOwn(decode, errText, [chunk, STREAM]);
       };
@@ -666,8 +690,8 @@ export class SystemdBinding {
         "close",
         (code: number | null, signal: string | null) => {
           if (refusal !== undefined) settle(refusal, "");
-          else if (signal !== null) settle(new ServiceRefusal(op, unit, "signal", `${name} ended on ${signal}`), "");
-          else if (code !== 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`), "");
+          else if (signal !== null) settle(new ServiceRefusal(op, unit, "signal", `${name} ended on ${signal}`, issuing), "");
+          else if (code !== 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`, issuing), "");
           else settle(undefined, text + applyOwn(decode, out, []));
         },
       ]);

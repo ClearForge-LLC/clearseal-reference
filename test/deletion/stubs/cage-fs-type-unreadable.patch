@@ -1,0 +1,15 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1335,7 +1335,11 @@
+     let held: { dev: bigint; ino: bigint };
+     try {
+       held = await handle.stat({ bigint: true });
+-      type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
++      try {
++        type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
++      } catch {
++        type = 0;
++      }
+     } catch {
+       return false;
+     }

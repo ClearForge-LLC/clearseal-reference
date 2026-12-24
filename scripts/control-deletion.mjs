@@ -128,7 +128,7 @@ export default async function* reporter(source) {
 const REPO = path.resolve(import.meta.dirname, "..");
 const SELF = import.meta.filename;
 const TSC = path.join(REPO, "node_modules", "typescript", "bin", "tsc");
-const BUILT_PACKAGES = ["packages/core", "packages/teaching"];
+const BUILT_PACKAGES = ["packages/core", "packages/teaching", "packages/host-linux"];
 /** The limit of one stubbed row's tests. */
 export const ROW_TIMEOUT_MS = 240_000;
 /**
