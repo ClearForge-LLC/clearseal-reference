@@ -85,17 +85,8 @@ export interface Socket {
   uid: number;
 }
 
-/** The bound sockets of one table: its local address, port and owner, never its peer. */
-export function parseSockets(text: string, proto: string, state: string): Socket[] {
-  const sockets: Socket[] = [];
-  for (const line of linesOf(text).slice(1)) {
-    const socket = socketOf(line, proto, state);
-    if (socket !== undefined) sockets.push(socket);
-  }
-  return sockets;
-}
-
-/** One line of a socket table: the socket, where it is in `state`. */
+/** One line of a socket table: the socket, where it is in `state`, by its local address, port and owner, never its
+ *  peer. */
 export function socketOf(line: string, proto: string, state: string): Socket | undefined {
   // sl, local_address, rem_address, st, tx_queue:rx_queue, tr:tm->when, retrnsmt, uid, ...
   const f = fieldsOf(line);

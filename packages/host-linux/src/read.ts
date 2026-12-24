@@ -71,9 +71,9 @@ export async function readKernelText(cage: Cage, path: string, max = MAX_PROC_BY
   }
 }
 
-/** R1-6: the most a table read line by line may be in all (four times the one-read bound; network.summary reads four
+/** R1-6: the most a table read line by line may be in all, four times the one-read bound (network.summary reads four
  *  tables, so at most 64 MiB a call); past it the read is refused by name. */
-export const MAX_TABLE_BYTES = 16 * 1024 * 1024;
+export const MAX_TABLE_BYTES = 4 * MAX_PROC_BYTES;
 
 /** A kernel table larger than MAX_TABLE_BYTES: the tool says so, rather than fail. */
 export class TableTooLarge extends Error {

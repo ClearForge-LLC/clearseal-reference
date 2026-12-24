@@ -4,11 +4,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { parseMountinfo } from "../src/disk.ts";
+import { mountOf } from "../src/disk.ts";
 import { parseLoadavg, parseMeminfo, parseUptime } from "../src/host.ts";
-import { addressOf, parseNetDev, parseSockets } from "../src/network.ts";
+import { addressOf, parseNetDev, socketOf } from "../src/network.ts";
 import { parseStatus, pidsOf, processList } from "../src/processes.ts";
 import { bounded, counter, decimal, hexValue, readKernelText, wholeNumber } from "../src/read.ts";
+
+/** A socket table's sockets in `state`, line by line past its header, as network.summary reads it. */
+const socketsOf = (text: string, proto: string, state: string): unknown[] =>
+  text.split("\n").slice(1).filter((l) => l !== "").map((l) => socketOf(l, proto, state)).filter((s) => s !== undefined);
 
 void describe("FEEDBACK §0.4: numbers from kernel text", () => {
   void it("a decimal is read only in the kernel's form; anything else fails, naming the field", () => {
@@ -78,10 +82,10 @@ void describe("CSR-WO-3000: each read's parser", () => {
       { name: "eth0", rx_bytes: "18446744073709551615", rx_packets: "42", tx_bytes: "9007199254740993", tx_packets: "43" },
     ]);
     const tcp = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:0CEA 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 11 1 0 100 0 0 10 0\n   1: 0100007F:0CEA 0200000A:D431 01 00000000:00000000 00:00000000 00000000  1000        0 12 1 0 20 4 30 10 -1\n   2: 00000000:0016 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 13 1 0 100 0 0 10 0\n";
-    assert.deepEqual(parseSockets(tcp, "tcp", "0A"), [{ proto: "tcp", address: "127.0.0.1", port: 3306, uid: 1000 }, { proto: "tcp", address: "0.0.0.0", port: 22, uid: 0 }]);
-    assert.doesNotMatch(JSON.stringify(parseSockets(tcp, "tcp", "0A")), /10\.0\.0\.2|54321/, "the established connection's peer is never read");
+    assert.deepEqual(socketsOf(tcp, "tcp", "0A"), [{ proto: "tcp", address: "127.0.0.1", port: 3306, uid: 1000 }, { proto: "tcp", address: "0.0.0.0", port: 22, uid: 0 }]);
+    assert.doesNotMatch(JSON.stringify(socketsOf(tcp, "tcp", "0A")), /10\.0\.0\.2|54321/, "the established connection's peer is never read");
     const udp6 = "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops\n  1: 00000000000000000000000001000000:0035 00000000000000000000000000000000:0000 07 00000000:00000000 00:00000000 00000000   101        0 14 2 0 0\n";
-    assert.deepEqual(parseSockets(udp6, "udp6", "07"), [{ proto: "udp6", address: "::1", port: 53, uid: 101 }]);
+    assert.deepEqual(socketsOf(udp6, "udp6", "07"), [{ proto: "udp6", address: "::1", port: 53, uid: 101 }]);
   });
 
   void it("an IPv6 address is written as RFC 5952 writes it: the longest zero run, the first if tied, as ::", () => {
@@ -100,11 +104,11 @@ void describe("CSR-WO-3000: each read's parser", () => {
 
   void it("disk: mount point with the kernel's escapes kept, type, source, read-only", () => {
     const text = "22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n35 22 0:31 / /media/my\\040disk ro,nosuid master:2 - fuse.sshfs remote:/x rw\n";
-    assert.deepEqual(parseMountinfo(text), [
+    assert.deepEqual(text.split("\n").filter((l) => l !== "").map(mountOf), [
       { mount_point: "/", fs_type: "ext4", source: "/dev/sda1", read_only: false },
       { mount_point: "/media/my\\040disk", fs_type: "fuse.sshfs", source: "remote:/x", read_only: true },
     ]);
-    assert.throws(() => parseMountinfo("22 1 8:1 / / rw\n"), /not in the kernel's form/);
+    assert.throws(() => mountOf("22 1 8:1 / / rw"), /not in the kernel's form/);
   });
 
   void it("processes: pids only, in numeric order; a status read for its fields, never a command line", () => {
