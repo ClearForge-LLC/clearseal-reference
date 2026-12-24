@@ -23,6 +23,12 @@ export const DECLARED_SKIPS = Object.freeze({
       "two runs anchor to the journal; the export verifies clean, a dropped checkpoint is exit 4, a truncation exit 1",
     ),
   ),
+  "packages/core/test/containment/kernelfs-real.test.ts": groups(
+    group(
+      () => process.platform !== "linux" || process.env["CLEARSEAL_KERNELFS_ROOT"] === undefined,
+      "an open and a listing through a bind mount of /proc, a link to it, procfs below the root, and a bind mount of /sys are refused",
+    ),
+  ),
   "packages/core/test/audit/tmpfs-real.test.ts": groups(
     group(
       () => process.platform !== "linux" || process.env["CLEARSEAL_TMPFS"] === undefined,
@@ -107,6 +113,16 @@ export const DECLARED_SKIPS = Object.freeze({
       "a root swapped for a link into /proc after its factory was built reaches nothing there",
     ),
   ),
+  "packages/core/test/containment/kernel-fs.test.ts": groups(
+    group(
+      offLinux,
+      "overlapping opens of the same /proc/<pid>/net files each answer, none refused",
+      "another process opening this process's /proc/<pid>/net files in a loop refuses none of the cage's opens",
+      "off procfs a descriptor the kernel names deleted is still refused (CNT-1); on procfs one that is not the file resolved before the open is refused",
+      "an open and a listing on procfs or sysfs under a root that names neither are refused; on ext4 they answer",
+      "the root holding the file is judged, not another root that names /proc; a type that cannot be read refuses",
+    ),
+  ),
   "packages/core/test/containment/denied.test.ts": groups(
     group(
       offLinux,
@@ -161,6 +177,10 @@ export const DECLARED_SKIPS = Object.freeze({
     group(
       offLinux,
       "SYS-14 (R1): the facade a handler held ends with its call whatever cage is behind it, a cage factory's own included",
+    ),
+    group(
+      () => process.platform !== "linux" || process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1",
+      "SYS-5, §3: against the real systemctl, each such name is shown as its own not-found unit, never read as an option",
     ),
   ),
   "packages/core/test/containment/truncate.test.ts": groups(

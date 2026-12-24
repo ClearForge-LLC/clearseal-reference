@@ -42,5 +42,9 @@
   {
     "path": "packages/host-linux/test/hidepid-real.test.ts",
     "reason": "CNT-16 on a real /proc mounted hidepid=1: its case runs only in the CI test job's private namespace (CLEARSEAL_HIDEPID=1, required there by CLEARSEAL_MUST_RUN) and is skipped in the deletion copy, so no row can name it; CNT-16's rows name packages/core/test/containment/denied.test.ts"
+  },
+  {
+    "path": "packages/core/test/containment/kernelfs-real.test.ts",
+    "reason": "CNT-18 on real mounts of procfs and sysfs below a root: its case runs only in the CI test job's private mount namespace (CLEARSEAL_KERNELFS_ROOT, required there by CLEARSEAL_MUST_RUN) and is skipped in the deletion copy, so no row can name it; CNT-18's rows name packages/core/test/containment/kernel-fs.test.ts"
   }
 ]

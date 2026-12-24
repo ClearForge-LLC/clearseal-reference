@@ -91,7 +91,7 @@ jobs:
       # CSR-WO-3003 R7: on this job the real-device tests must run, not skip: the runner fails the run if any declared
       # test of these files skipped here, and names every declared test that ran.
       - if: runner.os == 'Linux'
-        run: echo "CLEARSEAL_MUST_RUN=packages/core/test/containment/systemd-real.test.ts,packages/core/test/audit/tmpfs-real.test.ts,packages/core/test/audit/writeback-real.test.ts" >> "$GITHUB_ENV"
+        run: echo "CLEARSEAL_MUST_RUN=packages/core/test/containment/systemd-real.test.ts,packages/core/test/containment/systemd.test.ts,packages/core/test/audit/tmpfs-real.test.ts,packages/core/test/audit/writeback-real.test.ts" >> "$GITHUB_ENV"
       # CSR-WO-3003 R7: the gates run with Node directly, never through npm, whose own configuration (a script shell, a
       # workspaces setting, a shell taken from PATH or ComSpec) could make `npm run` exit 0 having run nothing.
       - run: node scripts/check.mjs
@@ -103,6 +103,12 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo -n unshare --mount --pid --fork --propagation private -- sh -euc 'mount -t proc -o hidepid=1 proc /proc; exec sudo -n -u "$1" -- env "PATH=$2" "HOME=$3" CLEARSEAL_HIDEPID=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/hidepid-real.test.ts node scripts/test.mjs packages/host-linux/test/hidepid-real.test.ts' unshare "$(id -un)" "$PATH" "$HOME"
+      # CSR-WO-3000 R2-2: the kernel's file systems mounted below a root (a bind mount of /proc, procfs, a bind mount of
+      # /sys, a link to the first), which a user cannot mount. Made as root in a private mount namespace; the test runs as
+      # the runner's own user, required to run, not skip.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo -n unshare --mount --propagation private -- sh -euc 'r="$4"; mkdir -p "$r/bind" "$r/proc" "$r/sys"; mount --bind /proc "$r/bind"; mount -t proc proc "$r/proc"; mount --bind /sys "$r/sys"; ln -s bind "$r/link"; exec sudo -n -u "$1" -- env "PATH=$2" "HOME=$3" CLEARSEAL_KERNELFS_ROOT="$r" CLEARSEAL_MUST_RUN=packages/core/test/containment/kernelfs-real.test.ts node scripts/test.mjs packages/core/test/containment/kernelfs-real.test.ts' unshare "$(id -un)" "$PATH" "$HOME" "$RUNNER_TEMP/clearseal-kernelfs"
       # CSR-WO-3003 R7 (AU-9): what the kernel saw under the write-back test's device, printed whatever the gate's
       # result: the kernel, the loop and device-mapper settings, and the kernel log's lines about them.
       - if: always() && runner.os == 'Linux'

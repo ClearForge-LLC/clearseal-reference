@@ -356,13 +356,15 @@ void describe("CSR-WO-3003 §1: the binding's calls (SYS-4 to SYS-10)", () => {
     assert.throws(() => parseDomain([`svc:${"a".repeat(248)}.service`]), /at most 255 characters/);
   });
 
-  void it("SYS-5, §3: against the real systemctl, each such name is shown as its own not-found unit, never read as an option", async () => {
-    if (!OPENS) {
-      // Where the real binding cannot open, it says why: the manager (SYS-2) or a program (SYS-3), never silently.
-      assert.throws(() => SystemdBinding.open(), SystemdUnavailable);
-      console.log("SYSTEMD real show: the real binding does not open here, and refuses");
+  // CSR-WO-3000 R2-7: this one runs the real systemctl, so only where the runner's polkit rule is installed and
+  // CLEARSEAL_SYSTEMD_TESTS=1 (CI), as systemd-real.test.ts does: no test reaches a real service manager elsewhere.
+  void it("SYS-5, §3: against the real systemctl, each such name is shown as its own not-found unit, never read as an option", async (t) => {
+    if (process.platform !== "linux" || process.env["CLEARSEAL_SYSTEMD_TESTS"] !== "1") {
+      t.skip(`not run: ${process.platform === "linux" ? "CLEARSEAL_SYSTEMD_TESTS is not 1: it runs the real systemctl, only on the CI runner" : `the binding is Linux's, and this is ${process.platform}`}`);
       return;
     }
+    // Where the flag is set the real binding must open: it is the runner's systemd.
+    assert.ok(OPENS, "CLEARSEAL_SYSTEMD_TESTS=1, and the real binding does not open");
     const binding = SystemdBinding.open();
     for (const name of [`csr-wo3003-absent-${randomBytes(4).toString("hex")}.service`, "\\x2dhelp.service", "x\\x2d--help.service", "unit@inst_1.service", "a:b.service", "UPPER.service", `${"a".repeat(247)}.service`]) {
       const st = await binding.unit(name, readOnly).show();
