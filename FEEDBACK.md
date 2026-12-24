@@ -382,7 +382,8 @@ Stated, not built (each needs a mistaken operator or a non-caller principal):
   that may have run: audit accuracy only.
 - SYS-23 compares the pinned side by name, and `journal` runs no alias check, so an alias of the node's unit pinned for a
   journal tool passes both; nor does it see a scope, a private cgroup namespace, or a standard error inherited from
-  another unit. APR-40 closes the flow alone in each.
+  another unit. APR-40 closes the flow alone in each. (Wrong: §11.2 corrects it. A recorded terminal with a blinded
+  SYS-23 passes both; APR-41 closes that flow.)
 - CNT-17 tests by path, not file-system type: procfs or sysfs mounted elsewhere (a container's `/host/proc`) is not
   refused. `statfs`'s type would cover it.
 - A reach below a directory the process may not search is now recorded allowed, so the tripwire's refused-reach count no
@@ -511,3 +512,132 @@ The items:
   - The binding's open (stats only, §10.9) is unchanged.
 
 Cage, start and binding edits stay single-threaded. The change review runs before the outcome.
+
+### 11.2 Outcome
+
+| Item | Built | Rule | Proof |
+|---|---|---|---|
+| R2-1 (Medium) | On procfs, by the descriptor's file system type, no name is read after an open or listing. The descriptor's device and inode must equal those of the file resolved before the open, whose real path must be inside a root. Off procfs, CNT-1 is unchanged. | CNT-1 | `kernel-fs.test.ts`: twenty rounds of overlapping opens; 300 opens beside another process looping opens of the same files; a swapped descriptor refused. Each test prints the kernel name it saw. Rows `cage-procfs-by-inode`, `cage-procfs-same-file`. |
+| R2-2 (Medium) | After every open and listing, `statfs` of the descriptor. A kernel file system type is refused unless the root holding the file names `/proc`, `/sys` or `/dev`. A type that cannot be read refuses. devtmpfs is a stated limit. | CNT-18 | `kernel-fs.test.ts`, through the effects' `fsType` seam. `kernelfs-real.test.ts` on real mounts in a CI mount namespace: a bind mount of `/proc` and of `/sys`, a link to one, procfs below the root, and a root that is the bind mount. Rows `cage-kernel-fs-refused`, `cage-kernel-fs-own-root`, `cage-fs-type-unreadable`. |
+| R2-3 (Low) | With the listener backend, the stderr notifier refuses start wherever a served entry pins an `svc:` unit. It comes after SYS-23, before the registry. | APR-41 | `own-unit.test.ts`: at a terminal beside another unit, and with a control group naming none. Row `node-stderr-beside-services`. |
+| R2-4 (Low) | A restart is marked when systemctl restart is spawned, so its row never ends `refused` after that. A non-zero exit ends `failed`, and the tool answers that it ran and failed, with its state. Any other end, revoked included, ends `issued`. | SYS-24 | `systemd.test.ts` (binding), `services.test.ts` (tool). Rows `systemd-restart-failed-outcome`, `systemd-restart-spawn-marks`, `systemd-restart-exit-ran`, `hostlinux-restart-failed-answer`. |
+| R2-5 (Low) | One 10 s budget for each `network.summary` call across its socket tables, on an injected clock. Past it the tool answers what it counted, with `complete: false`. The byte bound stays a refusal. `network.summary` is re-pinned. | (edition) | `large-tables.test.ts`. Row `hostlinux-network-budget`. |
+| R2-6 (Low) | A restart's note names its reason (its limit, a signal, the output cap). It names `service.status` only where that tool serves the unit. | (edition) | `services.test.ts`. Rows `hostlinux-restart-note-reason`, `hostlinux-restart-note-served`. |
+| I1 | `HOSTLINUX_ROOT` also refuses default-ignorable code points, U+2800, and every space but U+0020. | (edition) | `definitions.test.ts`. Row `hostlinux-root-invisible`. |
+| I2 | mountinfo is split on single spaces, so an empty source stays empty. | (edition) | `parse.test.ts`. Row `hostlinux-mount-empty-source`. |
+| I3 | SYS-7's restart timing is corrected: 10 s for the show, then 8 s for the restart. | SYS-7 | docs |
+| R2-7 | The real-`systemctl` test is CI only, with a declared skip elsewhere. CI's `CLEARSEAL_MUST_RUN` names its file. | (tests) | Traced on the build host, §11.4. |
+
+Changed from the plan:
+- **R2-1: no name is read on procfs at all.** The first build still read the kernel name and refused a deleted one only
+  off procfs. Its looping-opener test then failed three runs in three: the name changed between the `readlink` and the
+  `realpath` of the same link.
+- **R2-4: marked at the spawn, not at the `started` row.** A refusal between the row and the spawn ran nothing and stays
+  `refused`. This includes the program's identity, the vector, the timer and an observer. The held item's words were
+  "once started is written"; its intent was "though systemctl ran", and a row there would otherwise say issued for a
+  restart that never ran. The R1 limit is closed too: a kill for a changed vector after the spawn now ends `issued`.
+- **R2-5: the byte bound stays a refusal, and `disk.mounts` is unchanged.** The plan had a table past the byte bound
+  answer `complete: false` too, and `disk.mounts` answer the same way. The item asks for the time budget in place of
+  the call's limit and keeps the byte bound. A table past the bound (`MAX_TABLE_BYTES`, four single reads) is
+  refused by name (`TableTooLarge`), as at R1. Which of the two a large host meets first was not measured. Answering
+  past the byte bound partially as well is a small change, if the architect wants it.
+- **R2-6: the call ending has no note.** A restart revoked after its spawn ends `issued` in its row (R2-4), but its
+  caller is gone, so no answer carries a note. The notes are for the limit, a signal and the output cap.
+- **§10.6 corrected:** "APR-40 closes the flow alone in each" was wrong. A recorded terminal with a blinded SYS-23
+  passed both. APR-41 closes that flow.
+
+**Red-proofs on `b1c09fa`, measured.** Each run uses `b1c09fa`'s changed sources with the head's tests:
+
+| Test file | Passed on `b1c09fa` | Red there |
+|---|---|---|
+| `kernel-fs.test.ts` (cage) | 1 of 5 | both R2-1 tests, both R2-2 tests |
+| `own-unit.test.ts` | 3 of 4 | APR-41 |
+| `systemd.test.ts` | 47 of 50 | both R2-4 tests |
+| `services.test.ts` | 12 of 16 | R2-4, R2-6, and both R1-5 note checks |
+| `large-tables.test.ts` | 3 of 4 | R2-5 |
+| `definitions.test.ts` | 11 of 15 | I1, the R1 Info wording, and the two manifest checks the re-pin moved |
+| `parse.test.ts` | 11 of 12 | I2 |
+
+The `kernel-fs.test.ts` test that passes on `b1c09fa` checks what the procfs exception must not admit; its proof is its
+deletion row.
+
+**Deletion rows.** R2 adds 16 rows: one per guard, and one for the change review's real-path check (§11.3).
+- **Re-cut stubs.** 23 older stubs whose context R2 moved are re-cut with the same deletion. 8 of them sit on a guarded
+  line that R2 rewrote.
+- **First run.** 286 rows ran over every file R2 changed: 283 red. Three missed, each now fixed:
+  - `cage-procfs-by-inode`: its test threw rather than asserting. The looping-opener test now collects its failures and
+    asserts on them.
+  - `hostlinux-restart-failed-answer`: its stub did not build. It is re-cut.
+  - `cage-undeclared-reach`: a second copy of the inside check hid it (§11.3).
+- **Reruns.** The 116 rows over the cage, and the three that missed, then went red, all 116. The 57 rows over `start.ts`
+  and `network.ts` went red after the reduction cuts.
+
+### 11.3 Adversarial pass and change review
+
+The change review was one read-only reviewer on the R2 diff. It found no findings and two hardening items; both are
+built:
+
+| Hardening item | What was built | Row |
+|---|---|---|
+| On procfs, identity rested on one device and inode pair taken before the open. | A second layer: the kernel's name for the descriptor, read once, must be the file resolved before the open, with or without " (deleted)". It is labelled belt-and-suspenders. The R2-1 quirk changes only that suffix, so a single read cannot race it. | `cage-procfs-same-file` drops both layers. |
+| The CNT-18 exemption read only the pinned spelling of the first root holding the file. A root spelled under `/proc` that resolves elsewhere, such as `/proc/self/root/...`, exempted procfs or sysfs mounted below it. Only operator configuration reaches this. | The exemption needs a root holding the file that names `/proc`, `/sys` or `/dev` both as pinned and by its real path. | New row `cage-kernel-root-real`, with a test using a `/proc/self/root` spelling. |
+
+Also changed in the same commit: the post-open check now asks whether the file is inside through `#inside`, the same
+check as before the open. R2's first build used a second copy of that loop. That copy hid the `cage-undeclared-reach`
+row: with its stub applied, the copy still refused, so the row stayed green.
+
+Two more items from the review are recorded, not built:
+- **A rare spurious refusal, by the reviewer's reading of the kernel (not measured).** A procfs pid entry may get a new
+  inode if its dentry is evicted between the check before the open and the open. That open is refused: it fails closed,
+  and the window is tiny.
+- **The budget clock can step backward.** The `network.summary` budget uses the wall clock by default. The 30 s handler
+  limit still bounds the call.
+
+Threat-model updates:
+- The `failed` outcome in service-call rows.
+- APR-41's refusal at start.
+- CNT-18 covers every open, listing and temporary file on Linux.
+
+### 11.4 R2-7: no test reaches a real service manager on the build host
+
+The whole test step (`node scripts/check.mjs test`) was run on the build host under
+`strace -f --seccomp-bpf -e trace=execve,connect`. The trace holds 13,659 execs and 6,856 connects.
+- **No run of a real `systemctl`, `journalctl`, `busctl` or D-Bus client.** Every `systemctl` and `journalctl` exec, 98
+  in all, is a test's own stub program in its temporary directory.
+- **No connect to a systemd or D-Bus socket.** The only Unix sockets connected to are two tests' own journal sockets
+  under `/tmp`, and the name service cache.
+- **The SYS-5 real test skipped as declared.** Off CI it needs `CLEARSEAL_SYSTEMD_TESTS=1`. On CI, the job's
+  `CLEARSEAL_MUST_RUN` names its file, so a skip there fails the job.
+
+The same run found one failure: `one-door.test.ts` did not name the new kernel-fs test among the files whose text a
+child node runs (its looping opener). It is now named.
+
+### 11.5 Decisions for the architect
+
+1. **R2-4: a restart is marked at its spawn, not at its `started` row** (§11.2). Confirm, or rule that the row is the
+   mark.
+2. **R2-5: the byte bound stays a refusal, and `disk.mounts` is unchanged** (§11.2). Confirm, or rule that both answer
+   partially.
+3. **devtmpfs is a stated limit.** It reports tmpfs's file system type. Its device nodes are refused as files that are
+   not regular; its directories can be listed under a root that does not name `/dev`.
+4. **The PR's title and body.** The build host's write path can push and open a pull request, but cannot edit one, so
+   PR 161 still describes the first run. The title and a class-level body are drafted. The operator applies them, or the
+   write path gains an edit.
+
+### 11.6 Reduction pass, and the gates
+
+A fresh agent read the diff with the four questions. Taken:
+- APR-41's check sat between the SYS-23 doc block and `refuseOwnUnit`, and `network.summary`'s doc sat on the budget
+  constant. Both doc blocks move back to their functions.
+- The budget constant is no longer exported, since nothing else reads it.
+- R2's second copy of the "inside a root" loop was folded back into `#inside` in the change review's commit (§11.3).
+
+Found, not taken:
+- The list of served entry kinds is built three times in `start.ts`: twice before R2, a third time by APR-41. One helper
+  would hold it. It saves no lines and changes the stub context of rows over `start.ts`, so it is left for the gate
+  pass.
+- The first kernel-fs test checks for refusals twice: through the cage's refusal hook and through rejected opens. Both
+  are kept: the hook is the audit seam.
+- A fallback restart note ("how it ended is unknown") is unreachable today. Removing it needs a narrower key type.
+
+Reduction pass (diff): ±0 net · 1 duplicate removed · 0 dead paths removed · 1 protected kept · 3 findings above.
