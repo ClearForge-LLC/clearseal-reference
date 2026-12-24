@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/services.ts
++++ b/packages/host-linux/src/services.ts
+@@ -167,7 +167,7 @@
+         const ran = refusalOf(err);
+         if (ran?.issued !== true) throw err;
+         if (ran.reason !== "exit") return answer({ unit, restart: "issued", status: "unknown", note: `${ENDED[String(ran.reason)] ?? "systemctl restart ran and how it ended is unknown"}; systemd may still be restarting the unit${reads}` });
+-        restart = "failed";
++        throw err;
+       }
+       const how = restart === "failed" ? "the restart ran and failed (systemctl restart exited non-zero)" : "the restart finished";
+       try {

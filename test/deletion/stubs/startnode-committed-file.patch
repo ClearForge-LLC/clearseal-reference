@@ -9,7 +9,7 @@
  import { lockDown } from "./lockdown.ts";
  import { type ManifestFile, readManifestFile } from "./manifest-file.ts";
  import { PinnedRegistry } from "../pinning/registry.ts";
-@@ -638,7 +638,7 @@
+@@ -652,7 +652,7 @@
    }
    let registry: PinnedRegistry;
    try {
@@ -17,4 +17,4 @@
 +    const admission = (prepared.gate.admit(edition.definitions).refused.length > 0 ? PinGate.load(serializeManifest(buildManifest(edition.definitions))) : prepared.gate).admit(edition.definitions);
      refuseOperatorFilesInRoots(prepared, admission);
      refuseOwnUnit(prepared, admission);
-     registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
+     refuseStderrBesideServices(settings, admission);

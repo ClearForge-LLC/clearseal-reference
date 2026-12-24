@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -691,7 +691,7 @@
+         (code: number | null, signal: string | null) => {
+           if (refusal !== undefined) settle(refusal, "");
+           else if (signal !== null) settle(new ServiceRefusal(op, unit, "signal", `${name} ended on ${signal}`, issuing), "");
+-          else if (code !== 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`, issuing), "");
++          else if (code !== 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`), "");
+           else settle(undefined, text + applyOwn(decode, out, []));
+         },
+       ]);

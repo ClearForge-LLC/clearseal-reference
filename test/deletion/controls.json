@@ -21038,6 +21038,237 @@
       "mustFail": [
         "R1 Info: a root with a character a reader would not see (C1, a bidirectional control, a separator) refuses start, by its code point"
       ]
+    },
+    {
+      "id": "cage-procfs-by-inode",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-1, CNT-1: on procfs, by the descriptor's file system type, no name is read after the open; the descriptor is judged by device and inode against the file resolved before it, so a live /proc/<pid>/net descriptor the kernel names deleted is not refused (the stub reads the name again)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-procfs-by-inode.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "overlapping opens of the same /proc/<pid>/net files each answer, none refused",
+        "another process opening this process's /proc/<pid>/net files in a loop refuses none of the cage's opens"
+      ]
+    },
+    {
+      "id": "cage-procfs-same-file",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-1, CNT-1: on procfs the descriptor held must be the file resolved before the open, by device and inode (the stub drops the comparison)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-procfs-same-file.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "off procfs a descriptor the kernel names deleted is still refused (CNT-1); on procfs one that is not the file resolved before the open is refused"
+      ]
+    },
+    {
+      "id": "cage-kernel-fs-refused",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-2, CNT-18: a file held on one of the kernel's own file systems is refused unless the root holding it names /proc, /sys or /dev (the stub admits every type)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-kernel-fs-refused.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "an open and a listing on procfs or sysfs under a root that names neither are refused; on ext4 they answer",
+        "the root holding the file is judged, not another root that names /proc; a type that cannot be read refuses"
+      ]
+    },
+    {
+      "id": "cage-kernel-fs-own-root",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-2, CNT-18: the root that holds the file is judged alone, never another root of the domain that names /proc (the stub takes any root)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-kernel-fs-own-root.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "the root holding the file is judged, not another root that names /proc; a type that cannot be read refuses"
+      ]
+    },
+    {
+      "id": "cage-fs-type-unreadable",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-2, CNT-18: a file system type that cannot be read refuses the open (the stub takes it as no kernel type)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-fs-type-unreadable.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "the root holding the file is judged, not another root that names /proc; a type that cannot be read refuses"
+      ]
+    },
+    {
+      "id": "node-stderr-beside-services",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3000 R2-3, APR-41: with the listener backend, the stderr notifier refuses start wherever a served entry pins an svc: unit, needing neither a terminal check nor the control group (the stub never refuses)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-stderr-beside-services.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "APR-41 (R2-3): the stderr notifier beside an svc: unit refuses start, though standard error is a terminal and the unit is another's; the webhook does not"
+      ]
+    },
+    {
+      "id": "systemd-restart-failed-outcome",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-4, SYS-24: a restart systemctl ran that exited non-zero ends failed in its row (the stub records it issued)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-failed-outcome.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-24 (R2-4): a restart systemctl ran and that exited non-zero ends failed, not refused; a show before it that fails stays refused"
+      ]
+    },
+    {
+      "id": "systemd-restart-spawn-marks",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-4, SYS-24: once systemctl restart is spawned its row never ends refused, a revoked call included (the stub never marks the spawn)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-spawn-marks.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "SYS-24 (R2-4): a restart systemctl ran and that exited non-zero ends failed, not refused; a show before it that fails stays refused",
+        "SYS-24 (R2-4): a restart whose call ends while systemctl runs never ends as refused"
+      ]
+    },
+    {
+      "id": "systemd-restart-exit-ran",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-4, SYS-24: a non-zero exit of systemctl restart itself says the restart ran (issued), so the tool can answer it failed (the stub drops the mark)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-exit-ran.patch",
+      "tests": [
+        "packages/core/test/containment/systemd.test.ts",
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "SYS-24 (R2-4): a restart systemctl ran and that exited non-zero ends failed, not refused; a show before it that fails stays refused",
+        "R2-4: a restart systemctl ran that exited non-zero answers failed, with the state read after it, and its row says failed"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-failed-answer",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-4: a restart that ran and failed answers failed, with the state read after it, never an internal error (the stub throws)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-failed-answer.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R2-4: a restart systemctl ran that exited non-zero answers failed, with the state read after it, and its row says failed"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-note-reason",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-6: a restart's note names what ended it, its limit, a signal or its output cap (the stub always names the limit)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-note-reason.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R2-6: a restart ended by a signal says so, and names service.status only where it serves the unit"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-note-served",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-6: a restart's note names service.status only where that tool serves the unit (the stub names it for any restart unit)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-note-served.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R1-5: a restart past the binding's limit answers issued, state unknown, and its row says issued, never refused",
+        "R1-5: a restart done whose state cannot be read after it answers done, state unknown, never failed"
+      ]
+    },
+    {
+      "id": "hostlinux-network-budget",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000 R2-5: network.summary reads its socket tables within one time budget a call, and past it answers what it counted, complete: false (the stub reads on)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-network-budget.patch",
+      "tests": [
+        "packages/host-linux/test/large-tables.test.ts"
+      ],
+      "mustFail": [
+        "past the budget it answers the sockets it counted, complete: false, never a refusal and never the call's limit"
+      ]
+    },
+    {
+      "id": "hostlinux-root-invisible",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2 Info I1: HOSTLINUX_ROOT also refuses default-ignorable code points, U+2800 and every space but U+0020 (the stub restores R1's set)",
+      "touches": [
+        "packages/host-linux/src/config.ts"
+      ],
+      "stub": "stubs/hostlinux-root-invisible.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "R2 Info I1: a root with a default-ignorable code point, a blank braille cell or a space other than U+0020 refuses start, by its code point"
+      ]
+    },
+    {
+      "id": "hostlinux-mount-empty-source",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000 R2 Info I2: mountinfo is split on single spaces, so an empty source stays empty (the stub splits on runs of blanks)",
+      "touches": [
+        "packages/host-linux/src/disk.ts"
+      ],
+      "stub": "stubs/hostlinux-mount-empty-source.patch",
+      "tests": [
+        "packages/host-linux/test/parse.test.ts"
+      ],
+      "mustFail": [
+        "disk: mount point with the kernel's escapes kept, type, source, read-only"
+      ]
     }
   ]
 }

@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -413,7 +413,7 @@
+             // non-zero is `failed`; any other end (its limit, a signal, its output cap, the call revoked) is `issued`:
+             // systemd may hold the job, and stopping systemctl does not take it back.
+             const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
+-            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : "issued", reason });
++            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : "issued", reason });
+           } catch (hookErr) {
+             reject(handedError(hookErr));
+             return;

@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/services.ts
++++ b/packages/host-linux/src/services.ts
+@@ -157,7 +157,7 @@
+     handler: async (args, ctx) => {
+       const unit = unitOf(args, units);
+       const handle = await handleOf(ctx.cage, unit);
+-      const reads = statusUnits.includes(unit) ? ": service.status reads it" : "";
++      const reads = units.includes(unit) ? ": service.status reads it" : "";
+       let restart: "done" | "failed" = "done";
+       try {
+         await handle.restart();

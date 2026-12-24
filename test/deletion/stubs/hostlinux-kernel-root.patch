@@ -1,10 +1,10 @@
 --- a/packages/host-linux/src/config.ts
 +++ b/packages/host-linux/src/config.ts
-@@ -72,7 +72,6 @@
+@@ -73,7 +73,6 @@
   *  (R1, Info), since the root is what the operator reviews and pins. */
  export function rootOf(value: string | undefined): string {
    const root = value ?? DEFAULT_ROOT;
 -  if (KERNEL_ROOT.test(root)) throw new Error(`HOSTLINUX_ROOT may not be in /proc, /sys or /dev: ${root}`);
    const unseen = UNSEEN.exec(root);
-   if (unseen !== null) throw new Error(`HOSTLINUX_ROOT holds U+${(unseen[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}, a control, format or separator character: name the directory in characters a reader sees`);
+   if (unseen !== null) throw new Error(`HOSTLINUX_ROOT holds U+${(unseen[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}, a control, format, separator or invisible character: name the directory in characters a reader sees`);
    return root;

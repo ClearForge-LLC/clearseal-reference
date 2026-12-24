@@ -1,0 +1,10 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -95,7 +95,6 @@
+     for (;;) {
+       // R2-5: a budget past which the reading stops between reads, the lines so far handed on: the table was not read
+       // whole (false). A line cut by the stop is not handed on.
+-      if (expired()) return false;
+       const { bytesRead } = await handle.read(buf, 0, buf.length, null);
+       if (bytesRead === 0) break;
+       total += bytesRead;

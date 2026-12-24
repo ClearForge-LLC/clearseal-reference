@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/config.ts
++++ b/packages/host-linux/src/config.ts
+@@ -66,7 +66,7 @@
+ /** Characters a person reading the root would not see as written: control (C0, DEL, C1), format (bidirectional
+  *  controls among them) and the line and paragraph separators. The schema's pattern refuses C0 and DEL. */
+ // R2 Info I1: also the default-ignorable code points, U+2800 (a blank braille cell), and every space but U+0020.
+-const UNSEEN = /(?! )[\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\u{2800}]/u;
++const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+ 
+ /** The fenced root: refused in a kernel file system by its spelling here, and by its real path in the core's cage
+  *  (containment/RULES.md CNT-17: a link into one is refused at start); refused with a character a reader would not see

@@ -1,9 +1,9 @@
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -641,7 +641,7 @@
-     const admission = prepared.gate.admit(edition.definitions);
+@@ -656,7 +656,7 @@
      refuseOperatorFilesInRoots(prepared, admission);
      refuseOwnUnit(prepared, admission);
+     refuseStderrBesideServices(settings, admission);
 -    registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: approval === undefined ? "none" : "configured", delegateContained: settings.approval.delegateContained });
 +    registry = new PinnedRegistry(admission, { compile: pool.compile, limits, strict: settings.pinStrict, execToolsForbidden: settings.execToolsForbidden, approvalBackend: "configured", delegateContained: settings.approval.delegateContained });
    } catch (err) {

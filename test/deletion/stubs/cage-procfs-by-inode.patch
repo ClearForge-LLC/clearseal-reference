@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1340,7 +1340,7 @@
+       return false;
+     }
+     let real: string;
+-    if (type === PROC_SUPER_MAGIC && before !== undefined) {
++    if (type === PROC_SUPER_MAGIC && before !== undefined && before.dev < 0n) {
+       if (held.dev !== before.dev || held.ino !== before.ino) return false;
+       real = before.real;
+     } else {

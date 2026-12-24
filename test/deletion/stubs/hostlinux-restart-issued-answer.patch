@@ -1,11 +1,10 @@
 --- a/packages/host-linux/src/services.ts
 +++ b/packages/host-linux/src/services.ts
-@@ -154,7 +154,7 @@
-       } catch (err) {
-         // SYS-24: the binding ran systemctl restart, and its limit, its output cap or a signal ended it: systemd may hold
-         // the job.
--        if (refusalOf(err)?.issued === true) return answer({ unit, restart: "issued", status: "unknown", note: "systemctl restart ran and had not finished in 8 s; systemd may still be restarting the unit: service.status reads its state" });
-+        if (refusalOf(err)?.issued === null) return answer({ unit, restart: "issued", status: "unknown", note: "systemctl restart ran and had not finished in 8 s; systemd may still be restarting the unit: service.status reads its state" });
-         throw err;
+@@ -166,6 +166,7 @@
+         // below; any other end (its limit, a signal, its output cap) leaves systemd perhaps still holding the job.
+         const ran = refusalOf(err);
+         if (ran?.issued !== true) throw err;
++        if (ran.reason !== "exit") throw err;
+         if (ran.reason !== "exit") return answer({ unit, restart: "issued", status: "unknown", note: `${ENDED[String(ran.reason)] ?? "systemctl restart ran and how it ended is unknown"}; systemd may still be restarting the unit${reads}` });
+         restart = "failed";
        }
-       try {

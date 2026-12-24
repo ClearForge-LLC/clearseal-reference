@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1341,7 +1341,6 @@
+     }
+     let real: string;
+     if (type === PROC_SUPER_MAGIC && before !== undefined) {
+-      if (held.dev !== before.dev || held.ino !== before.ino) return false;
+       real = before.real;
+     } else {
+       let named: { dev: bigint; ino: bigint };

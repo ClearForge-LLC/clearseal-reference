@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -404,7 +404,7 @@
-             // SYS-24: a restart systemctl ran and its limit or a signal ended is recorded as issued: systemd queued its
-             // job, and stopping systemctl does not take the job back.
+@@ -413,7 +413,7 @@
+             // non-zero is `failed`; any other end (its limit, a signal, its output cap, the call revoked) is `issued`:
+             // systemd may hold the job, and stopping systemctl does not take it back.
              const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
--            onCall?.({ op, unit, phase: "ended", outcome: err instanceof ServiceRefusal && err.issued ? "issued" : "refused", reason });
+-            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : "issued", reason });
 +            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason });
            } catch (hookErr) {
              reject(handedError(hookErr));

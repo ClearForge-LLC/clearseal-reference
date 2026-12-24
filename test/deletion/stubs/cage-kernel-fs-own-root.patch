@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1356,7 +1356,7 @@
+     }
+     const root = this.#rootHolding(real);
+     if (root === undefined) return false;
+-    return !KERNEL_FS_TYPES.has(type) || KERNEL_FS.some((k) => within(root, k));
++    return !KERNEL_FS_TYPES.has(type) || this.#domain.fs.some((d) => KERNEL_FS.some((k) => within(d, k)));
+   }
+ 
+   /** The pinned spelling of the root whose real path holds `real`, or undefined. */

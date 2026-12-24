@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/disk.ts
++++ b/packages/host-linux/src/disk.ts
+@@ -27,7 +27,7 @@
+ export function mountOf(line: string): Mount {
+   // R2 Info I2: split on single spaces, as the kernel writes the line, so an empty source after the separator stays
+   // empty rather than shifting the super options into its place. Fields escape their own spaces (\040).
+-  const f = line.split(" ");
++  const f = line.trim().split(/[ \t]+/);
+   const separator = f.indexOf("-", 6);
+   const point = f[4];
+   const options = f[5];
