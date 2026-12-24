@@ -91,6 +91,8 @@ const UID = typeof process.getuid === "function" ? process.getuid() : -1;
 
 // The stub systemctl: logs its argument vector and environment beside itself, then answers by the unit (its last
 // argument). No PATH reaches it (the binding's child environment is LANG=C alone), so it uses builtins and absolute paths.
+// A grandchild in a session of its own writes a ready file from inside that session, and the stub waits for it, so the
+// group kill never reaches it before it has left the group (a race a slow runner lost, CSR-WO-3000 R2).
 const SYSTEMCTL = `#!/bin/sh
 d=\${0%/*}
 { for a in "$@"; do printf '%s\\n' "$a"; done; printf '%s\\n' '--end--'; } >> "$d/argv.log"
@@ -102,8 +104,8 @@ show)
     alias.service) printf 'Id=other.service\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=7\\n'; exit 0 ;;
     slow.service) /bin/sleep 5 ;;
     paced.service) /bin/sleep 1 ;;
-    setsid.service) /usr/bin/setsid /bin/sleep 6 & exec /bin/sleep 30 ;;
-    capsetsid.service) /usr/bin/setsid /bin/sleep 6 & i=0; while [ $i -lt 4000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exec /bin/sleep 30 ;;
+    setsid.service) /usr/bin/setsid /bin/sh -c ': > "$0"; exec /bin/sleep 6' "$d/$last.ready" & while [ ! -e "$d/$last.ready" ]; do :; done; exec /bin/sleep 30 ;;
+    capsetsid.service) /usr/bin/setsid /bin/sh -c ': > "$0"; exec /bin/sleep 6' "$d/$last.ready" & while [ ! -e "$d/$last.ready" ]; do :; done; i=0; while [ $i -lt 4000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exec /bin/sleep 30 ;;
     group.service) /bin/sleep 30 & printf '%s' $! > "$d/group.pid"; exec /bin/sleep 30 ;;
     leaves.service) /bin/sleep 30 & printf '%s' $! > "$d/leaves.pid"; exit 0 ;;
     loud.service) i=0; while [ $i -lt 2000 ]; do printf 'Id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'; i=$((i+1)); done; exit 0 ;;
