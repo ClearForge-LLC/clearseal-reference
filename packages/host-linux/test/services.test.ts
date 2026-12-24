@@ -14,7 +14,8 @@ import { MemoryNotifier } from "../../core/src/approval/notifier.ts";
 import { DEFAULT_APPROVAL } from "../../core/src/approval/settings.ts";
 import { windowEligible } from "../../core/src/ceiling/eligible.ts";
 import { parseWindowPolicy, windowableTools } from "../../core/src/ceiling/policy.ts";
-import { recordingCageFactory, withService } from "../../core/src/containment/cage.ts";
+import { type CageFactory, type CagePolicy, recordingCageFactory, withService } from "../../core/src/containment/cage.ts";
+import type { Domain } from "../../core/src/containment/domain.ts";
 import { SERVICE_TIMEOUT_MS, type SystemdBinding, systemdService, vectorFor } from "../../core/src/containment/systemd.ts";
 import type { PinnableTool } from "../../core/src/pinning/manifest.ts";
 import { DEFAULT_LIMITS } from "../../core/src/transport/config.ts";
@@ -62,6 +63,9 @@ async function serving(binding: SystemdBinding, tools: readonly PinnableTool[] =
   };
   return { callTool, approve, audits, sent: notifier.sent, close: () => t.close() };
 }
+
+// A registry that only reads its pinned entries opens no systemd binding: the core's default factory would.
+const NO_BINDING = (d: Domain, p: CagePolicy): CageFactory => recordingCageFactory(d, p);
 
 void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the core's binding", () => {
   void it("service.status shows a unit on the read list, by the binding's own fixed vector", async () => {
@@ -179,10 +183,10 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
     assert.equal(humanOnly(tag), true);
     assert.equal(windowEligible(tag), false);
     // The registry marks each of its approvals human-only, which the book holds a delegate's decision to (APR-6) ...
-    assert.equal(pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured" }).get("service.restart")?.approval?.humanOnly, true);
+    assert.equal(pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", cageFor: NO_BINDING }).get("service.restart")?.approval?.humanOnly, true);
     // ... unless the operator names it, by its exact pinned hash, in APPROVAL_DELEGATE_CONTAINED: APR-6's own opt-in
     // for a tool containment discharges, which a svc: domain is (FEEDBACK §10, a decision for the architect).
-    const optIn = pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", delegateContained: [{ name: "service.restart", hash: pinnedHash(tools, "service.restart") }] });
+    const optIn = pinForTest(tools, compileSchema, DEFAULT_LIMITS, true, { approvalBackend: "configured", cageFor: NO_BINDING, delegateContained: [{ name: "service.restart", hash: pinnedHash(tools, "service.restart") }] });
     assert.equal(optIn.get("service.restart")?.approval?.humanOnly, false);
     // A window policy that names it refuses start (WIN-1, WIN-8).
     const policy = parseWindowPolicy(JSON.stringify({ v: 1, max_seconds: 600, idle_seconds: 300, principals: ["agent"], tools: ["service.restart"] }));
