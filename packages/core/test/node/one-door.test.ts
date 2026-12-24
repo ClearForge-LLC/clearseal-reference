@@ -222,6 +222,7 @@ const SCRIPTS: Record<string, string> = {
   "packages/core/test/containment/corrections.test.ts": "children that run the cage; no edition",
   "packages/core/test/containment/replace.test.ts": "children that run the cage; no edition",
   "packages/core/test/containment/replace-platform.test.ts": "children that run the cage; no edition",
+  "packages/core/test/containment/kernel-fs.test.ts": "a child that opens procfs network tables in a loop (R2-1); no edition",
   "packages/core/test/containment/systemd-real.test.ts": "a child that opens the audit store; no edition",
   "packages/core/test/audit/writeback-real.test.ts": "a Python reader of the log; no edition",
   "packages/core/test/release/tree.ts": "the release tree fixtures' file contents, hashed, never run",
