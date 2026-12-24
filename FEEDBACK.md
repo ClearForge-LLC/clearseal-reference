@@ -641,3 +641,10 @@ Found, not taken:
 - A fallback restart note ("how it ended is unknown") is unreachable today. Removing it needs a narrower key type.
 
 Reduction pass (diff): ±0 net · 1 duplicate removed · 0 dead paths removed · 1 protected kept · 3 findings above.
+
+Gates, on the build host before the push:
+- **Full check:** `node scripts/check.mjs`, 25 steps, each exit 0. 2,349 tests passed, with 10 declared skips.
+- **Coverage gate:** passes.
+- **Leak gate:** `--tree` and `--history` both clean.
+- **Identifier scan:** over the changed files and messages, its only hits are JWT algorithm names in pre-existing row titles.
+- **Commits:** all authored by the bot.
