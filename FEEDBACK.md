@@ -446,3 +446,68 @@ stopped or restarted. Every full check and every deletion row naming that file o
 earlier ones. Not changed here (outside R1's scope, and it checks SYS-5 against the real program); **a decision for the
 architect**: gate it as `systemd-real.test.ts` is (CI only, `CLEARSEAL_SYSTEMD_TESTS=1`), or keep it. `systemd-real.test.ts`,
 which starts and restarts a transient unit it made, is skipped as declared on the build host and runs only in CI.
+
+## 11. Fix round R2 (the external re-test of R1, on `0edf985`)
+
+No Critical or High. Every fix has a test that is red on `b1c09fa` and a deletion row for each guard. Wherever a test can
+use existing exports, it does, so that it fails on `b1c09fa` by assertion rather than at import.
+
+### 11.1 Plan
+
+Measured first, on the build host, before planning:
+- **The procfs quirk is real here.** A second open of `/proc/self/net/dev` or `/proc/net/udp` makes the kernel name the
+  first descriptor `… (deleted)`; `/proc/loadavg` does not. Both descriptors and the name keep the same device and inode.
+- **`statfs` of `/proc/self/fd/N` reports the held file's own file system**, the descriptor the kernel calls deleted
+  included: procfs `0x9fa0`, sysfs, cgroup2, devpts, ext4 for a tree file, tmpfs for a scratch file.
+- **devtmpfs reports tmpfs's magic** (`/dev` reports the same type as `/tmp` and `/run`), so no type check can tell it
+  apart.
+
+The items:
+
+- **R2-1 (Medium), the cause.** On Linux each open, replace and listing resolves the real path and its device and inode
+  before it opens. After the open, a kernel name ending ` (deleted)` is still refused, as CNT-1 says, unless `statfs` of
+  the descriptor says procfs. The test is the descriptor's file system type, never a path prefix: `/proc/<pid>/cwd`, `root`
+  and `fd` lead off procfs and keep CNT-1's check. On procfs the descriptor is judged by its device and inode against
+  that pre-open real path, which must be inside the root. There is no retry.
+  Tests: two overlapping opens, and a child looping opens of the test's own `/proc/<pid>/net/*` while the cage reads, each
+  printing the kernel names it saw, so a green row can be diagnosed.
+- **R2-2 (Medium), the cause.** After every open and listing, `statfs` the descriptor (through its `/proc/self/fd` link)
+  and refuse procfs, sysfs, debugfs, securityfs, tracefs, cgroup and cgroup2, configfs, bpf, pstore, efivarfs, devpts,
+  mqueue, binfmt_misc, nsfs, fusectl and the security modules' file systems.
+  - **Exception:** only where the root that holds the descriptor's real path names one of `/proc`, `/sys` or `/dev`. The
+    root is judged alone, never by any other root in the domain.
+  - **Fails closed:** a `statfs` that fails is a refusal.
+  - **devtmpfs:** a stated limit, since its device nodes are already refused as files that are not regular.
+  - **Tests:** a mount-free test through a seam for the file system type in the cage's effects, which is what the deletion
+    row runs. Then a real bind mount of `/proc`, a link to it, and procfs mounted below the root, in CI's namespace step
+    beside the hidepid test. `CLEARSEAL_MUST_RUN` names both files, the step check is updated, and the namespace file is
+    unlisted, as the hidepid test is.
+- **R2-3 (Low).** Start is refused when the listener's notifier is stderr and any served entry pins an `svc:` unit. It
+  needs neither the terminal check nor the cgroup, and it comes after SYS-23 and before the registry is built.
+  - APR-40 and SYS-23 stay.
+  - The own-unit test's "another unit" case moves to the webhook notifier, so it is not masked.
+  - §10.6's "APR-40 closes the flow alone in each" is corrected: a recorded pseudo-terminal with a blinded SYS-23 passed
+    both.
+- **R2-4 (Low).** Once a restart's `started` row is written, it never ends as `refused`. Kept per invocation:
+  - **A systemctl restart that exits non-zero** ends with a new outcome, `failed`. The tool answers that the restart ran
+    and failed, with the state read after it.
+  - **A restart that is revoked, signalled, or ended by its limit or the output cap** ends `issued`, with its reason.
+  - **The show before the restart** stays `refused` on any error; it gets a row.
+  - Every reader of the outcome is checked for the new value.
+- **R2-5 (Low).** `network.summary` gets one time budget per call across its four tables, checked between reads, on an
+  injected clock. Past it, the tool answers what it counted with `complete: false`. The byte bound stays, and reaching it
+  also answers `complete: false` rather than refusing. `disk.mounts`, which reads through the same function, answers the
+  same way: a scope note, the same class. Descriptions and pinned hashes are checked.
+- **R2-6 (Low).** Each restart note names its reason (its limit, a signal, the output cap, the call ending). A note names
+  `service.status` only when that tool serves the unit.
+- **Info.** I1: `HOSTLINUX_ROOT` also refuses default-ignorable code points, U+2800, and every space separator but
+  U+0020. I2: mountinfo is split on single spaces after ` - `, so an empty source stays empty. I3: SYS-7's restart timing
+  is brought up to date.
+- **R2-7 (the architect's ruling).** `systemd.test.ts`'s real-`systemctl` test runs only where `CLEARSEAL_SYSTEMD_TESTS=1`
+  (CI), with a declared skip elsewhere, and the CI job's `CLEARSEAL_MUST_RUN` names the file.
+  - Rows naming that test are checked.
+  - **The proof:** the whole suite traced on the build host, with no run of the real `systemctl` or `journalctl` and no
+    connect to the manager's sockets.
+  - The binding's open (stats only, §10.9) is unchanged.
+
+Cage, start and binding edits stay single-threaded. The change review runs before the outcome.
