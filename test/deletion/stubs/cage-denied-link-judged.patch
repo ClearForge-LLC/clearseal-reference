@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -528,7 +528,7 @@
+     const below = parts[i];
+     if (below === undefined) return real;
+     try {
+-      if (typeOfMode(lstatOwn(joinOwn(real, below)).mode) === "symlink") return undefined;
++      if (typeOfMode(lstatOwn(joinOwn(real, below)).mode) === "symlink" && below === "") return undefined;
+     } catch (err) {
+       // Denied at the ancestor's own search permission: nothing below it is reached, a link no more than a file.
+       const code = (err as { code?: unknown } | null)?.code;

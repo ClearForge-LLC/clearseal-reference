@@ -1,8 +1,6 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index e0b1fe4..8edcf7d 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -181,7 +181,7 @@ function flagsFor(mode: string): number | undefined {
+@@ -387,7 +387,7 @@
    if (typeof mode !== "string" || !Object.hasOwn(table, mode)) return undefined;
    const flags = table[mode];
    if (flags === undefined) return undefined;
@@ -11,12 +9,12 @@ index e0b1fe4..8edcf7d 100644
  }
  
  const DEFAULT_EFFECTS: CageEffects = {
-@@ -416,7 +416,7 @@ export class RecordingCage implements Cage {
+@@ -996,7 +996,7 @@
      const flags = flagsFor(mode);
      // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
      const modeAllowed = !this.#readOnly || isReadOnlyMode(mode);
--    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#inside(resolveReal(normalized));
-+    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && this.#inside(resolveReal(normalized));
+-    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#reachesInside(normalized, isReadOnlyMode(mode));
++    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && this.#reachesInside(normalized, isReadOnlyMode(mode));
      // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
      // it, and the record names what it is.
      this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });

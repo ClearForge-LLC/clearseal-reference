@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -91,7 +91,7 @@
+ // SYS-24 (CSR-WO-3000 R1-5): a restart (the show before it, 10 s, and systemctl restart, 8 s) and the show a tool reads
+ // after it (10 s) end inside the call's handler limit (30 s), so a slow restart is the binding's own timeout, recorded
+ // as issued, never the call's end.
+-export const SERVICE_TIMEOUT_MS: Readonly<Record<ServiceOperation, number>> = Object.freeze({ show: 10_000, restart: 8_000, journal: 15_000 });
++export const SERVICE_TIMEOUT_MS: Readonly<Record<ServiceOperation, number>> = Object.freeze({ show: 10_000, restart: 60_000, journal: 15_000 });
+ export const SERVICE_OUTPUT_CAP: Readonly<Record<ServiceOperation, number>> = Object.freeze({ show: 16 * 1024, restart: 16 * 1024, journal: 1024 * 1024 });
+ 
+ /** The child's whole environment (SYS-5): untranslated messages, nothing inherited. Measured: both programs run

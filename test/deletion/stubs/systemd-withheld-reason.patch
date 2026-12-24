@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -393,7 +393,7 @@
-         // reported as a recorded one, and nothing escapes as an unhandled rejection.
-         const refused = (err: unknown): void => {
+@@ -403,7 +403,7 @@
            try {
--            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed" });
-+            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason: err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : "spawn-failed" });
+             // SYS-24: a restart systemctl ran and its limit or a signal ended is recorded as issued: systemd queued its
+             // job, and stopping systemctl does not take the job back.
+-            const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
++            const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : "spawn-failed";
+             onCall?.({ op, unit, phase: "ended", outcome: err instanceof ServiceRefusal && err.issued ? "issued" : "refused", reason });
            } catch (hookErr) {
              reject(handedError(hookErr));
-             return;

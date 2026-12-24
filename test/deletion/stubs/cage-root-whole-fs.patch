@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -557,7 +557,7 @@
+  */
+ export function realRoot(root: string): string {
+   const real = resolveReal(root);
+-  if ((process.platform === "win32" ? win32.parse(real).root : "/") === real) {
++  if ((process.platform === "win32" ? win32.parse(real).root : "/") === real && real === "") {
+     throw new KernelRootRefused(`the fs: root ${root} resolves to ${real}, the whole file system, which no root may be (CNT-17)`);
+   }
+   if (process.platform !== "win32" && KERNEL_FS.some((k) => within(real, k)) && !KERNEL_FS.some((k) => within(root, k))) {

@@ -38,5 +38,9 @@
   {
     "path": "packages/core/test/audit/tmpfs-real.test.ts",
     "reason": "CSR-WO-3003 R5 (AU-20): needs a small tmpfs, which only CI's test job mounts; on the deletion runners it skips as declared, so a stub could never turn it red there. The control it proves is utf8-complete-lines's, whose tests in journal.test.ts are red under that stub"
+  },
+  {
+    "path": "packages/host-linux/test/hidepid-real.test.ts",
+    "reason": "CNT-16 on a real /proc mounted hidepid=1: its case runs only in the CI test job's private namespace (CLEARSEAL_HIDEPID=1, required there by CLEARSEAL_MUST_RUN) and is skipped in the deletion copy, so no row can name it; CNT-16's rows name packages/core/test/containment/denied.test.ts"
   }
 ]

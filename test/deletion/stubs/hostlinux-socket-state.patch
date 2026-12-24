@@ -1,10 +1,10 @@
 --- a/packages/host-linux/src/network.ts
 +++ b/packages/host-linux/src/network.ts
-@@ -91,7 +91,6 @@
-   for (const line of linesOf(text).slice(1)) {
-     // sl, local_address, rem_address, st, tx_queue:rx_queue, tr:tm->when, retrnsmt, uid, ...
-     const f = fieldsOf(line);
--    if (f[3] !== state) continue;
-     const [address, port] = (f[1] ?? "").split(":");
-     sockets.push({ proto, address: addressOf(address ?? ""), port: hexValue(port, "a port"), uid: decimal(f[7], "a uid") });
-   }
+@@ -99,7 +99,6 @@
+ export function socketOf(line: string, proto: string, state: string): Socket | undefined {
+   // sl, local_address, rem_address, st, tx_queue:rx_queue, tr:tm->when, retrnsmt, uid, ...
+   const f = fieldsOf(line);
+-  if (f[3] !== state) return undefined;
+   const [address, port] = (f[1] ?? "").split(":");
+   return { proto, address: addressOf(address ?? ""), port: hexValue(port, "a port"), uid: decimal(f[7], "a uid") };
+ }

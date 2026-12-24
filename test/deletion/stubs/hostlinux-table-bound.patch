@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -95,7 +95,7 @@
+       const { bytesRead } = await handle.read(buf, 0, buf.length, null);
+       if (bytesRead === 0) break;
+       total += bytesRead;
+-      if (total > max) throw new TableTooLarge(`${path} is larger than ${String(max)} bytes`);
++      if (total > max && max < 0) throw new TableTooLarge(`${path} is larger than ${String(max)} bytes`);
+       const lines = (rest + decoder.decode(buf.subarray(0, bytesRead), { stream: true })).split("\n");
+       rest = lines.pop() ?? "";
+       for (const line of lines) if (line !== "") onLine(line);

@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -114,7 +114,7 @@
+  */
+ export function fitting<T>(items: readonly T[], max: number, shape: (kept: readonly T[]) => unknown): Answer {
+   const fits = (n: number): boolean => Buffer.byteLength(JSON.stringify(JSON.stringify(shape(items.slice(0, n)))), "utf8") <= MAX_TEXT_BYTES;
+-  let lo = 0;
++  let lo = items.length < max ? items.length : max;
+   let hi = items.length < max ? items.length : max;
+   while (lo < hi) {
+     const mid = (lo + hi + 1) >> 1;

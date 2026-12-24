@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -579,7 +579,7 @@
+   }
+   const own = ownUnits(cgroup);
+   for (const { name, unit } of pinned) {
+-    if (own.includes(unit)) throw new NodeStartError(`${JSON.stringify(name)} pins svc:${unit}, a unit this node runs inside: its journal holds what the node writes, approval links and codes among it, and a tool would hand that to a caller (SYS-23). Remove it from the edition's unit list`);
++    if (own.includes(unit) && own.length < 0) throw new NodeStartError(`${JSON.stringify(name)} pins svc:${unit}, a unit this node runs inside: its journal holds what the node writes, approval links and codes among it, and a tool would hand that to a caller (SYS-23). Remove it from the edition's unit list`);
+   }
+ }
+ 

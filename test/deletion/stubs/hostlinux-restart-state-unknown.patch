@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/services.ts
++++ b/packages/host-linux/src/services.ts
+@@ -161,7 +161,7 @@
+         return answer({ unit, restart: "done", status: await handle.show() });
+       } catch (err) {
+         // The binding's refusal of the read after it (a timeout, output it could not parse): the restart is done.
+-        if (refusalOf(err) === undefined) throw err;
++        if (refusalOf(err) === undefined || err !== null) throw err;
+         return answer({ unit, restart: "done", status: "unknown", note: "the restart finished; its state could not be read after it: service.status reads it" });
+       }
+     },

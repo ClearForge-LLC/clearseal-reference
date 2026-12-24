@@ -1,13 +1,11 @@
-diff --git a/packages/core/src/containment/cage.ts b/packages/core/src/containment/cage.ts
-index d664e63..7e5a84a 100644
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -610,14 +610,14 @@ export class RecordingCage implements Cage {
+@@ -1506,14 +1506,14 @@
          // Nothing there: the read below reports it, as an open's does.
        }
      }
--    const permitted = normalized !== undefined && !leafIsLink && this.#inside(resolveReal(normalized));
-+    const permitted = normalized !== undefined && this.#inside(resolveReal(normalized));
+-    const permitted = normalized !== undefined && !leafIsLink && this.#reachesInside(normalized, true);
++    const permitted = normalized !== undefined && this.#reachesInside(normalized, true);
      this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
      const dir = normalized ?? path;
      let held: FileHandle | undefined;

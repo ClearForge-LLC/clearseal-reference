@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/services.ts
++++ b/packages/host-linux/src/services.ts
+@@ -123,7 +123,7 @@
+         logged = await (await handleOf(ctx.cage, unit)).journal({ lines, sinceSeconds });
+       } catch (err) {
+         // R1-6: more than the binding reads of one journal call (1 MiB) is the tool's refusal, naming the fix.
+-        if (refusalOf(err)?.reason === "output-cap") return refusal(`The journal of ${unit} for these bounds is larger than one read may be (1 MiB): ask for fewer lines or a shorter span.`);
++        if (refusalOf(err)?.reason === null) return refusal(`The journal of ${unit} for these bounds is larger than one read may be (1 MiB): ask for fewer lines or a shorter span.`);
+         throw err;
+       }
+       return answer({ unit, lines: logged }, "ask for fewer lines or a shorter span");

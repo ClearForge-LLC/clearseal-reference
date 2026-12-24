@@ -20714,6 +20714,330 @@
       "mustFail": [
         "a root in /proc, /sys or /dev refuses start: the file tools would reach what the /proc tools are fenced from"
       ]
+    },
+    {
+      "id": "approval-stderr-terminal-only",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3000 R1-1, APR-40: with the listener backend, the stderr notifier is refused at start unless standard error is an interactive terminal, so no approval link or code is written where a tool can read it back (the stub drops the check)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/approval-stderr-terminal-only.patch",
+      "tests": [
+        "packages/core/test/approval/terminal.test.ts"
+      ],
+      "mustFail": [
+        "standard error a regular file: start is refused, naming the webhook notifier, and the file holds no link",
+        "standard error a Unix stream socket, as the service manager's journal stream is: start is refused",
+        "standard error a FIFO: start is refused"
+      ]
+    },
+    {
+      "id": "node-own-unit-refused",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-1, SYS-23: a pinned svc: unit that the node runs inside, read from its control group, refuses start, since its journal holds what the node writes (the stub drops the match)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-own-unit-refused.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "the node's own unit pinned: start is refused, though standard error is a terminal (the lock stands alone)",
+        "a unit the node runs below is refused as well: a delegated sub-group, and a user manager above it"
+      ]
+    },
+    {
+      "id": "node-own-unit-unreadable",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-1, SYS-23: a control group that cannot be read, other than absent, refuses start where a svc: unit is pinned (the stub lets any read error pass)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-own-unit-unreadable.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "another unit pinned: SYS-23 does not refuse; a control group that cannot be read refuses start; with no svc: entry it is never read"
+      ]
+    },
+    {
+      "id": "cage-denied-is-kernels",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-2, CNT-16: on Linux a path inside a root that the process may not search answers the kernel's permission error, not a containment refusal (the stub refuses it as before)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-denied-is-kernels.patch",
+      "tests": [
+        "packages/core/test/containment/denied.test.ts"
+      ],
+      "mustFail": [
+        "an open and a listing below a directory without search permission inside the root answer EACCES; nothing is refused"
+      ]
+    },
+    {
+      "id": "cage-denied-link-judged",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-2, CNT-16: a link just below the deepest ancestor that resolves is judged by where it leads, so one into a directory the process may not search is refused (the stub lets it through)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-denied-link-judged.patch",
+      "tests": [
+        "packages/core/test/containment/denied.test.ts"
+      ],
+      "mustFail": [
+        "a link inside the root to an outside directory without search permission is still refused, by the cage, and a write below a denied directory"
+      ]
+    },
+    {
+      "id": "cage-denied-reads-only",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-2, CNT-16: only a read-mode open or a listing below a denied directory goes on to the kernel; a write-mode open is refused, since it creates its file before the checks after the open (the stub lets writes through)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-denied-reads-only.patch",
+      "tests": [
+        "packages/core/test/containment/denied.test.ts"
+      ],
+      "mustFail": [
+        "a link inside the root to an outside directory without search permission is still refused, by the cage, and a write below a denied directory"
+      ]
+    },
+    {
+      "id": "node-own-unit-unescaped",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-1, SYS-23: a control-group component is compared after removing systemd's one-underscore escape, so a unit such as io.x.service is matched (the stub compares the escaped name)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-own-unit-unescaped.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "a unit the node runs below is refused as well: a delegated sub-group, and a user manager above it"
+      ]
+    },
+    {
+      "id": "cage-root-real-kernel",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-3, CNT-17: an fs: root whose real path is in /proc, /sys or /dev while its spelling is not refuses start (the stub drops the check)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-root-real-kernel.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-root.test.ts",
+        "packages/core/test/node/operator-files.test.ts"
+      ],
+      "mustFail": [
+        "a root that is a link into /proc or to /, or lies below one, is refused by the factory and by a cage; one naming a /proc file stays",
+        "CNT-17 (CSR-WO-3000 R1-3): a root that is a link into /proc, or to /, refuses start, naming the root and where it leads"
+      ]
+    },
+    {
+      "id": "cage-root-whole-fs",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-3, CNT-17: an fs: root whose real path is the whole file system refuses start (the stub drops the check)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-root-whole-fs.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-root.test.ts",
+        "packages/core/test/node/operator-files.test.ts"
+      ],
+      "mustFail": [
+        "a root that is a link into /proc or to /, or lies below one, is refused by the factory and by a cage; one naming a /proc file stays",
+        "CNT-17 (CSR-WO-3000 R1-3): a root that is a link into /proc, or to /, refuses start, naming the root and where it leads"
+      ]
+    },
+    {
+      "id": "systemd-restart-issued-row",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-5, SYS-24: a restart systemctl ran and its limit ended is recorded issued, never refused (the stub records it refused)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-issued-row.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R1-5: a restart past the binding's limit answers issued, state unknown, and its row says issued, never refused"
+      ]
+    },
+    {
+      "id": "systemd-pre-show-not-issuing",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-5, SYS-24: only systemctl restart itself is issuing one; the show before it is not (the stub marks the show issuing too)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-pre-show-not-issuing.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R1-5: a show before the restart that outlasts its limit restarts nothing, and is a refusal, never issued"
+      ]
+    },
+    {
+      "id": "systemd-pre-show-own-limit",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-5, SYS-24: the show before a restart runs within the show's limit (the stub gives it the restart's)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-pre-show-own-limit.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R1-5: a show before the restart that outlasts its limit restarts nothing, and is a refusal, never issued"
+      ]
+    },
+    {
+      "id": "systemd-restart-within-handler",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-5, SYS-24: a restart and the shows around it end within the call's handler limit, so a slow one is reported issued, never ended by the call's timeout (the stub restores the 60 s restart limit)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-within-handler.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R1-5: a restart and the shows around it fit within the call's handler limit"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-untrusted",
+      "section8": "Four-rung ladder, orthogonal untrusted flag, Rule-of-Two",
+      "control": "CSR-WO-3000 R1-4: service.restart is untrusted-input-facing, so Rule-of-Two makes each restart a person's decision, never a delegate's, and no window covers it (the stub tags it otherwise)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-untrusted.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts",
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "R1-4: a restart is a person's decision: its tag is Rule-of-Two, so a delegate never decides it (APR-6) and no window covers it (WIN-1)",
+        "each tool's class, flags and domain: single-file /proc roots, the fenced root, and each unit list as its tools' svc: domain, every domain in canonical order"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-issued-answer",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-5: a restart the binding reports issued answers issued, state unknown, never a failure (the stub fails it)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-issued-answer.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R1-5: a restart past the binding's limit answers issued, state unknown, and its row says issued, never refused"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-state-unknown",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1-5: a restart done whose state cannot be read after it answers done, state unknown, never a failure (the stub fails it)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-state-unknown.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R1-5: a restart done whose state cannot be read after it answers done, state unknown, never failed"
+      ]
+    },
+    {
+      "id": "hostlinux-journal-cap-refusal",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000 R1-6: a journal over the binding's cap for one read is the tool's refusal naming the fix, never an opaque failure (the stub lets the binding's error through)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-journal-cap-refusal.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "R1-6: a journal larger than the binding reads in one call (1 MiB) is the tool's refusal, naming the fix"
+      ]
+    },
+    {
+      "id": "hostlinux-table-streamed",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000 R1-6: a kernel table is read line by line, so a socket table larger than one read is counted, not a failed call (the stub restores the one-read bound)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-table-streamed.patch",
+      "tests": [
+        "packages/host-linux/test/large-tables.test.ts"
+      ],
+      "mustFail": [
+        "network.summary counts a udp table larger than one read (4 MiB), keeping the first sockets it reports"
+      ]
+    },
+    {
+      "id": "hostlinux-table-bound",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000 R1-6: a table read line by line is still bounded in all, and refused past it by name (the stub drops the bound)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-table-bound.patch",
+      "tests": [
+        "packages/host-linux/test/large-tables.test.ts"
+      ],
+      "mustFail": [
+        "a table past every bound is refused by name, and lines split across reads are whole"
+      ]
+    },
+    {
+      "id": "hostlinux-summary-fits",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3000 R1-6: a summary that takes no argument answers the most whole entries that fit in a result, with the total, never 'ask for less' (the stub keeps them all)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-summary-fits.patch",
+      "tests": [
+        "packages/host-linux/test/large-tables.test.ts"
+      ],
+      "mustFail": [
+        "disk.mounts with long mount points answers the most whole mounts that fit, and the total, never 'ask for less'"
+      ]
+    },
+    {
+      "id": "hostlinux-root-unseen",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R1 Info: HOSTLINUX_ROOT refuses a control, format or separator character, so the root an operator reviews is the root pinned (the stub drops the check)",
+      "touches": [
+        "packages/host-linux/src/config.ts"
+      ],
+      "stub": "stubs/hostlinux-root-unseen.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "R1 Info: a root with a character a reader would not see (C1, a bidirectional control, a separator) refuses start, by its code point"
+      ]
     }
   ]
 }

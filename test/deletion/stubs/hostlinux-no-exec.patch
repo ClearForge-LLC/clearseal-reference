@@ -1,11 +1,11 @@
 --- a/packages/host-linux/src/services.ts
 +++ b/packages/host-linux/src/services.ts
-@@ -125,7 +125,7 @@
-     description: "Restarts one systemd service on the operator's restart list, then reports its state. Each restart waits for a person's approval (or a window the operator opened). Any other unit is refused before anything runs.",
+@@ -138,7 +138,7 @@
+     description: "Restarts one systemd service on the operator's restart list, then reports its state, or that the restart was issued and its state is not yet known. Each restart waits for a person's approval; no window covers it. Any other unit is refused before anything runs.",
      inputSchema: { type: "object", properties: { unit: unitSchema(units, "units the operator lets this node restart") }, required: ["unit"], additionalProperties: false },
      capability: {
 -      capability_class: "state_change",
 +      capability_class: "arbitrary_exec",
-       untrusted_input_facing: false,
+       untrusted_input_facing: true,
        scope: "services",
        privacy_sensitive: false,
