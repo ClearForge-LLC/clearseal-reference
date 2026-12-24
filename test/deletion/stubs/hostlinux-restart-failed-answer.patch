@@ -5,7 +5,7 @@
          if (ran?.issued !== true) throw err;
          if (ran.reason !== "exit") return answer({ unit, restart: "issued", status: "unknown", note: `${ENDED[String(ran.reason)] ?? "systemctl restart ran and how it ended is unknown"}; systemd may still be restarting the unit${reads}` });
 -        restart = "failed";
-+        throw err;
++        restart = ran.reason === "exit" ? "done" : "failed";
        }
        const how = restart === "failed" ? "the restart ran and failed (systemctl restart exited non-zero)" : "the restart finished";
        try {

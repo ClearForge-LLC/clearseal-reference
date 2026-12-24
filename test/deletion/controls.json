@@ -21058,7 +21058,7 @@
     {
       "id": "cage-procfs-same-file",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3000 R2-1, CNT-1: on procfs the descriptor held must be the file resolved before the open, by device and inode (the stub drops the comparison)",
+      "control": "CSR-WO-3000 R2-1, CNT-1: on procfs the descriptor held must be the file resolved before the open, by device and inode and, as a second layer, by the kernel's name for it (the stub drops both)",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
@@ -21089,7 +21089,7 @@
     {
       "id": "cage-kernel-fs-own-root",
       "section8": "containment_domain as a sink set; exec refused a domain",
-      "control": "CSR-WO-3000 R2-2, CNT-18: the root that holds the file is judged alone, never another root of the domain that names /proc (the stub takes any root)",
+      "control": "CSR-WO-3000 R2-2, CNT-18: only a root that holds the file can exempt it, never another root of the domain that names /proc (the stub takes any root)",
       "touches": [
         "packages/core/src/containment/cage.ts"
       ],
@@ -21268,6 +21268,21 @@
       ],
       "mustFail": [
         "disk: mount point with the kernel's escapes kept, type, source, read-only"
+      ]
+    },
+    {
+      "id": "cage-kernel-root-real",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3000 R2-2, CNT-18 (change review): a root exempts a kernel file system only where it names /proc, /sys or /dev by its real path as well as its spelling, so /proc/self/root/... exempts nothing (the stub reads the spelling alone)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-kernel-root-real.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "the root holding the file is judged, not another root that names /proc; a type that cannot be read refuses"
       ]
     }
   ]

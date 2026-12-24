@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1356,7 +1356,7 @@
+@@ -1363,7 +1363,7 @@
+       if (held.dev !== named.dev || held.ino !== named.ino) return false;
      }
-     const root = this.#rootHolding(real);
-     if (root === undefined) return false;
--    return !KERNEL_FS_TYPES.has(type) || KERNEL_FS.some((k) => within(root, k));
+     if (!this.#inside(real)) return false;
+-    return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real);
 +    return !KERNEL_FS_TYPES.has(type) || KERNEL_FS.length > 0;
    }
  
-   /** The pinned spelling of the root whose real path holds `real`, or undefined. */
+   /** CNT-18: whether a root whose real path holds `real` names /proc, /sys or /dev both as pinned and by its real path:
