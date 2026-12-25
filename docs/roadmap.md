@@ -395,8 +395,9 @@ outside review (the gate, 2026-12-20).
   a handler (primitives, frozen plain records, byte copies), the lockdown's deletions of Node's non-copying
   asynchronous paths with a fail-closed global inventory, and an append written as one write. Its stated limit:
   installed edition code is trusted code (`SECURITY.md`, `architecture.md` §4).
-- `CSR-WO-3000` — (written 2026-12-16; stopped 2026-12-17 at its flag-and-stop, PR #161; amended the same day and again
-  2026-12-23 for what `-3004` and `-3004a` changed; built on
+- `CSR-WO-3000` — (built, merged `9ca0e3e` 2026-12-24, PR #161, after an external red team, two fix rounds and two
+  re-tests; written 2026-12-16; stopped 2026-12-17 at its flag-and-stop; amended the same day and again 2026-12-23;
+  built on
   `-3003`) the tool set: status, journal, processes, disk and network summaries, file
   operations fenced to a configured root (real-path resolution, beneath-only, no final symlink
   follow — a symlink escape is a required negative test), service restarts bounded to a declared
@@ -421,7 +422,7 @@ outside review (the gate, 2026-12-20).
   The install script installs from the lockfile only, refuses on an extraneous or missing package,
   and prints the installed bill-of-materials digest; `/health` reports it (`architecture.md` §5,
   *Dependencies*).
-- `CSR-WO-3002` — spike, then build: the per-process cage fixture — service-manager sandboxing
+- `CSR-WO-3002` — (written 2026-12-25; fires on the gate's go) spike, then build: the per-process cage fixture — service-manager sandboxing
   alone or a namespace tool, decided by measurement — and a fixture tool that attempts egress from
   inside it.
 - `CSR-WO-3005` — (proposed 2026-12-23; placement the gate's call) editions in their own process: each edition runs in
@@ -693,6 +694,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-17 | `-3000` fired first (the gate's word), and stopped at its flag-and-stop (PR #161): six of its ten tools need the core to run a fixed program, list a directory or take settings into its definitions, and the journal cannot be the row store. The gate's rulings: a core-owned systemd binding (G1), the journal as the anchor with §5 and P3's exit clause amended (G2), the `svc:` grammar widened (G3). `-3003` added before `-3000`, which is amended. | The gate, 2026-12-17, relayed with its Allow; `-3000`'s FEEDBACK |
 | 2026-12-20 | `-3003` merged (`c0fdd7c`, PR #163) after an external red team and ten fix rounds. The gate's rulings in that span: the in-process edition class goes to `-3004`, inserted before `-3000`; limits text names a class, never an exploit recipe; a security-critical PR merges once its re-test finds no High or Medium, its Lows going to the next work order; a handle a call opened ends with that call; `main` is frozen and tagged `v0.3.0-rc.1` for an outside review before `-3004` starts. | The gate, 2026-12-18 to 2026-12-20, relayed with its Allow; `-3003`'s FEEDBACK |
 | 2026-12-23 | `-3004` merged (`2030f22`, PR #167, 2026-12-22) and `-3004a` merged (`ec7ec6c`, PR #168) on the gate's rulings. In that span the gate narrowed the stopping rule for the edition class: a High or Medium within reach of a remote caller or an honestly written edition blocks; a finding that needs a deliberately hostile installed edition is a stated limit. `SECURITY.md` states that installed edition code is trusted code. `-3000` amended a second time and next; `-3005` (editions in their own process) proposed after `-3002`. | The gate's rulings of 2026-12-22 and 2026-12-23. |
+| 2026-12-24 | `-3000` merged (`9ca0e3e`, PR #161) on the gate's ruling, after an external red team (one High, two Mediums), fix round R1, a re-test (two Mediums), fix round R2 and a second re-test (no Critical, High or Medium). The gate accepted `process.list`'s `fs:/proc` domain with its reach test (a narrower per-process-status domain is backlog) and confirmed bounded summaries that report their total. `-3000`'s Lows are backlog. The order from here: the gate's next pick between `-6000` (waits on its inputs) and `-3002` (written 2026-12-25). | The gate's rulings of 2026-12-24. |
 
 ## Provenance
 

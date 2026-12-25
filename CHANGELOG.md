@@ -484,6 +484,30 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
+- **CSR-WO-3004a:** copies at the cage's native boundary, frozen plain data back (`-3004`'s thirteenth round as its own
+  work order). Every value the cage hands a handler passes one result gate: primitives, frozen plain records the core
+  built, and byte copies only; a close resolves with nothing. The lockdown deletes Node's non-copying asynchronous
+  paths and fails closed on any global it cannot class, and freezes the stream-handle prototypes and those reachable
+  from the permitted globals. An append on a file opened for append is one native write of at most 1 MiB, so concurrent
+  appends never interleave; a short write fails the call; a close and the call's end wait for every operation in
+  flight; a connection's `read` answers a `Buffer`; a result too large for its envelope is audited as
+  `result-over-cap`. A shard's control-deletion baseline has its own limit. Installed edition code is trusted code:
+  the lockdown is defense in depth, not a trust boundary (`SECURITY.md`).
+- **CSR-WO-3000:** the Linux edition, `@clearseal/host-linux`: host status; network, disk and process summaries;
+  service status, journal reads and restarts for a declared unit allowlist through the core's systemd binding; file
+  read, create-only write and listing fenced to one root. No exec, and every host operation through the core's cage.
+  With it, in the core:
+  - the `stderr` approval notifier starts only when standard error is an interactive terminal (APR-40), and never
+    beside a served entry that pins an `svc:` unit (APR-41); a service install uses the webhook notifier;
+  - a node refuses to start when a pinned `svc:` unit is the unit it runs in, from its control group (SYS-23);
+  - a permission error inside a domain answers as one, not as a containment refusal (CNT-16); a root whose real path
+    lies in `/proc`, `/sys` or `/dev` is refused at start (CNT-17); after every open and listing, a kernel file
+    system type is refused unless the root names one (CNT-18); on procfs a descriptor is judged by device and inode;
+  - a restart is marked when `systemctl` is spawned, so it ends `failed` or `issued`, never `refused`, once it ran
+    (SYS-24); a restart is a person's decision by default;
+  - the test that calls the real `systemctl` runs in CI only.
+  `process.list`'s domain is `fs:/proc`, held by its handler and a reach test to `/proc` and `/proc/<pid>/status`
+  (accepted by the gate); summaries answer at most their bound and report the total (confirmed by the gate).
 - **CSR-WO-3004 R12:** the static rules parse every file of an edition as a module, which is how Node runs it, so a
   file that neither imports nor exports is read as V8 reads it; a committed differential against V8 covers that
   class, and a file the parser cannot read as a module is a finding. The lockdown removes `process` from the global
