@@ -21,8 +21,12 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeo
 const errText = (e) => String(e?.code ?? e?.message ?? e).slice(0, 80);
 
 // ---------------------------------------------------------------- the program inside the cage
-if (MODE === "child") {
-  const t = JSON.parse(Buffer.from(process.argv[3], "base64").toString("utf8"));
+let CHILD_ARG = process.argv[3];
+if (MODE === "child-stdin") {
+  CHILD_ARG = await new Promise((res) => { let b = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", (d) => { b += d; const i = b.indexOf("\n"); if (i >= 0) { process.stdin.pause(); res(b.slice(0, i)); } }); process.stdin.on("end", () => res(b)); });
+}
+if (MODE === "child" || MODE === "child-stdin") {
+  const t = JSON.parse(Buffer.from(CHILD_ARG, "base64").toString("utf8"));
   const r = {};
   process.on("uncaughtException", (e) => { r.uncaught = errText(e); });
   const attempt = async (name, fn) => { try { r[name] = await withTimeout(Promise.resolve().then(fn), 3000); } catch (e) { r[name] = `blocked: ${errText(e)}`; } };
@@ -80,10 +84,9 @@ if (MODE === "child") {
   await attempt("cgroup", () => readFileSync("/proc/self/cgroup", "utf8").trim().slice(0, 120));
   await attempt("cgroup_limits", () => { const cg = readFileSync("/proc/self/cgroup", "utf8").trim().split("::")[1] ?? ""; const rd = (f) => { try { return readFileSync(join("/sys/fs/cgroup", cg, f), "utf8").trim(); } catch (e) { return `? ${errText(e)}`; } }; return { memory_max: rd("memory.max"), memory_swap_max: rd("memory.swap.max"), pids_max: rd("pids.max") }; });
   await attempt("root_write_read", () => { const f = join(t.rootInside, `own-${process.pid}`); writeFileSync(f, t.marker); return readFileSync(f, "utf8") === t.marker ? "works" : "mismatch"; });
-  process.stdout.write(`${JSON.stringify(r)}\n`);
-  process.exit(0);
+  process.stdout.write(`${JSON.stringify(r)}\n`, () => process.exit(0));
 }
-if (MODE === "echo") { // a long-lived child: serialized lines in, the same lines back
+else if (MODE === "echo") { // a long-lived child: serialized lines in, the same lines back
   let buf = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); process.stdout.write(`${JSON.stringify({ echo: JSON.parse(line) })}\n`); } });
@@ -448,6 +451,66 @@ async function parent() {
     sudo(["/usr/bin/rm", "-f", f]);
     return res;
   });
+
+  // ---- run 5: units the operator installs at deploy, so the node needs no grant to start a transient one
+  // (1) A socket-activated template: the node connects to a socket it owns; each connection is one instance, in the full
+  // sandbox, running one fixed program. (2) A fixed template started by a grant that admits verb "start" only.
+  const unitDir = "/etc/systemd/system";
+  const AT = String.fromCharCode(64); // a template's separator, built so no line reads as an address
+  const svcLines = (exec, extra) => ["[Service]", `ExecStart=${exec}`, ...extra, ...sets.full.filter((x) => !x.startsWith("RuntimeMaxSec")), "RuntimeMaxSec=60"].join("\n");
+  const install = (name, text) => spawnSync("/usr/bin/sudo", ["-n", "/usr/bin/tee", `${unitDir}/${name}`], { input: `${text}\n`, encoding: "utf8" }).status;
+  const sockPath = "/run/wo3002-cage.sock";
+  out.deployUnits = {
+    socket: install("wo3002-cage.socket", ["[Socket]", `ListenStream=${sockPath}`, "Accept=yes", `SocketUser=${user}`, "SocketMode=0600", "MaxConnections=8"].join("\n")),
+    service: install(`wo3002-cage${AT}.service`, svcLines(`${node} ${base}/child.mjs child-stdin`, ["StandardInput=socket", "StandardOutput=socket", "StandardError=journal", `User=${user}`])),
+    dynamic: install(`wo3002-cagedyn${AT}.service`, svcLines(`${node} ${base}/child.mjs child-stdin`, ["StandardInput=socket", "StandardOutput=socket", "StandardError=journal", "DynamicUser=yes"])),
+    dynsocket: install("wo3002-cagedyn.socket", ["[Socket]", "ListenStream=/run/wo3002-cagedyn.sock", "Accept=yes", `SocketUser=${user}`, "SocketMode=0600", "MaxConnections=8"].join("\n")),
+    fixed: install(`wo3002-fixed${AT}.service`, ["[Service]", "Type=oneshot", "ExecStart=/usr/bin/id -u", `User=${user}`, "NoNewPrivileges=yes", "PrivateNetwork=yes", "ProtectSystem=strict", "ProtectHome=yes", "RuntimeMaxSec=20"].join("\n")),
+  };
+  sudo(["/usr/bin/systemctl", "daemon-reload"]);
+  out.deployUnits.started = sudo(["/usr/bin/systemctl", "start", "wo3002-cage.socket", "wo3002-cagedyn.socket"]).status;
+  const viaSocket = (path, v) => new Promise((res) => {
+    const t0 = performance.now();
+    const c = connect(path);
+    let so = "";
+    const timer = setTimeout(() => { c.destroy(); res({ error: "timeout", stdout: so, ms: Math.round(performance.now() - t0) }); }, 90_000);
+    c.on("data", (d) => { so += d; });
+    c.on("error", (e) => { clearTimeout(timer); res({ error: errText(e), stdout: so, ms: Math.round(performance.now() - t0) }); });
+    c.on("close", () => { clearTimeout(timer); res({ stdout: so.trim(), ms: Math.round(performance.now() - t0) }); });
+    c.write(`${targets(v)}\n`);
+  });
+  const sockReach = async (path, v) => { const x = await viaSocket(path, v); return { error: x.error, ms: x.ms, child: parseChild({ stdout: x.stdout ?? "", status: null }), hostWrites: hostWrites(v) }; };
+  await cell("reach_e_socket", async () => { out.reach.e_socket = await sockReach(sockPath, "e_socket"); return "see reach.e_socket"; });
+  await cell("reach_e_socket_dynamic", async () => { out.reach.e_socket_dynamic = await sockReach("/run/wo3002-cagedyn.sock", "e_socket_dynamic"); return "see reach.e_socket_dynamic"; });
+  await cell("e_socket_cost", async () => { const ms = []; for (let i = 0; i < 5; i++) ms.push((await viaSocket(sockPath, `e_cost_${i}`)).ms); ms.sort((a, b) => a - b); return { n: 5, median_ms: ms[2], max_ms: ms[4], note: "the whole child record, not /usr/bin/true" }; });
+  await cell("e_socket_other_user", () => { const x = sudo(["-u", "nobody", node, "-e", `const c=require("node:net").connect(${JSON.stringify(sockPath)});c.on("connect",()=>{console.log("connected");c.destroy()});c.on("error",e=>console.log(e.code))`]); return x.stdout || x.stderr; });
+  await cell("e_socket_node_hangs_up", async () => {
+    const c = connect(sockPath);
+    await new Promise((r) => c.once("connect", r));
+    await pause(1500);
+    const inst = sh("/usr/bin/systemctl", ["list-units", "--no-legend", "--plain", `wo3002-cage${AT}*`]).stdout.split("\n").filter(Boolean).length;
+    c.destroy();
+    await pause(2500);
+    const after = sh("/usr/bin/systemctl", ["list-units", "--no-legend", "--plain", "--state=active", `wo3002-cage${AT}*`]).stdout.split("\n").filter(Boolean).length;
+    return { activeInstancesWhileConnected: inst, activeInstancesAfterTheNodeClosed: after, note: "the instance waits on its first stdin line; RuntimeMaxSec bounds it otherwise" };
+  });
+  // The grant on a fixed template, verb "start" only.
+  const vrule = ["polkit.addRule(function(action, subject) {",
+    `  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "${user}" && /^wo3002-fixed${AT}[a-z0-9]+\\.service$/.test(action.lookup("unit") || "") && action.lookup("verb") == "start") { return polkit.Result.YES; }`,
+    "});"].join("\n");
+  const vf = "/etc/polkit-1/rules.d/47-wo3002-verb.rules";
+  out.verbRule = spawnSync("/usr/bin/sudo", ["-n", "/usr/bin/tee", vf], { input: vrule, encoding: "utf8" }).status;
+  await pause(4000);
+  const asUser = (args) => { const x = sh(args[0], args.slice(1)); return { exit: x.status, said: (x.stdout || x.stderr).slice(0, 160) }; };
+  await cell("v_start_template", () => asUser(["/usr/bin/systemctl", "--no-ask-password", "start", "--", `wo3002-fixed${AT}a.service`]));
+  await cell("v_transient_same_name_as_root", () => asUser(["/usr/bin/systemd-run", "--system", "--no-ask-password", "--quiet", "--collect", "--wait", "--pipe", `--unit=wo3002-fixed${AT}b.service`, "--", "/usr/bin/id", "-u"]));
+  await cell("v_transient_unused_instance", () => asUser(["/usr/bin/systemd-run", "--system", "--no-ask-password", "--quiet", "--collect", "--wait", "--pipe", `--unit=wo3002-fixed${AT}zz9.service`, "-p", "User=root", "--", "/usr/bin/id", "-u"]));
+  await cell("v_set_property", () => asUser(["/usr/bin/systemctl", "--no-ask-password", "set-property", "--runtime", "--", `wo3002-fixed${AT}a.service`, "NoNewPrivileges=no"]));
+  await cell("v_stop", () => asUser(["/usr/bin/systemctl", "--no-ask-password", "stop", "--", `wo3002-fixed${AT}a.service`]));
+  await cell("v_set_environment", () => asUser(["/usr/bin/systemctl", "--no-ask-password", "set-environment", "WO3002=1"]));
+  await cell("v_journal_of_start", () => sudo(["/usr/bin/journalctl", "--no-pager", "-o", "cat", "-u", `wo3002-fixed${AT}a.service`, "-n", "3"]).stdout.slice(0, 200));
+  sudo(["/usr/bin/rm", "-f", vf]);
+  sudo(["/usr/bin/systemctl", "stop", "wo3002-cage.socket", "wo3002-cagedyn.socket"]);
 
   victim.kill("SIGKILL");
   for (const s of servers) s.close();
