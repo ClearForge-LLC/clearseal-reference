@@ -20,8 +20,6 @@ export interface DirectiveRow {
   reach?: string[];
   /** Classes the variant must still block (another layer holds them). */
   stays?: string[];
-  /** Report keys the variant only records (a measurement, not yet a claim). */
-  record?: string[];
   /** Report keys whose value must match a pattern (a measured detail the row pins). */
   matches?: Record<string, string>;
   /** The one reason each class in `stays` must be blocked for, when the class allows more than one. */

@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 9cdbfba..db98f64 100644
+index 8f6fd0c..84fc1db 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -208,8 +208,7 @@ export function judgeInterpreter(installed: string, running: string): string[] {
+@@ -210,8 +210,7 @@ export function judgeInterpreter(installed: string, running: string): string[] {
  /** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is a file template: the kernel hands a dump
   *  to a program for a pattern that starts with |, and to a socket for one that starts with @. Returns what is wrong. */
  export function judgeCorePattern(pattern: string | null): string[] {

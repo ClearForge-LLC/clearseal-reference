@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 9cdbfba..d4c0cf0 100644
+index 8f6fd0c..926e1c4 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -176,17 +176,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
+@@ -176,18 +176,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
  export type Account = { line: string } | "none" | "unknown";
  /** CAGE-16: the host has no account named DYNAMIC_USER, or only the dynamic user itself (while a run holds it). */
  export function judgeAccount(user: Account, group: Account): string[] {
@@ -14,7 +14,8 @@ index 9cdbfba..d4c0cf0 100644
 -    const id = /^\d+$/.test(f[2] ?? "") ? Number(f[2]) : Number.NaN;
 -    // systemd's own entry for a dynamic user, while a run holds it: an id in its range, and (for the account) its name.
 -    const dynamic = id >= DYNAMIC_UIDS[0] && id <= DYNAMIC_UIDS[1] && (db === "group" || f[4] === "Dynamic User");
--    if (!dynamic) out.push(`the host has a static ${db} named ${DYNAMIC_USER} (id ${shown(f[2] ?? "")}): systemd would run every run as it, not as a dynamic user`);
+-    // Measured: a static account is what systemd runs every run as; a lone static group makes it start none.
+-    if (!dynamic) out.push(`the host has a static ${db} named ${DYNAMIC_USER} (id ${shown(f[2] ?? "")}): ${db === "account" ? "systemd would run every run as it, not as a dynamic user" : "systemd starts no run while the name exists"}`);
 -  }
 -  return out;
 +  return [];

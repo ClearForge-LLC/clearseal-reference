@@ -184,14 +184,16 @@ export function judgeAccount(user: Account, group: Account): string[] {
     const id = /^\d+$/.test(f[2] ?? "") ? Number(f[2]) : Number.NaN;
     // systemd's own entry for a dynamic user, while a run holds it: an id in its range, and (for the account) its name.
     const dynamic = id >= DYNAMIC_UIDS[0] && id <= DYNAMIC_UIDS[1] && (db === "group" || f[4] === "Dynamic User");
-    if (!dynamic) out.push(`the host has a static ${db} named ${DYNAMIC_USER} (id ${shown(f[2] ?? "")}): systemd would run every run as it, not as a dynamic user`);
+    // Measured: a static account is what systemd runs every run as; a lone static group makes it start none.
+    if (!dynamic) out.push(`the host has a static ${db} named ${DYNAMIC_USER} (id ${shown(f[2] ?? "")}): ${db === "account" ? "systemd would run every run as it, not as a dynamic user" : "systemd starts no run while the name exists"}`);
   }
   return out;
 }
 
 /** CAGE-19: the TIPC protocol module is not loaded on the host. A check here does not stop a later load: blocking
  *  unused protocol modules is an install requirement for -3001. */
-export function judgeTipc(loaded: boolean): string[] {
+export function judgeTipc(loaded: boolean | "unreadable"): string[] {
+  if (loaded === "unreadable") return ["the host's protocol list (/proc/net/protocols) cannot be read: a loaded TIPC module cannot be ruled out"];
   return loaded ? ["the host has the TIPC protocol module loaded (/sys/module/tipc): a run's socketpair(2), which the address-family filter does not see, would get working TIPC sockets; unload it and block it at install"] : [];
 }
 
@@ -404,6 +406,7 @@ function hugePageSizes(): HugePageSize[] | "unreadable" | { absent: string } {
   const dir = "/sys/kernel/mm/hugepages";
   let names: string[];
   try { names = readdirSync(dir); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? { absent: readOr("/proc/filesystems") } : "unreadable"; }
+  if (names.length === 0) return { absent: readOr("/proc/filesystems") };
   return names.map((name) => ({ name, nr: readOr(`${dir}/${name}/nr_hugepages`), overcommit: readOr(`${dir}/${name}/nr_overcommit_hugepages`) }));
 }
 
@@ -456,7 +459,10 @@ function checkHost(): void {
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
-  problems.push(...judgeTipc(lstatOr("/sys/module/tipc") !== "absent"));
+  // The module's directory, or TIPC's row in the protocol list: either says it is loaded, and the list also shows a
+  // built-in TIPC and is there when a view hides /sys/module.
+  const protocols = readOr("/proc/net/protocols");
+  problems.push(...judgeTipc(lstatOr("/sys/module/tipc") !== "absent" || /^TIPC\s/m.test(protocols) ? true : /^protocol\s/m.test(protocols) ? false : "unreadable"));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
   if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
 }

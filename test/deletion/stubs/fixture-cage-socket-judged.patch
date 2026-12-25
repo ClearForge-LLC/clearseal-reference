@@ -1,5 +1,5 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 9cdbfba..40b6a9d 100644
+index 8f6fd0c..69294ad 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
 @@ -80,11 +80,6 @@ export interface SocketFacts {

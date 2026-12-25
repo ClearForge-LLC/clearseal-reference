@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 9cdbfba..eb7f539 100644
+index 8f6fd0c..248360c 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -197,7 +197,7 @@ export function judgeTipc(loaded: boolean): string[] {
+@@ -199,7 +199,7 @@ export function judgeTipc(loaded: boolean | "unreadable"): string[] {
  
  /** CAGE-17: the CI job's set-uid probe copy is not on the host (the paths of it that exist). */
  export function judgeCiOnly(present: string[]): string[] {

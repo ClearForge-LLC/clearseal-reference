@@ -313,6 +313,7 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
   void it("CAGE-19: a host with the TIPC protocol module loaded is refused by name", () => {
     assert.deepEqual(judgeTipc(false), []);
     assert.match(judgeTipc(true).join(), /TIPC protocol module loaded \(\/sys\/module\/tipc\)/);
+    assert.match(judgeTipc("unreadable").join(), /protocol list .* cannot be read/);
   });
 
   void it("every directive row's variant differs from the shipped service by exactly the lines it names", () => {
@@ -325,6 +326,9 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
       const edits = [{ line: row.directive, replace: row.replace }, ...(row.also ?? [])];
       assert.deepEqual(minus(s, v).sort(), edits.map((e) => e.line).sort(), `${row.id}: the lines it takes out`);
       assert.deepEqual(minus(v, s).sort(), edits.flatMap((e) => (e.replace === undefined ? [] : [e.replace])).sort(), `${row.id}: the lines it puts in`);
+      // And every line it leaves keeps its place: the order of the unit's lines matters.
+      const kept = new Set(s.filter((l) => !edits.some((e) => e.line === l)));
+      assert.deepEqual(v.filter((l) => kept.has(l)), s.filter((l) => kept.has(l)), `${row.id}: the lines it leaves, in order`);
     }
   });
 

@@ -1,5 +1,5 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 9cdbfba..923b35b 100644
+index 8f6fd0c..376a219 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
 @@ -152,9 +152,7 @@ export function judgeSocketUnit(f: SocketUnitFacts): string[] {

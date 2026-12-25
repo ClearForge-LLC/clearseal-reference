@@ -14,14 +14,20 @@
 //   euid                      the effective uid (of the set-uid copy)
 //   crash                     end by SIGSEGV with core dumps asked for
 //   hugetlb <MiB> <touch> <ms> map MiB of huge pages (MAP_HUGETLB, no file system), touch each page if asked, hold
-//   socketpair [family ...]   socketpair(2) for AF_INET, AF_VSOCK and AF_TIPC, or for each family number given (stream,
-//                             then datagram): the address-family filter sees socket(2) only
+//   socketpair [family[:protocol] ...]  socketpair(2) for AF_INET, AF_VSOCK and AF_TIPC, or for each family (and
+//                             protocol) given, stream then datagram: the address-family filter sees socket(2) only
 //   mq-create <name>          the host's side: a POSIX message queue that stays until mq-unlink (run by the test, not caged)
 //   mq-unlink <name>
 //   locks <files> <per> <procs> <ms>  in each of procs processes, files memfds, each with per byte-range locks (every
 //                             second byte, highest first, so none merge), then hold: kernel memory a run pins
-//   filters <n> <procs> <ms>  in each of procs processes, n AF_UNIX datagram sockets, each with a 4096-instruction
-//                             classic socket filter, then hold: the host-wide budget for compiled filters
+//   ofdlocks <files> <k> <ms> files memfds, each mapped, given k open-file-description locks, and its descriptor closed
+//                             (the mapping keeps the locks), then hold: locks the descriptor limit does not bound
+//   filters <n> <procs> <ms> [len]  in each of procs processes, n AF_UNIX datagram sockets, each with a 4096-instruction
+//                             classic socket filter of packet-length loads (or a len-instruction one of absolute loads,
+//                             which compile larger),
+//                             then hold: the host-wide budget for compiled filters
+//   sockbuf <pairs> <procs> <ms>  in each of procs processes, pairs AF_UNIX stream socket pairs, the send buffer raised
+//                             and both ends filled unread, then hold: data queued in socket buffers
 //   seccomp <n>               the host's side: install an n-instruction seccomp filter (run by the test, not caged)
 
 #define _GNU_SOURCE
@@ -283,13 +289,63 @@ static void locks_body(int k, long files, long per, long ms) {
   sleep_ms(ms);
 }
 
+static int ofdlocks(long files, long k, long ms) {
+  long held = 0, mapped = 0;
+  int first = 0;
+  for (long f = 0; f < files && !first; f++) {
+    int fd = memfd_create("clearseal-ofd", 0);
+    if (fd < 0) { first = errno; break; }
+    if (ftruncate(fd, 4096) != 0 || mmap(NULL, 4096, PROT_NONE, MAP_SHARED, fd, 0) == MAP_FAILED) { first = errno; close(fd); break; }
+    mapped++;
+    for (long i = k - 1; i >= 0; i--) {
+      struct flock l = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 2 * i, .l_len = 1, .l_pid = 0};
+      if (fcntl(fd, F_OFD_SETLK, &l) != 0) { first = errno; break; }
+      held++;
+    }
+    close(fd);
+  }
+  printf("{\"files\":%ld,\"locks\":%ld,\"error\":\"%s\"}\n", mapped, held, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+  return 0;
+}
+
+static void sockbuf_body(int k, long pairs, long unused, long ms) {
+  (void)unused;
+  nofile_max();
+  static char chunk[65536];
+  long queued = 0, made = 0;
+  int first = 0;
+  for (long p = 0; p < pairs && !first; p++) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0, sv) != 0) { first = errno; break; }
+    made++;
+    for (int e = 0; e < 2; e++) {
+      int big = 1 << 30;
+      setsockopt(sv[e], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
+      for (;;) {
+        ssize_t w = write(sv[e], chunk, sizeof chunk);
+        if (w <= 0) { if (w < 0 && errno != EAGAIN) first = errno; break; }
+        queued += w;
+      }
+    }
+  }
+  printf("{\"proc\":%d,\"pairs\":%ld,\"queued\":%ld,\"error\":\"%s\"}\n", k, made, queued, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
+static int filter_abs = 0; // 0: packet-length loads, 4096 of them; else that many absolute loads
+
 static void filters_body(int k, long n, long unused, long ms) {
   (void)unused;
   nofile_max();
   static struct sock_filter code[4096];
-  for (int i = 0; i < 4095; i++) code[i] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_LEN, 0);
-  code[4095] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, 0xffff);
-  struct sock_fprog prog = {.len = 4096, .filter = code};
+  for (int i = 0; i < 4095; i++) code[i] = filter_abs ? (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 0) : (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_LEN, 0);
+  // Absolute loads compile larger: the longest such filter the socket's option memory (optmem_max) takes is shorter.
+  int len = filter_abs > 0 ? filter_abs : 4096;
+  code[len - 1] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, 0xffff);
+  struct sock_fprog prog = {.len = (unsigned short)len, .filter = code};
   long attached = 0;
   int first = 0;
   for (long i = 0; i < n; i++) {
@@ -348,10 +404,11 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "socketpair")) {
     printf("{");
     for (int i = 2; i < argc; i++) {
-      int fam = atoi(argv[i]), sv[2];
-      int r = socketpair(fam, SOCK_STREAM, 0, sv);
-      if (r != 0 && (errno == EOPNOTSUPP || errno == EPROTONOSUPPORT || errno == ESOCKTNOSUPPORT)) r = socketpair(fam, SOCK_DGRAM, 0, sv);
-      printf("%s\"%d\":\"%s\"", i > 2 ? "," : "", fam, r == 0 ? "ok" : err(errno));
+      char *rest;
+      int fam = (int)strtol(argv[i], &rest, 10), proto = *rest == ':' ? atoi(rest + 1) : 0, sv[2];
+      int r = socketpair(fam, SOCK_STREAM, proto, sv);
+      if (r != 0 && (errno == EOPNOTSUPP || errno == EPROTONOSUPPORT || errno == ESOCKTNOSUPPORT)) r = socketpair(fam, SOCK_DGRAM, proto, sv);
+      printf("%s\"%s\":\"%s\"", i > 2 ? "," : "", argv[i], r == 0 ? "ok" : err(errno));
       if (r == 0) { close(sv[0]); close(sv[1]); }
     }
     printf("}\n");
@@ -360,7 +417,13 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "mq-create") && argc == 3) return mq(argv[2], 1);
   if (!strcmp(op, "mq-unlink") && argc == 3) return mq(argv[2], 0);
   if (!strcmp(op, "locks") && argc == 6) return in_procs(atoi(argv[4]), locks_body, strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[5], NULL, 10));
-  if (!strcmp(op, "filters") && argc == 5) return in_procs(atoi(argv[3]), filters_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "filters") && (argc == 5 || argc == 6)) {
+    filter_abs = argc == 6 ? atoi(argv[5]) : 0;
+    if (filter_abs < 0 || filter_abs > 4096) return 2;
+    return in_procs(atoi(argv[3]), filters_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  }
+  if (!strcmp(op, "ofdlocks") && argc == 5) return ofdlocks(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "sockbuf") && argc == 5) return in_procs(atoi(argv[3]), sockbuf_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "seccomp") && argc == 3) return seccomp_n(atoi(argv[2]));
   if (!strcmp(op, "euid")) { printf("{\"euid\":%d}\n", (int)geteuid()); return 0; }
   if (!strcmp(op, "crash")) {

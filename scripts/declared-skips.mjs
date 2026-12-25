@@ -166,6 +166,7 @@ export const DECLARED_SKIPS = Object.freeze({
       "concurrent runs share one dynamic uid, not the node's, and no more than four run at once, measured",
       "byte-range locks a run holds, through the unit with and without its descriptor limit, measured on the host",
       "classic socket filters two runs hold, and a seccomp filter outside both, with and without the descriptor limit, measured",
+      "data a run queues unread in its Unix socket buffers, measured on the host",
       "a family module the runner does not turn off: unloaded, then a caged socketpair for its family, measured",
       "a lone static group of the dynamic user's name: what systemd runs a run as, measured",
       "a piped core_pattern is refused before any run; under one a caged crash does reach a helper on the host; then the pattern is set to one that is not a pipe",

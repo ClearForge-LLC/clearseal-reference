@@ -1,11 +1,12 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 9cdbfba..c9d91db 100644
+index 8f6fd0c..df8e470 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -192,7 +192,7 @@ export function judgeAccount(user: Account, group: Account): string[] {
+@@ -193,8 +193,7 @@ export function judgeAccount(user: Account, group: Account): string[] {
  /** CAGE-19: the TIPC protocol module is not loaded on the host. A check here does not stop a later load: blocking
   *  unused protocol modules is an install requirement for -3001. */
- export function judgeTipc(loaded: boolean): string[] {
+ export function judgeTipc(loaded: boolean | "unreadable"): string[] {
+-  if (loaded === "unreadable") return ["the host's protocol list (/proc/net/protocols) cannot be read: a loaded TIPC module cannot be ruled out"];
 -  return loaded ? ["the host has the TIPC protocol module loaded (/sys/module/tipc): a run's socketpair(2), which the address-family filter does not see, would get working TIPC sockets; unload it and block it at install"] : [];
 +  return [];
  }

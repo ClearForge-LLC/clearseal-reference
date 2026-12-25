@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 9cdbfba..6b84845 100644
+index 8f6fd0c..96470da 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -223,7 +223,7 @@ export function judgeSystemd(version: string): string[] {
+@@ -225,7 +225,7 @@ export function judgeSystemd(version: string): string[] {
  /** CAGE-13: the host is x86-64 (process.arch x64): the unit's restrictions are measured there only, and some are
   *  partial on other architectures. Returns what is wrong. */
  export function judgeArch(arch: string): string[] {

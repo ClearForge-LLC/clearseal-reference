@@ -454,12 +454,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
     void it("each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
-      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.record !== undefined || r.matches !== undefined)) {
+      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.matches !== undefined)) {
         assertVariant(row);
         reset();
         const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
         t.diagnostic(`${row.id} (${row.directive} deleted): ${JSON.stringify(run)}`);
-        for (const k of row.record ?? []) t.diagnostic(`${row.id} records ${k}: ${JSON.stringify(run.report[k])}`);
         for (const [k, re] of Object.entries(row.matches ?? {})) if (!new RegExp(re).test(String(run.report[k]))) missed.push(`${row.directive} deleted, ${k} was ${JSON.stringify(run.report[k])}, not ${re}`);
         // A row with a root of its own: what systemd made in it, read on the host.
         const own = row.also?.find((e) => e.replace?.startsWith("RootDirectory=") === true)?.replace?.slice("RootDirectory=".length);
@@ -532,7 +531,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         m.memFreeFall = Math.max(m.memFreeFall, free0 - meminfo("MemFree"));
         m.sunreclaimRise = Math.max(m.sunreclaimRise, meminfo("SUnreclaim") - sun0);
         let sum = 0;
-        for (const pid of new Set(prefixes.flatMap((p) => instancePids(p).slice(0, 1)))) { try { sum += Number(readFileSync(`${cgroupOf(pid)}/memory.current`, "utf8")); } catch { /* gone */ } }
+        // Every run's own cgroup once: all the instances' processes, by the cgroup each is in.
+        const groups = new Set<string>();
+        for (const pid of prefixes.flatMap((p) => instancePids(p))) { try { groups.add(cgroupOf(pid)); } catch { /* gone */ } }
+        for (const cg of groups) { try { sum += Number(readFileSync(`${cg}/memory.current`, "utf8")); } catch { /* gone */ } }
         m.charged = Math.max(m.charged, sum);
       };
       const timer = setInterval(take, 100);
@@ -547,10 +549,13 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     void it("byte-range locks a run holds, through the unit with and without its descriptor limit, measured on the host", { skip: PREPARED }, async (t) => {
       // About 0.5 GiB of locks if nothing stops them: within what the runner can spare, and stopped by the run's end.
       const asked = { op: "locks", files: 2000, per: 256, procs: 4, holdMs: 1500 };
-      const resid = { op: "locks", files: 56, per: 2048, procs: 16, holdMs: 1500 };
-      for (const [what, socket, req] of [["without LimitNOFILE", unbounded, asked], ["with LimitNOFILE=64", shipped, asked], ["with LimitNOFILE=64, few descriptors, many locks each", shipped, resid]] as const) {
+      // Open-file-description locks, each file kept by a mapping and its descriptor closed: the limit does not bound
+      // these. About 0.5 GiB of lock objects if nothing stops them.
+      const resid = { op: "ofdlocks", files: 20000, k: 128, holdMs: 1500 };
+      for (const [what, socket, req] of [["without LimitNOFILE", unbounded, asked], ["with LimitNOFILE=64", shipped, asked], ["with LimitNOFILE=64, open-file-description locks on mapped files", shipped, resid]] as const) {
         const r = await kernelSampled(["clearseal-cage", minus("nofile-limit").prefix], () => said(socket, req));
         t.diagnostic(`locks ${what} (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run charged at most ${String(r.charged)} B; it said ${JSON.stringify(r.value)}`);
+        if (socket === shipped && req === asked) assert.equal(JSON.stringify(r.value).match(/\\"error\\":\\"EMFILE\\"/g)?.length, 4, "with the descriptor limit, each process stops at EMFILE");
         await sleep(1000);
       }
     });
@@ -560,35 +565,48 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       t.diagnostic(`a 3000-instruction seccomp filter outside any run, before: ${seccomp()}`);
       const asked = { op: "filters", n: 3000, procs: 1, holdMs: 4000 };
       const resid = { op: "filters", n: 60, procs: 40, holdMs: 4000 };
-      for (const [what, socket, req] of [["without LimitNOFILE", unbounded, asked], ["with LimitNOFILE=64", shipped, asked], ["with LimitNOFILE=64, many processes", shipped, resid]] as const) {
+      // Absolute loads, which compile larger, at four runs at once (MaxConnections): about 0.9 GiB if nothing stops them.
+      const absolute = { op: "filters", n: 60, procs: 24, holdMs: 4000, absLen: 1024 };
+      for (const [what, socket, req, runs] of [["without LimitNOFILE", unbounded, asked, 2], ["with LimitNOFILE=64", shipped, asked, 2], ["with LimitNOFILE=64, many processes", shipped, resid, 2], ["with LimitNOFILE=64, absolute loads, four runs", shipped, absolute, 4]] as const) {
         let outside = "not tried";
         const r = await kernelSampled(["clearseal-cage", minus("nofile-limit").prefix], async () => {
-          const both = Promise.all([said(socket, req), said(socket, req)]);
+          const both = Promise.all(Array.from({ length: runs }, () => said(socket, req)));
           await sleep(3000);
           outside = seccomp();
           return both;
         });
-        t.diagnostic(`filters ${what}, two runs (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the runs charged at most ${String(r.charged)} B; a seccomp filter outside both during the hold: ${outside}; they said ${JSON.stringify(r.value)}`);
+        if (socket === shipped && req === asked) assert.equal(JSON.stringify(r.value).match(/\\"error\\":\\"EMFILE\\"/g)?.length, 2, "with the descriptor limit, each run stops at EMFILE");
+        t.diagnostic(`filters ${what}, ${String(runs)} runs (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the runs charged at most ${String(r.charged)} B; a seccomp filter outside both during the hold: ${outside}; they said ${JSON.stringify(r.value)}`);
         await sleep(1500);
       }
       t.diagnostic(`a 3000-instruction seccomp filter outside any run, after: ${seccomp()}`);
+    });
+
+    void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {
+      t.diagnostic(`net.core.wmem_max: ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}`);
+      // About 0.6 GiB at the runner's default send-buffer ceiling if nothing charges it.
+      const req = { op: "sockbuf", pairs: 30, procs: 24, holdMs: 1500 };
+      const r = await kernelSampled(["clearseal-cage"], () => said(shipped, req));
+      t.diagnostic(`socket buffers (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run charged at most ${String(r.charged)} B; it said ${JSON.stringify(r.value).slice(0, 1500)}`);
     });
   });
 
   void describe("protocol modules and a lone static group", () => {
     void it("a family module the runner does not turn off: unloaded, then a caged socketpair for its family, measured", { skip: PREPARED }, async (t) => {
       // AF_PHONET, AF_CAIF, AF_KCM, AF_QIPCRTR, AF_SMC, AF_MCTP, by family number and module.
-      const families: [number, string][] = [[35, "phonet"], [37, "caif"], [41, "kcm"], [42, "qrtr"], [43, "smc"], [45, "mctp"]];
+      // And by protocol: SCTP over IPv4 and IPv6, and L2TP over IPv4, whose modules the inet family asks for.
+      const families: [string, string][] = [["35", "phonet"], ["37", "caif"], ["41", "kcm"], ["42", "qrtr"], ["43", "smc"], ["45", "mctp"], ["2:132", "sctp"], ["10:132", "sctp"], ["2:115", "l2tp_ip"]];
+      t.diagnostic(`what the host's module loader does for TIPC's family: ${spawnSync("/usr/sbin/modprobe", ["-R", "net-pf-30"], { encoding: "utf8" }).stdout.trim() || "nothing (no alias)"}`);
       const config = spawnSync("/usr/sbin/modprobe", ["-c"], { encoding: "utf8" }).stdout;
       t.diagnostic(`modprobe path: ${readFileSync("/proc/sys/kernel/modprobe", "utf8").trim()}`);
       for (const [fam, mod] of families) {
-        const off = new RegExp(`^(alias net-pf-${String(fam)} off|install ${mod} /bin/(false|true))`, "m").test(config);
+        const off = new RegExp(`^(alias net-pf-${fam.split(":")[0] ?? ""} off|install ${mod} /bin/(false|true))`, "m").test(config);
         const has = spawnSync("/usr/sbin/modinfo", ["-n", mod], { encoding: "utf8" }).status === 0;
         try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* not loaded, or in use */ }
         const before = existsSync(`/sys/module/${mod}`);
         let pairs: unknown;
         try { pairs = readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "pair", hostNs: hostNamespaces(), families: [fam] }))).report; } catch (e) { pairs = String(e).slice(0, 120); }
-        t.diagnostic(`family ${String(fam)} (${mod}): module available ${String(has)}, turned off ${String(off)}; loaded before ${String(before)}, after a caged socketpair ${String(existsSync(`/sys/module/${mod}`))}; it said ${JSON.stringify(pairs)}`);
+        t.diagnostic(`family ${fam} (${mod}): module available ${String(has)}, turned off ${String(off)}; loaded before ${String(before)}, after a caged socketpair ${String(existsSync(`/sys/module/${mod}`))}; it said ${JSON.stringify(pairs)}`);
         try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* recorded above */ }
       }
     });
@@ -605,6 +623,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           if (pid !== undefined) ids = readFileSync(`/proc/${String(pid)}/status`, "utf8").split("\n").filter((l) => /^(Uid|Gid|Groups):/.test(l)).join("; ");
         } catch (e) { ids = `no run: ${String(e).slice(0, 120)}`; }
         t.diagnostic(`with a lone static group ${group}, a run's ids: ${ids}`);
+        assert.match(ids, /^no run/, "systemd starts no run while a lone static group has the name, as CAGE-16's refusal says");
       } finally {
         for (let i = 0; i < 60 && instancePids("clearseal-cage").length > 0; i++) await sleep(250);
         asRoot(["/usr/sbin/groupdel", DYNAMIC_USER]);
@@ -663,7 +682,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         let fifth: string;
         try { fifth = JSON.stringify(readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "spin", hostNs: hostNamespaces(), ms: 10 }))).report); } catch (e) { fifth = `refused: ${String(e).slice(0, 120)}`; }
         t.diagnostic(`with four runs held, a fifth connection: ${fifth}`);
-        assert.match(fifth, /^refused/, "a fifth run at once is not started");
+        assert.match(fifth, /^refused: CageRefusal: the cage's socket refused the connection \(ECONNRESET\)/, "a fifth run at once is not started: the socket closes the connection");
       } finally {
         for (let i = 0; i < 60 && instancePids("clearseal-cage").length > 0 && performance.now() - t0 < (RUNTIME_MAX_SEC + 6) * 1000; i++) await sleep(250);
       }
@@ -688,7 +707,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         const pids = instancePids(minus(row.id).prefix);
         const got = pids[0] === undefined ? "no run" : (limitsOf(pids[0])[file] ?? "unread");
         t.diagnostic(`${row.directive} deleted: ${file} ${got}`);
-        if (want.startsWith("not ") ? got === want.slice(4) || got === "no run" : got !== want) missed.push(`${row.directive} deleted, ${file} read ${got}, not ${want}`);
+        if (want.startsWith("not ") ? got === want.slice(4) || got === "no run" || got === "unread" : got !== want) missed.push(`${row.directive} deleted, ${file} read ${got}, not ${want}`);
       }
       const last = Math.max(...started.map((s) => s.t0));
       await sleep(Math.max(0, last + (RUNTIME_MAX_SEC + 4) * 1000 - performance.now()));

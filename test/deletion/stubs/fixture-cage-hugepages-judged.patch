@@ -1,5 +1,5 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 9cdbfba..9fe215c 100644
+index 8f6fd0c..53d8a3e 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
 @@ -163,9 +163,7 @@ export interface HugePageSize { name: string; nr: string; overcommit: string }
