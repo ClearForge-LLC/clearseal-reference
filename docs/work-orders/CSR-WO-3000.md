@@ -1,6 +1,6 @@
 # CSR-WO-3000 — The Linux host edition's tool set
 
-> **Status: written; stopped 2026-12-17 (PR #161); amended the same day, fireable once `CSR-WO-3003` merges.** P3's first build, in the order the gate set on 2026-12-16 (`-6000` → `-3000` → `-6001` →
+> **Status: merged `9ca0e3e` (PR #161, 2026-12-24) on the gate's ruling, after an external red team, two fix rounds (R1, R2) and two re-tests (FEEDBACK §9 to §11).** Its Lows are backlog. Earlier status, kept for the record: written; stopped 2026-12-17 (PR #161); amended the same day, fireable once `CSR-WO-3003` merges. P3's first build, in the order the gate set on 2026-12-16 (`-6000` → `-3000` → `-6001` →
 > `-3002` → `-3001`); it may go ahead of `-6000` on the gate's word while `-6000`'s inputs are set up.
 >
 > **Classed security-critical:** it is the first edition that acts on a real host (service restarts, file writes).
