@@ -1,0 +1,19 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index a01d2db..d17ed48 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -339,13 +339,7 @@ export function preflight(): void {
+ /** Runs `check`; an error it throws that is not a refusal, a program that failed or a file that vanished, becomes a
+  *  refusal too: bounded, naming the error's code only, never its text. */
+ export function asRefusal(check: () => void): void {
+-  try {
+-    check();
+-  } catch (e) {
+-    if (e instanceof CageRefusal) throw e;
+-    const code = (e as NodeJS.ErrnoException | null)?.code;
+-    throw new CageRefusal(`the cage is not available: its checks could not read the host's state${typeof code === "string" ? ` (${shown(code)})` : ""}`);
+-  }
++  check();
+ }
+ 
+ /** The listening Unix sockets bound to `path`, from /proc/net/unix (state 01, flags __SO_ACCEPTCON). */

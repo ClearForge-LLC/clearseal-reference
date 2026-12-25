@@ -1372,4 +1372,6 @@ fixture-cage-root-judged
 fixture-cage-core-pattern-judged
 fixture-cage-arch-judged
 fixture-cage-systemd-judged
+fixture-cage-root-listed
+fixture-cage-errors-bounded
 fixture-cage-refusal-capped

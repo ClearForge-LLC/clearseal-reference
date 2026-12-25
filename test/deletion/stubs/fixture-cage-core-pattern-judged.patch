@@ -1,5 +1,5 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 79f534f..f44e89e 100644
+index a01d2db..5796a1a 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
 @@ -157,8 +157,7 @@ export function judgeInterpreter(installed: string, running: string): string[] {

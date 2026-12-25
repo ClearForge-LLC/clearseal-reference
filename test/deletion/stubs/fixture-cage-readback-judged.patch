@@ -1,5 +1,5 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 79f534f..8bb8964 100644
+index a01d2db..664c684 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
 @@ -260,17 +260,7 @@ export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<s

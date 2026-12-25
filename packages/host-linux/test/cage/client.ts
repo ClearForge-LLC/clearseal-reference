@@ -190,10 +190,10 @@ export function judgeSkeleton(entries: readonly SkeletonEntry[]): string[] {
 }
 
 /** Every entry under `dir`, at most `depth` levels down, as lstat gives it. */
-function skeleton(dir: string, depth = 4, prefix = ""): SkeletonEntry[] {
+export function skeleton(dir: string, list: (p: string) => string[] = (p) => readdirSync(p), depth = 4, prefix = ""): SkeletonEntry[] {
   let names: string[];
   try {
-    names = readdirSync(dir);
+    names = list(dir);
   } catch (e) {
     // An absent root is refused by the path walk; one the node cannot list is refused here.
     return prefix === "" && (e as NodeJS.ErrnoException).code !== "ENOENT" ? [{ name: ".", isDirectory: true, uid: -1, mode: 0, readable: false }] : [];
@@ -203,9 +203,9 @@ function skeleton(dir: string, depth = 4, prefix = ""): SkeletonEntry[] {
     const st = lstatSync(`${dir}/${n}`);
     if (!st.isDirectory()) return [{ name, isDirectory: false, uid: st.uid, mode: st.mode, readable: false }];
     let readable = true;
-    try { readdirSync(`${dir}/${n}`); } catch { readable = false; }
+    try { list(`${dir}/${n}`); } catch { readable = false; }
     const here: SkeletonEntry = { name, isDirectory: true, uid: st.uid, mode: st.mode, readable: readable && depth > 0 };
-    return [here, ...(readable && depth > 0 ? skeleton(`${dir}/${n}`, depth - 1, `${name}/`) : [])];
+    return [here, ...(readable && depth > 0 ? skeleton(`${dir}/${n}`, list, depth - 1, `${name}/`) : [])];
   });
 }
 
@@ -333,11 +333,16 @@ const show = (unit: string, properties = "FragmentPath,DropInPaths,LoadState,Nee
 
 /** Every check before a run, against this host. Throws a CageRefusal naming everything wrong. */
 export function preflight(): void {
+  asRefusal(checkHost);
+}
+
+/** Runs `check`; an error it throws that is not a refusal, a program that failed or a file that vanished, becomes a
+ *  refusal too: bounded, naming the error's code only, never its text. */
+export function asRefusal(check: () => void): void {
   try {
-    checkHost();
+    check();
   } catch (e) {
     if (e instanceof CageRefusal) throw e;
-    // Anything else, a program that failed or a file that vanished, is a refusal too: bounded, with its code only.
     const code = (e as NodeJS.ErrnoException | null)?.code;
     throw new CageRefusal(`the cage is not available: its checks could not read the host's state${typeof code === "string" ? ` (${shown(code)})` : ""}`);
   }

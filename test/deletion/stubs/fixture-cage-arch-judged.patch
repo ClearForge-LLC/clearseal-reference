@@ -1,5 +1,5 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 79f534f..2817e59 100644
+index a01d2db..201ff15 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
 @@ -172,7 +172,7 @@ export function judgeSystemd(version: string): string[] {

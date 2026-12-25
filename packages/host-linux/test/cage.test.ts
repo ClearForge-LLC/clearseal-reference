@@ -10,7 +10,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeControllers, judgeArch, judgeCorePattern, judgeSystemd, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -249,6 +249,20 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.deepEqual(judgeCorePattern("/var/crash/core.%p\n"), []);
     for (const p of ["|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F\n", "|x", "@/run/coredump.socket", "@@/run/coredump.socket"]) assert.match(judgeCorePattern(p).join(), /core_pattern hands core dumps to a program or a socket/, p);
     assert.match(judgeCorePattern(null).join(), /core_pattern cannot be read/);
+  });
+
+  void it("CAGE-11: a run's root the node cannot list is refused, not read as empty", () => {
+    const failing = (code: string) => (p: string): string[] => { throw Object.assign(new Error(p), { code }); };
+    assert.match(judgeSkeleton(skeleton("/r", failing("EACCES"))).join(), /holds "\."/);
+    assert.deepEqual(skeleton("/r", failing("ENOENT")), [], "an absent root is the path walk's to refuse");
+  });
+
+  void it("an error preflight's checks meet that is not a refusal becomes a bounded refusal naming its code only", () => {
+    const raw = Object.assign(new Error(`systemctl: ${"x".repeat(10_000)} host-text`), { code: "EACCES" });
+    assert.throws(() => { asRefusal(() => { throw raw; }); }, (e: unknown) => e instanceof CageRefusal && /could not read the host's state \("EACCES"\)$/.test(e.message) && !e.message.includes("host-text"));
+    const own = new CageRefusal("own");
+    assert.throws(() => { asRefusal(() => { throw own; }); }, (e: unknown) => e === own);
+    assert.doesNotThrow(() => { asRefusal(() => undefined); });
   });
 
   void it("CAGE-14: a service manager older than the measured systemd, or one whose version cannot be read, is refused", () => {

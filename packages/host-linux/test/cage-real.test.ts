@@ -10,7 +10,7 @@
 // (scripts/declared-skips.mjs). The node's side holds no grant: it only connects.
 
 import assert from "node:assert/strict";
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { promises as dnsp } from "node:dns";
 import { chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
@@ -171,6 +171,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     assert.ok(ci.includes(`sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage${AT}.service" "/etc/systemd/system/clearseal-cage${AT}.service"\n`));
     assert.match(ci, /env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages\/host-linux\/test\/cage-real\.test\.ts node scripts\/test\.mjs packages\/host-linux\/test\/cage-real\.test\.ts\n/);
     assert.ok(ci.includes("sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings\n"), "the job plants the service manager's environment before the run");
+    const suid = spawnSync("/usr/libexec/clearseal-cage-suid", ["fill", "/tmp/clearseal-suid-probe", "1"], { timeout: 5000 });
+    assert.equal(suid.status, 2, "the set-uid root copy of the probe refuses every op but euid");
+    assert.ok(!existsSync("/tmp/clearseal-suid-probe"), "and creates nothing");
     assert.ok(!ci.includes("apparmor_restrict_unprivileged_userns=0"), "the job leaves AppArmor's restriction on: the caged test measures with it on first");
     assert.ok(RUNTIME_MAX_SEC > 0 && RUNTIME_MAX_SEC <= 30, `the service's RuntimeMaxSec is short: ${String(RUNTIME_MAX_SEC)}`);
     assert.ok(ci.includes("sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount\n"));
@@ -586,7 +589,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       t.diagnostic(`set-property took ${target}`);
       const control = `/run/systemd/system.control/${template}.d`;
       missed.push(...refused(t, "a drop-in in the template's control directory", /has a drop-in|changed on disk/, () => { asRoot(["/usr/bin/mkdir", "--parents", control]); asRoot(["/usr/bin/tee", `${control}/50-clearseal-test.conf`], dropIn); }, () => { asRoot(["/usr/bin/rm", "-rf", control]); }));
-      missed.push(...refused(t, "another socket unit on the cage's path, started while the cage's is listening", /sockets listen on \/run\/clearseal-cage\.sock, not one|is not active and listening|not a socket|owned by/, () => { asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "restart", "clearseal-cage.socket"]); }));
+      missed.push(...refused(t, "another socket unit on the cage's path, started while the cage's is listening", /2 sockets listen on \/run\/clearseal-cage\.sock, not one/, () => { asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "restart", "clearseal-cage.socket"]); }));
       missed.push(...refused(t, "another socket unit on the cage's path", /clearseal-cage\.socket is not active and listening/, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage.socket"]); asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "start", "clearseal-cage.socket"]); }));
       assert.deepEqual(missed, [], "each change to the cage is refused, before and after the service manager reloads");
     });

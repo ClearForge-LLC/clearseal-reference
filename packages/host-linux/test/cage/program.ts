@@ -21,7 +21,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createSocket, type SocketType } from "node:dgram";
 import { promises as dnsp } from "node:dns";
-import { closeSync, constants, openSync, readFileSync, readdirSync, readlinkSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, constants, openSync, readFileSync, readdirSync, readlinkSync, statfsSync, writeFileSync, writeSync } from "node:fs";
 import { connect } from "node:net";
 import process from "node:process";
 
@@ -68,6 +68,8 @@ export type Request =
   | { op: "crash"; hostNs: Record<Namespace, string> };
 
 /** The probe helper, at its fixed path beside the program. */
+/** The kernel's magic number for hugetlbfs (linux/magic.h). */
+const HUGETLBFS_MAGIC = 0x958458f6;
 export const PROBE = "/usr/local/libexec/clearseal-cage/probe";
 /** Its set-uid root copy, which the CI job installs under /usr. */
 const SETUID = "/usr/libexec/clearseal-cage-suid";
@@ -183,8 +185,9 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   });
   // The host journal's stream socket, which systemd binds into a unit with its own root unless told not to.
   r["journal_stdout"] = await attempt(() => stream({ path: "/run/systemd/journal/stdout" }));
-  // The host's huge-page file system, which a private /dev binds in.
-  r["dev_hugepages"] = await attempt(() => (readFileSync("/proc/self/mountinfo", "utf8").split("\n").some((l) => l.split(" ")[4] === "/dev/hugepages" && l.includes(" - hugetlbfs ")) ? "reached" : "blocked: not hugetlbfs"));
+  // The host's huge-page file system, which a private /dev binds in: the file system on top at its path (a covered
+  // mount stays listed in mountinfo, so the type of the path itself is what counts).
+  r["dev_hugepages"] = await attempt(() => (statfsSync("/dev/hugepages").type === HUGETLBFS_MAGIC ? "reached" : "blocked: not hugetlbfs"));
   // The host's devices under /sys.
   r["sys_devices"] = await attempt(() => (readdirSync("/sys/devices").length > 0 ? "reached" : "blocked: empty"));
   r["service_manager"] = await attempt(() => spawned("/usr/bin/systemctl", ["--no-ask-password", "show", "--property=Version", "--value"]));

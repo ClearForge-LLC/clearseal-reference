@@ -166,14 +166,22 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   namespace, memory, swap, task and CPU limits, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
   an allow-list: the root is an empty root-owned directory (`/usr/local/lib/clearseal-cage-root`, which the client
   checks stays empty), with the kernel's API file systems and only the system's programs bound in read-only (`/usr`
-  and the links into it). `/usr/local`, `/run`, `/var` and the shared memory are empty again over that, and the
-  fixture's own directory is bound back read-only. Nothing else of the host's tree exists inside. Every setting is in
+  and the links into it). `/usr/local`, `/run`, `/var`, the shared memory, the huge pages and every `/sys` subtree but
+  its file systems' view are empty again over that, and the fixture's own directory is bound back read-only. The
+  device policy opens only the null and random devices. Nothing else of the host's tree exists inside. Every setting is in
   the unit; none comes from a caller. Deploying the units is `-3001`'s, not this edition's.
 - **The node holds no grant.** It has no polkit rule and no service-manager right: it only connects
   (`test/cage/client.ts`). The client refuses, naming what is wrong, when:
   - the socket is absent, is not the node's, or is not mode 0600;
+  - the socket unit is not active and listening on that path with one run a connection, or another socket listens
+    there too;
+  - the host is not x86-64, its service manager is older than systemd 259, it lacks the memory, pids or cpu
+    controller, it does not account swap, or its `kernel.core_pattern` hands core dumps to a program or a socket;
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
-    not loaded them as they are on disk, or the interpreter, the program or their directory is not root's alone;
+    not loaded them as they are on disk, or the interpreter is not the installed one;
+  - a path the kernel walks to any of them (each directory and link, followed) is not root's alone, or the run's root
+    is not empty root-owned directories;
+  - any of these checks meets an error of its own (the refusal names its code only);
   - a run closes without its completion frame, sends more than the cap, or runs past the timeout;
   - the run's own read-back shows a host namespace, privileges left, no seccomp filter, a capability, or the node's
     uid.
@@ -186,20 +194,23 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - Each directive that alone holds something is deleted from a copy of the unit, and its reach comes through.
   - A run that ignores its hang-up and leaves a grandchild in its own session is gone by `RuntimeMaxSec`, measured.
 - **What it does not prove.**
-  - It needs systemd 257 or later (`PrivatePIDs`); on an older one the directive is ignored and the read-back
-    refuses.
+  - It needs systemd 259 or later, the release it is measured on: an older one ignores directives it does not know,
+    with a warning, and the client refuses it.
   - It runs only where the units are installed by root: a host without them gets a refusal, not a weaker cage.
   - It is measured on x86-64 only, and the client refuses any other architecture: some of the unit's restrictions
     (`RestrictNamespaces`, `RestrictAddressFamilies`) are partial elsewhere.
-  - A host whose `kernel.core_pattern` pipes core dumps to a program is refused: a crash in a run would start that
-    program on the host, as root, outside the run's limits and lifetime, and `LimitCORE=0` does not stop it (measured).
-    A pattern that is not a pipe is an install requirement for `-3001`.
+  - A host whose `kernel.core_pattern` hands core dumps to a program (`|`, measured) or a socket (`@`, by the kernel's
+    documentation, not measured) is refused. A crash in a run would reach that program on the host, outside the
+    run's limits and lifetime, and `LimitCORE=0` does not stop it. A pattern that is a file template is an install
+    requirement for `-3001`.
+  - Huge pages are not bounded by `MemoryMax`: a host that reserves them lets runs draw on the pool. No reserved huge
+    pages is an install requirement for `-3001`, not checked by the client.
   - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its
     own namespaces and privileges is the program's word: a check for a unit that did not take effect, not proof
     against a hostile program.
   - What the run can read is the system's programs: `/usr`, read-only, with what the host keeps there (its libraries,
     its kernel modules' list, its shared data). A host that puts secrets under `/usr` shows them to every run. `/sys`
-    keeps only its file-system view (the cgroup tree, read-only); the rest of it is inaccessible. The private `/tmp`
+    keeps only its file-system view (the cgroup tree, read-only); its other subtrees are empty. The private `/tmp`
     has no size cap of its own: its pages are the run's memory, bounded by `MemoryMax`.
   - The cage is measured on one runner image and kernel (FEEDBACK §0); another kernel or AppArmor policy is
     another measurement.
