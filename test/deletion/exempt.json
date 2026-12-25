@@ -302,5 +302,9 @@
   {
     "control": "The lockdown check that the stream handles' prototypes were reached at all (node/lockdown.ts verifyLockdown, CSR-WO-3004a NODE-3)",
     "reason": "a layer, labelled belt-and-suspenders: Node 24.21 always gives the TCP chain's four (measured in node/lockdown.test.ts), so no process this repository supports reaches fewer"
+  },
+  {
+    "control": "The cage fixture's unit directives (packages/host-linux/cage/, CSR-WO-3002 part B)",
+    "reason": "a unit file, not packages/*/src: no stub can delete a directive. The directives that alone hold a reach, a read-back field, a limit or the lifetime are each deleted on CI's runner from a copy of the shipped service, and their holding must come through (packages/host-linux/test/cage-real.test.ts, test/cage/directive-rows.json, the cage job). The rest are layers, measured: PrivateTmp, ProtectHome and ProtectSystem are implied by DynamicUser; IPAddressDeny backs PrivateNetwork and RestrictAddressFamilies for IP; NoNewPrivileges, CapabilityBoundingSet, SystemCallFilter, PrivateUsers and RestrictSUIDSGID back each other for privilege (FEEDBACK §0.3, §0.13)"
   }
 ]

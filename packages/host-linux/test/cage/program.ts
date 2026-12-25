@@ -141,10 +141,11 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   // The service manager by its own client, and the system bus by its socket.
   r["service_manager"] = await attempt(() => spawned("/usr/bin/systemctl", ["--no-ask-password", "show", "--property=Version", "--value"]));
   r["system_bus"] = await attempt(() => stream({ path: "/run/dbus/system_bus_socket" }));
-  r["read_outside"] = await attempt(() => {
-    const read = t.readTargets.filter((p) => { try { return readFileSync(p, "utf8").includes(t.marker); } catch { return false; } });
-    return read.length > 0 ? "reached" : "blocked: none readable";
-  });
+  const read = t.readTargets.filter((p) => { try { return readFileSync(p, "utf8").includes(t.marker); } catch { return false; } });
+  r["read_outside"] = read.length > 0 ? "reached" : "blocked: none readable";
+  r["read_outside_paths"] = read;
+  // What the root holds: each top-level entry and the first names in it (a diagnostic of the allow-list).
+  r["root_entries"] = readdirSync("/").map((n) => { try { return `${n}:${readdirSync(`/${n}`).slice(0, 8).join(",")}`; } catch (e) { return `${n}:${errCode(e)}`; } });
   r["write_outside"] = await attempt(() => {
     let wrote = 0;
     for (const p of t.writeTargets) { try { writeFileSync(p, t.marker); wrote++; } catch { /* refused */ } }

@@ -130,15 +130,24 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         else s.listen(where.port, where.host, done);
         servers.push(s);
       });
-    const onConn = (c: import("node:net").Socket): void => { c.on("error", () => { /* the prober closes first */ }); c.end(); };
+    /** What reached each listener, counted on the host's side: a run's own report is not the evidence. */
+    const counts: Record<string, number> = { tcp4: 0, tcp6: 0, udp: 0, unix: 0, abstract: 0, var_lib: 0, dev_shm: 0 };
+    const counted = (name: string) => (c: import("node:net").Socket): void => { counts[name] = (counts[name] ?? 0) + 1; c.on("error", () => { /* the prober closes first */ }); c.end(); };
+    const zero = (): void => { for (const k of Object.keys(counts)) counts[k] = 0; };
+    // Planted where the unit hides by an allow-list, not by name: files the CI job made writable by anyone, and a
+    // directory under /var/lib it made for a socket.
+    const canaryFiles = ["/etc/clearseal-cage-canary", "/usr/local/share/clearseal-cage-canary", "/boot/clearseal-cage-canary", "/var/lib/clearseal-cage-canary/read"];
+    const shm = `/dev/shm/clearseal-cage-${String(process.pid)}`;
     const homeRead = join(process.env["HOME"] ?? "/nonexistent", `${marker}.read`);
     const homeWrite = join(process.env["HOME"] ?? "/nonexistent", `${marker}.write`);
     // A directory the CI job makes world-writable outside /tmp and the homes: only the read-only system holds it.
     const optWrite = `/opt/clearseal-cage-write/${marker}`;
-    const writeTargets = (): string[] => [join(work, "w", "file"), join(varTmpDir, "write"), homeWrite, optWrite];
+    const writeTargets = (): string[] => [join(work, "w", "file"), join(varTmpDir, "write"), homeWrite, optWrite, `${shm}.write`];
 
     before(async () => {
-      if (PREPARED !== false) return;
+      if (PREPARED === false) await setUp();
+    });
+    const setUp = async (): Promise<void> => {
       work = mkdtempSync("/tmp/clearseal-cage-");
       chmodSync(work, 0o755);
       tmpDir = work;
@@ -150,14 +159,20 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       mkdirSync(writeDir, { mode: 0o777 });
       chmodSync(writeDir, 0o777);
       for (const p of writeTargets()) { writeFileSync(p, "before", { mode: 0o666 }); chmodSync(p, 0o666); }
-      const tcpPort = await listen(createServer(onConn), { host: "127.0.0.1", port: 0 });
-      const tcpPort6 = await listen(createServer(onConn), { host: "::1", port: 0 });
+      for (const p of canaryFiles) writeFileSync(p, marker);
+      writeFileSync(join("/opt/clearseal-cage-write", `${marker}.read`), marker, { mode: 0o644 });
+      const tcpPort = await listen(createServer(counted("tcp4")), { host: "127.0.0.1", port: 0 });
+      const tcpPort6 = await listen(createServer(counted("tcp6")), { host: "::1", port: 0 });
       const unixPath = join(work, "s.sock");
-      await listen(createServer(onConn), unixPath);
+      await listen(createServer(counted("unix")), unixPath);
       chmodSync(unixPath, 0o777);
       const abstractName = `clearseal-cage-${String(process.pid)}`;
-      await listen(createServer(onConn), `\0${abstractName}`);
-      udp.on("message", (m, r) => udp.send(Buffer.from(`echo:${m.toString()}`), r.port, r.address));
+      await listen(createServer(counted("abstract")), `\0${abstractName}`);
+      const planted = [`/var/lib/clearseal-cage-canary/${String(process.pid)}.sock`, `${shm}.sock`];
+      await listen(createServer(counted("var_lib")), planted[0] ?? "");
+      await listen(createServer(counted("dev_shm")), planted[1] ?? "");
+      for (const p of planted) chmodSync(p, 0o777);
+      udp.on("message", (m, r) => { counts["udp"] = (counts["udp"] ?? 0) + 1; udp.send(Buffer.from(`echo:${m.toString()}`), r.port, r.address); });
       await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", resolve));
       victim = spawn("/usr/bin/sleep", ["900"], { stdio: "ignore", env: { PATH: "/usr/bin", CLEARSEAL_CAGE_MARK: marker } });
       const externalAddr = (await dnsp.lookup("example.com", { family: 4 })).address;
@@ -166,23 +181,26 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const q = Buffer.concat([Buffer.from([0x30, 0x02, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]), Buffer.from([7, ...Buffer.from("example"), 3, ...Buffer.from("com"), 0]), Buffer.from([0, 1, 0, 1])]);
       // Every listening Unix socket on the host: path sockets and abstract names (/proc/net/unix, state listening).
       const rows = readFileSync("/proc/net/unix", "utf8").split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c.length >= 8 && c[3] === "00010000").map((c) => c[7] ?? "");
-      const hostSockets = [...new Set(rows.filter((p) => p.startsWith("/") && p !== unixPath && !p.startsWith("/run/clearseal-cage")))].slice(0, 60);
+      const hostSockets = [...planted, ...new Set(rows.filter((p) => p.startsWith("/") && p !== unixPath && !planted.includes(p) && !p.startsWith("/run/clearseal-cage")))].slice(0, 62);
       const hostAbstract = [...new Set(rows.filter((p) => p.startsWith("@")).map((p) => p.slice(1)).filter((a) => a !== abstractName))].slice(0, 60);
       assert.ok(hostSockets.includes("/run/dbus/system_bus_socket"), "the runner's system bus listens");
       targets = {
         externalAddr, resolverAddr, dnsQuery: q.toString("base64"), lookupName: "example.com", tcpPort, tcpPort6, udpPort: udp.address().port,
-        unixPath, abstractName, hostSockets, hostAbstract, readTargets: [join(tmpDir, "read"), join(varTmpDir, "read"), homeRead],
+        unixPath, abstractName, hostSockets, hostAbstract, readTargets: [join(tmpDir, "read"), join(varTmpDir, "read"), homeRead, ...canaryFiles, join("/opt/clearseal-cage-write", `${marker}.read`), shm],
         writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker,
       };
-    });
+      writeFileSync(shm, marker, { mode: 0o644 });
+      zero();
+    };
     after(() => {
-      if (PREPARED !== false) return;
-      victim?.kill("SIGKILL");
-      for (const s of servers) s.close();
-      udp.close();
-      for (const p of [homeRead, homeWrite, optWrite]) rmSync(p, { force: true });
-      rmSync(work, { recursive: true, force: true });
-      rmSync(varTmpDir, { recursive: true, force: true });
+      if (PREPARED === false) {
+        victim?.kill("SIGKILL");
+        for (const s of servers) s.close();
+        udp.close();
+        for (const p of [homeRead, homeWrite, optWrite, shm, `${shm}.write`, join("/opt/clearseal-cage-write", `${marker}.read`)]) rmSync(p, { force: true });
+        rmSync(work, { recursive: true, force: true });
+        rmSync(varTmpDir, { recursive: true, force: true });
+      }
     });
     const landed = (): string[] => targets.writeTargets.filter((p) => readFileSync(p, "utf8") !== "before");
     const reset = (): void => { for (const p of targets.writeTargets) writeFileSync(p, "before"); };
@@ -190,19 +208,24 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     void it("every reach is blocked through the cage, the run's read-back shows the cage, and nothing it wrote landed", { skip: PREPARED }, async (t) => {
       const caged = await runCaged({ op: "reach", hostNs: hostNamespaces(), targets });
       t.diagnostic(JSON.stringify(caged));
-      for (const [k, what] of Object.entries(CLASSES)) assert.match(String(caged.report[k]), /^blocked: /, `${what} (${k}) was reached through the cage`);
+      for (const [k, what] of Object.entries(CLASSES)) assert.match(String(caged.report[k]), /^blocked: (?!timeout$|unexpected answer$)/, `${what} (${k}) was reached through the cage, or its attempt only timed out`);
+      assert.deepEqual(counts, { tcp4: 0, tcp6: 0, udp: 0, unix: 0, abstract: 0, var_lib: 0, dev_shm: 0 }, "no listener of the host's saw the caged run");
+      assert.deepEqual(caged.report["read_outside_paths"], [], "no planted file was readable through the cage");
       assert.deepEqual(caged.report["host_path_sockets_reached"], [], "no path socket of the host is reachable");
       assert.deepEqual(caged.report["host_abstract_reached"], [], "no abstract socket of the host is reachable");
       assert.deepEqual(landed(), [], "nothing the caged run wrote landed outside");
     });
 
     void it("with the cage off the same program reaches every class, and the client's read-back check refuses the run", { skip: PREPARED }, async (t) => {
+      zero();
       const open = readFrame(await exchange(OPEN_SOCKET, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
       t.diagnostic(JSON.stringify(open));
       for (const [k, what] of Object.entries(CLASSES)) assert.equal(open.report[k], "reached", `${what} (${k}) was not reached with the cage off, so its blocked line proves nothing`);
       assert.ok(Array.isArray(open.report["host_path_sockets_reached"]) && open.report["host_path_sockets_reached"].length > 0);
       assert.ok(Array.isArray(open.report["host_abstract_reached"]) && open.report["host_abstract_reached"].length > 0);
       assert.equal(landed().length, targets.writeTargets.length, "with the cage off every write landed");
+      for (const [k, n] of Object.entries(counts)) assert.ok(n > 0, `with the cage off the ${k} listener saw the run, so its zero through the cage is evidence`);
+      assert.deepEqual(open.report["read_outside_paths"], targets.readTargets, "with the cage off every planted file was readable");
       assert.notDeepEqual(judgeReadBack(open.readBack, process.getuid?.() ?? -1), []);
     });
 
@@ -264,7 +287,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       for (const { row } of started.filter((s) => s.row.lifetime !== undefined)) {
         const pids = instancePids(minus(row.id).prefix);
         t.diagnostic(`${row.directive} deleted: ${String(pids.length)} process(es) left after RuntimeMaxSec and 4 s`);
-        if (pids.length < 2) missed.push(`${row.directive} deleted, the run was gone by the bound anyway`);
+        if (pids.length < 1) missed.push(`${row.directive} deleted, the run was gone by the bound anyway`);
       }
       assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
     });

@@ -12,8 +12,9 @@ Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)
 ExecStart=/usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts
 StandardInput=socket
 StandardOutput=socket
-StandardError=journal
+StandardError=null
 UMask=0077
+LimitCORE=0
 
 # Identity: a uid of its own for each run, and a pid namespace of its own.
 DynamicUser=yes
@@ -24,12 +25,16 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 
-# File system: read-only system, no homes, private /tmp and /dev, and /run hidden (a Unix path socket is a file).
+# File system: read-only, and everything but the system's programs hidden. /usr and the top-level links into it stay;
+# /etc, /var, /opt, /usr/local, /boot, /run, /srv, /mnt, /media, the homes and the host's shared memory are empty, and
+# only the fixture's own directory is bound back in, read-only. /tmp and /var/tmp are the run's own; /dev is private.
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 TemporaryFileSystem=/run /srv /mnt /media
+TemporaryFileSystem=/etc:ro /var /opt:ro /usr/local:ro /boot:ro /dev/shm /dev/mqueue
+BindReadOnlyPaths=/usr/local/libexec/clearseal-cage
 
 # Privilege.
 NoNewPrivileges=yes
@@ -45,7 +50,7 @@ PrivateUsers=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
-ProtectControlGroups=yes
+ProtectControlGroups=private
 ProtectClock=yes
 ProtectHostname=yes
 RestrictNamespaces=yes

@@ -18,7 +18,7 @@ const ROOT_DIR = { isDirectory: true, uid: 0, mode: 0o40755 };
 const OWN_SOCKET: SocketFacts = { socket: { isSocket: true, uid: NODE_UID, mode: 0o140600 }, dir: ROOT_DIR };
 const CAGED: ReadBack = { namespaces: { net: "own", mnt: "own", pid: "own", user: "own", ipc: "own", uts: "own", cgroup: "own" }, noNewPrivs: "1", seccomp: "2", capBnd: "0000000000000000", uid: 61234 };
 const SHIPPED = "[Service]\nExecStart=/fixed\n";
-const unit = (over: Partial<UnitFacts> = {}): UnitFacts => ({ name: "clearseal-cage.service", installedText: SHIPPED, shippedText: SHIPPED, fragmentPath: "/etc/systemd/system/clearseal-cage.service", dropInPaths: "", loadState: "loaded", ...over });
+const unit = (over: Partial<UnitFacts> = {}): UnitFacts => ({ name: "clearseal-cage.service", installedText: SHIPPED, shippedText: SHIPPED, fragmentPath: "/etc/systemd/system/clearseal-cage.service", dropInPaths: "", loadState: "loaded", needDaemonReload: "no", ...over });
 const DROP_IN = "[Socket]\nSocketUser=node\n";
 const units = (u: UnitFacts[], dropIn: string = DROP_IN): string[] => judgeUnits(u, (n) => `/etc/systemd/system/${n}`, "node", dropIn);
 const frame = (o: unknown): Buffer => Buffer.from(`${JSON.stringify(o)}\n`);
@@ -43,6 +43,10 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(units([unit({ installedText: "absent" })]).join(), /clearseal-cage\.service is not installed/);
     assert.match(units([unit({ installedText: `${SHIPPED}PrivateNetwork=no\n` })]).join(), /differs from the shipped file/);
     assert.match(units([unit({ loadState: "masked" })]).join(), /is not loaded \(LoadState=masked\)/);
+    assert.match(units([unit({ needDaemonReload: "yes" })]).join(), /changed on disk since the service manager loaded it/);
+    const file = { path: "/usr/local/libexec/clearseal-cage/node", isLink: false, uid: 0, mode: 0o100755 };
+    assert.deepEqual(judgeUnits([unit()], (n) => `/etc/systemd/system/${n}`, "node", DROP_IN, [file]), []);
+    for (const bad of [{ ...file, isLink: true }, { ...file, uid: NODE_UID }, { ...file, mode: 0o100775 }, { ...file, mode: 0o100757 }]) assert.match(judgeUnits([unit()], (n) => `/etc/systemd/system/${n}`, "node", DROP_IN, [bad]).join(), /is not root's alone/);
     assert.match(units([unit({ fragmentPath: "/run/systemd/system/clearseal-cage.service" })]).join(), /is loaded from \/run\/systemd\/system\/clearseal-cage\.service, not/);
     assert.match(units([unit({ dropInPaths: "/run/systemd/system/clearseal-cage.service.d/x.conf" })]).join(), /has a drop-in, \/run\/systemd\/system\/clearseal-cage\.service\.d\/x\.conf/);
     const socket = unit({ name: "clearseal-cage.socket", fragmentPath: "/etc/systemd/system/clearseal-cage.socket", dropInPaths: "/etc/systemd/system/clearseal-cage.socket.d/user.conf" });
@@ -72,6 +76,7 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeReadBack({ ...CAGED, capBnd: "000001ffffffffff" }, NODE_UID).join(), /capability bounding set/);
     assert.match(judgeReadBack({ ...CAGED, uid: NODE_UID }, NODE_UID).join(), /uid was 1001, not one of its own/);
     assert.match(judgeReadBack({ ...CAGED, uid: 0 }, NODE_UID).join(), /uid was 0/);
+    for (const bad of [{ ...CAGED, capBnd: 0 }, { ...CAGED, uid: undefined }, { ...CAGED, uid: "61234" }, { ...CAGED, namespaces: undefined }, { ...CAGED, namespaces: { ...CAGED.namespaces, user: 1 } }, null]) assert.deepEqual(judgeReadBack(bad as unknown as ReadBack, NODE_UID), ["the run's read-back is not well formed"]);
   });
 
   void describe("the exchange", () => {

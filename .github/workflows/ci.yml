@@ -169,7 +169,8 @@ jobs:
           # The unit's own deletion rows: for each directive that alone holds something (test/cage/directive-rows.json),
           # the shipped service with that one line deleted, behind a socket of its own; and a directory outside /tmp and
           # the homes that any user may write, which only the read-only system keeps the run from.
-          sudo -n install -d -m 0777 -o root -g root /opt/clearseal-cage-write
+          sudo -n install -d -m 0777 -o root -g root /opt/clearseal-cage-write /var/lib/clearseal-cage-canary
+          for f in /etc/clearseal-cage-canary /usr/local/share/clearseal-cage-canary /boot/clearseal-cage-canary /var/lib/clearseal-cage-canary/read; do sudo -n install -m 0666 -o root -g root /dev/null "$f"; done
           rows=packages/host-linux/test/cage/directive-rows.json
           sockets="clearseal-cage.socket clearseal-cage-open.socket"
           for id in $(jq -r '.[].id' "$rows"); do

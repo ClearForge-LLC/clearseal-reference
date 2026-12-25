@@ -67,24 +67,30 @@ export interface UnitFacts {
   fragmentPath: string;
   dropInPaths: string;
   loadState: string;
+  needDaemonReload: string;
 }
+
+/** An installed file the cage runs (the interpreter, the program, their directory), as lstat gives it. */
+export interface InstalledFile { path: string; isLink: boolean; uid: number; mode: number }
 
 /** The socket unit may carry exactly one drop-in, the install's SocketUser=. */
 const SOCKET_DROP_IN = "/etc/systemd/system/clearseal-cage.socket.d/user.conf";
 
 /** CAGE-2: the installed units are the shipped files, loaded from where they were installed, and nothing else changes
  *  them. Returns what is wrong; empty means it holds. */
-export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: string) => string, user: string, socketDropIn: string): string[] {
+export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: string) => string, user: string, socketDropIn: string, files: readonly InstalledFile[] = []): string[] {
   const out: string[] = [];
   for (const u of units) {
     if (u.installedText === "absent") { out.push(`${u.name} is not installed (expected at ${installedPath(u.name)})`); continue; }
     if (u.installedText !== u.shippedText) out.push(`the installed ${u.name} differs from the shipped file: the cage's settings are the shipped ones only`);
     if (u.loadState !== "loaded") out.push(`${u.name} is not loaded (LoadState=${u.loadState})`);
+    if (u.needDaemonReload !== "no") out.push(`${u.name} changed on disk since the service manager loaded it (NeedDaemonReload=${u.needDaemonReload})`);
     if (u.fragmentPath !== installedPath(u.name)) out.push(`${u.name} is loaded from ${u.fragmentPath || "nowhere"}, not ${installedPath(u.name)}`);
     const dropIns = u.dropInPaths.split(/\s+/).filter((p) => p !== "");
     const allowed = u.name.endsWith(".socket") ? [SOCKET_DROP_IN] : [];
     for (const p of dropIns) if (!allowed.includes(p)) out.push(`${u.name} has a drop-in, ${p}: nothing may change the cage's settings`);
   }
+  for (const f of files) if (f.isLink || f.uid !== 0 || (f.mode & 0o022) !== 0) out.push(`${f.path} is not root's alone (a link, another owner, or writable by others)`);
   if (socketDropIn !== `[Socket]\nSocketUser=${user}\n`) out.push(`the socket's drop-in ${SOCKET_DROP_IN} is not exactly SocketUser=${user}`);
   return out;
 }
@@ -108,6 +114,9 @@ export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<s
 
 /** CAGE-6: the run was caged, by its own read-back. Returns what is wrong; empty means it holds. */
 export function judgeReadBack(rb: ReadBack, uid: number): string[] {
+  const shape = rb as Partial<Record<keyof ReadBack, unknown>> | null;
+  const ns = shape?.namespaces as Record<string, unknown> | null | undefined;
+  if (typeof ns !== "object" || ns === null || NAMESPACES.some((k) => typeof ns[k] !== "string") || [shape?.noNewPrivs, shape?.seccomp, shape?.capBnd].some((v) => typeof v !== "string") || !Number.isInteger(shape?.uid)) return ["the run's read-back is not well formed"];
   const out: string[] = [];
   for (const k of ["net", "mnt", "pid", "user", "ipc"] as const satisfies readonly Namespace[]) if (rb.namespaces[k] !== "own") out.push(`the run had the host's ${k} namespace (${rb.namespaces[k]})`);
   if (rb.noNewPrivs !== "1") out.push(`the run had NoNewPrivs ${rb.noNewPrivs}`);
@@ -169,7 +178,7 @@ const readOr = (p: string): string => {
 };
 /** The one program the client runs, at its fixed path, with a fixed vector: systemctl's view of a unit. */
 const show = (unit: string): Record<string, string> => {
-  const text = execFileSync("/usr/bin/systemctl", ["show", "--property=FragmentPath,DropInPaths,LoadState", "--", unit], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 });
+  const text = execFileSync("/usr/bin/systemctl", ["show", "--property=FragmentPath,DropInPaths,LoadState,NeedDaemonReload", "--", unit], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 });
   return Object.fromEntries(text.split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 };
 
@@ -186,9 +195,13 @@ export function preflight(): void {
   // An instance name loads the template; systemd says where it found the unit and every drop-in it applies.
   const facts: UnitFacts[] = UNITS.map((u) => {
     const s = show(u.name.replace("@.service", "@preflight.service"));
-    return { name: u.name, installedText: readOr(u.installed), shippedText: readFileSync(u.shipped, "utf8"), fragmentPath: s["FragmentPath"] ?? "", dropInPaths: s["DropInPaths"] ?? "", loadState: s["LoadState"] ?? "" };
+    return { name: u.name, installedText: readOr(u.installed), shippedText: readFileSync(u.shipped, "utf8"), fragmentPath: s["FragmentPath"] ?? "", dropInPaths: s["DropInPaths"] ?? "", loadState: s["LoadState"] ?? "", needDaemonReload: s["NeedDaemonReload"] ?? "" };
   });
-  problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN)));
+  const files = ["/usr/local/libexec/clearseal-cage", "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
+    const st = lstatOr(path);
+    return st === "absent" ? { path, isLink: true, uid: -1, mode: 0o777 } : { path, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode };
+  });
+  problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
   if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
 }

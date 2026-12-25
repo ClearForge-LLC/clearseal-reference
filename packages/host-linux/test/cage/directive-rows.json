@@ -1,10 +1,8 @@
 [
   { "id": "private-network", "directive": "PrivateNetwork=yes", "reach": ["unix_abstract"] },
   { "id": "address-families", "directive": "RestrictAddressFamilies=AF_UNIX", "reach": ["inet_socket"] },
-  { "id": "run-hidden", "directive": "TemporaryFileSystem=/run /srv /mnt /media", "reach": ["system_bus", "service_manager"] },
-  { "id": "private-tmp", "directive": "PrivateTmp=yes", "reach": ["unix_path", "read_outside"] },
-  { "id": "protect-home", "directive": "ProtectHome=yes", "reach": ["read_outside"] },
-  { "id": "protect-system", "directive": "ProtectSystem=strict", "reach": ["write_outside"] },
+  { "id": "run-hidden", "directive": "TemporaryFileSystem=/run /srv /mnt /media", "reach": ["system_bus"] },
+  { "id": "system-hidden", "directive": "TemporaryFileSystem=/etc:ro /var /opt:ro /usr/local:ro /boot:ro /dev/shm /dev/mqueue", "reach": ["read_outside", "write_outside"] },
   { "id": "private-pids", "directive": "PrivatePIDs=yes", "readBack": "the host's pid namespace" },
   { "id": "private-users", "directive": "PrivateUsers=yes", "readBack": "the host's user namespace" },
   { "id": "private-ipc", "directive": "PrivateIPC=yes", "readBack": "the host's ipc namespace" },

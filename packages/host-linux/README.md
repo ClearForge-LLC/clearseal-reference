@@ -136,7 +136,8 @@ node runs inside, read from its control group, not from the name (SYS-23).
   directory outside the root that the service user can write; the cage then refuses the call, but the empty file
   stays (the cage never unlinks by a name that may resolve elsewhere, CNT-8's rule). A read through such a swap is
   refused after the open, by the cage's check of the descriptor's real path. This is the core's in-process cage's
-  stated limit (containment/RULES.md, CNT-9, and `cage.ts`'s open); the edition OS cage (CSR-WO-3002) closes it.
+  stated limit (containment/RULES.md, CNT-9, and `cage.ts`'s open). The per-process cage fixture (below) does not close it: it
+  cages one fixed program per run, not the node's own calls.
 - **A missing file and a refused one answer differently.** A dangling link inside the root that points outside is
   judged by where it points, so `file.read` through it answers "no file" when the target is absent and is refused when
   it exists: one bit about a path outside the root the service user can see. Like the swap above, this needs someone
@@ -153,6 +154,45 @@ node runs inside, read from its control group, not from the name (SYS-23).
   this list that needs a writer in the root is closed by that.
 - **`file.create` writes under `owned_state`.** It creates; the operator removes. A file it made is not removed by any
   tool here.
+
+## The per-process cage (a test fixture)
+
+CSR-WO-3002 part B proves, on CI's runner, that a program can be caged on Linux by the service manager alone. It is a
+test fixture: no served tool runs a program, none is in a manifest, and `arbitrary_exec` stays refused.
+
+- **Shape.** `cage/` ships two unit files: a socket (`/run/clearseal-cage.sock`, `Accept=yes`, mode 0600, owned by the
+  node's user through one install drop-in) and a template service. Each connection is one run of one fixed program
+  (`test/cage/program.ts`) under the template's sandbox: §0.2's full set, with a dynamic user and a private PID
+  namespace, memory, swap and task limits, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system keeps
+  only the system's programs (`/usr` and the links into it), with `/etc`, `/var`, `/opt`, `/usr/local`, `/boot`,
+  `/run`, the homes and the host's shared memory emptied, and the fixture's own directory bound back read-only. Every setting is in the
+  unit; none comes from a caller. Deploying the units is `-3001`'s, not this edition's.
+- **The node holds no grant.** It has no polkit rule and no service-manager right: it only connects
+  (`test/cage/client.ts`). The client refuses, naming what is wrong, when:
+  - the socket is absent, is not the node's, or is not mode 0600;
+  - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
+    not loaded them as they are on disk, or the interpreter, the program or their directory is not root's alone;
+  - a run closes without its completion frame, sends more than the cap, or runs past the timeout;
+  - the run's own read-back shows a host namespace, privileges left, no seccomp filter, a capability, or the node's
+    uid.
+- **What it proves** (`test/cage-real.test.ts`, the CI `cage` job only):
+  - Blocked from inside: every egress class (TCP and UDP over IPv4 and IPv6, any inet socket, name lookups, the
+    host's Unix path and abstract sockets) and the reaches to the file system, other processes, privilege (set-uid,
+    new namespaces), the service manager and the system bus.
+  - Each block is red-proofed against the same program with the cage off. The listeners count what reaches them on
+    the host's side, and the files are planted outside the directories the unit hides by name.
+  - Each directive that alone holds something is deleted from a copy of the unit, and its reach comes through.
+  - A run that ignores its hang-up and leaves a grandchild in its own session is gone by `RuntimeMaxSec`, measured.
+- **What it does not prove.**
+  - It needs systemd 257 or later (`PrivatePIDs`); on an older one the directive is ignored and the read-back
+    refuses.
+  - It runs only where the units are installed by root: a host without them gets a refusal, not a weaker cage.
+  - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its
+    own namespaces and privileges is the program's word: a check for a unit that did not take effect, not proof
+    against a hostile program.
+  - `/sys` and `/proc/self` stay readable (read-only); the private `/tmp` has no size cap of its own.
+  - The cage is measured on one runner image and kernel (FEEDBACK §0); another kernel or AppArmor policy is
+    another measurement.
 
 ## Modules
 
