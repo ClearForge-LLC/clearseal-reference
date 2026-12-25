@@ -23,7 +23,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
 import { CageRefusal, exchange, hostNamespaces, judgeReadBack, preflight, readFrame, runCaged, UNITS } from "./cage/client.ts";
-import { PROBE, type ReachTargets } from "./cage/program.ts";
+import { PROBE, SETUID, type ReachTargets } from "./cage/program.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
 const PREPARED = process.env["CLEARSEAL_CAGE"] === "1" && process.platform === "linux" ? false : "not run: needs the cage fixture's units installed (CLEARSEAL_CAGE=1, set by the CI job that installs them)";
@@ -171,7 +171,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     assert.ok(ci.includes(`sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage${AT}.service" "/etc/systemd/system/clearseal-cage${AT}.service"\n`));
     assert.match(ci, /env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages\/host-linux\/test\/cage-real\.test\.ts node scripts\/test\.mjs packages\/host-linux\/test\/cage-real\.test\.ts\n/);
     assert.ok(ci.includes("sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings\n"), "the job plants the service manager's environment before the run");
-    const suid = spawnSync("/usr/libexec/clearseal-cage-suid", ["fill", "/tmp/clearseal-suid-probe", "1"], { timeout: 5000 });
+    const suid = spawnSync(SETUID, ["fill", "/tmp/clearseal-suid-probe", "1"], { timeout: 5000 });
     assert.equal(suid.status, 2, "the set-uid root copy of the probe refuses every op but euid");
     assert.ok(!existsSync("/tmp/clearseal-suid-probe"), "and creates nothing");
     assert.ok(!ci.includes("apparmor_restrict_unprivileged_userns=0"), "the job leaves AppArmor's restriction on: the caged test measures with it on first");

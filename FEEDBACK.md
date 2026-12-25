@@ -399,7 +399,8 @@ the first two heads; run 51765866843 is the head with the fixes below (`cage` gr
   - `MemoryMax`, `MemorySwapMax` and `TasksMax`: the cgroup read `max`, `max` and 17436.
   - `RuntimeMaxSec` and `KillSignal=SIGKILL`: the run outlives the bound.
 - **A layer, measured, not a sole holder** (`exempt.json`):
-  - `PrivateTmp`, `ProtectHome` and `ProtectSystem`: `DynamicUser` implies them.
+  - `PrivateTmp`, `ProtectHome` and `ProtectSystem`: `DynamicUser` implies them. (Corrected in §0.14, R1-2: the
+    explicit `PrivateTmp=yes` was weaker than what `DynamicUser` implies, not a layer.)
   - `IPAddressDeny` backs `PrivateNetwork` and `RestrictAddressFamilies`.
   - The privilege set backs itself.
   - The service-manager attempt (`systemctl` as the dynamic user) fails with `/run` visible too. The system bus line
@@ -427,7 +428,7 @@ and F2 at Low, so the stop rule did not apply and the fixes went in, in scope.
     hostile program (README).
 - **F3, `/dev/shm` and `/dev/mqueue` were shared with the host. Medium, fixed and measured.**
 - **Medium hardening applied:**
-  - `LimitCORE=0`;
+  - `LimitCORE=0` (corrected in §0.14, R1-15: it does not stop a core pattern that pipes, measured);
   - `StandardError=null` (no write channel into the host journal);
   - `ProtectControlGroups=private`;
   - the client now refuses when `NeedDaemonReload` is not `no`, and when the interpreter, the program or their
@@ -447,6 +448,220 @@ and F2 at Low, so the stop rule did not apply and the fixes went in, in scope.
   holds it.
 - Nothing else in the diff duplicates a control: each client check has its own row, and each unit directive has a
   row or a measured layer.
+
+### 0.14 Part B fix round R1: what changed, what CI's runner measured, the reviews, and the reduction pass
+
+The external red team at the parked head found one High and six Medium, plus Lows; with this WO's open F1 they make
+R1-1 to R1-16. All of them were measured in the `cage` job on CI's runner (systemd 259.9, kernel 7.0, x86-64), never
+on a build host. One commit per group; the allow-list root has its own commit. Runs, by head:
+
+| Run | Head | `cage` |
+|---|---|---|
+| 51778604993 | group 1 | failed: the fill test expected a frame from a run `MemoryMax` had killed |
+| 51779018399 | group 1, measured fix | green |
+| 51779356838 | group 2 | green |
+| 51781128438 | group 3, and a temporary measurement of root candidates | green |
+| 51784283196 | group 4, the allow-list root | failed: a pseudo-terminal opened, and the root check refused two mount points |
+| 51786136518 | group 5, and the group 4 fix | failed: `/sys/devices` readable under the root |
+| 51786707179 | the change review's fixes, and a temporary measurement of `/sys` | failed (the same), the three ways measured |
+| 51787851832 | the adversarial pass's fixes, and the `/sys` fix | green |
+
+The round's last head and run are in the PR's description.
+
+**Group 1: unit changes**
+
+- **R1-1 (High): io_uring opens socket families the address-family filter does not see.**
+  - Changed: a second line, `SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring
+    userfaultfd`. Node starts and runs under it.
+  - The probe is a small C helper built in the job (`test/cage/probe.c`). Caged: `io_uring_setup` gives EPERM.
+    Open: an io_uring socket op yields an inet socket and a vsock socket.
+  - The runner has vsock loopback. The host listens on vsock. The caged run's plain and io_uring connects are
+    refused, and the host's listener counts nothing; with the cage off it counts the connection.
+  - Row `io-uring-filter`: with the line deleted, the io_uring classes, the keyring and `userfaultfd` come through.
+- **R1-2 (Medium): an explicit `PrivateTmp=yes` weakened what `DynamicUser` implies.**
+  - Changed: `PrivateTmp=disconnected`.
+  - Caged: a 1 GiB fill of `/tmp` and `/var/tmp` moved the host's free space by 24–28 KiB. The run was charged
+    256 MiB, its `MemoryMax`, and was killed before its frame.
+  - With the cage off, and with the line set back to `yes` (row `private-tmp-disconnected`): 1 GiB dropped on each.
+  - §0.13's "a layer `DynamicUser` implies" was wrong for this line; corrected there.
+- **R1-3: the cgroup file system was writable.** Changed: `ProtectControlGroups=strict`. Caged it is mounted
+  read-only. Row `cgroup-strict`: the run gets the host's cgroup namespace and a writable mount.
+- **R1-4: failed instances stayed loaded.** Changed: `CollectMode=inactive-or-failed`. After the hold and the
+  timeout no instance is loaded. Row `collect-mode`: the failed instance stays `loaded failed failed`.
+- **R1-5: CPU.**
+  - Changed: `CPUWeight=20` and `CPUQuota=50%`. A busy loop used 0.50 CPU-seconds a second caged and 1.00 open.
+  - Rows: `cpu-quota` (1.00 with the line deleted) and `cpu-weight` (`cpu.weight` 100 with it deleted).
+  - The unit and README say a completion frame does not mean the run ended.
+- **R1-6: pseudo-terminals.**
+  - Measured: open, a run took the host's count from 0 to 100; caged, none.
+  - In groups 1–3 that was `InaccessiblePaths=/dev/ptmx /dev/pts`. Under the allow-list root that line did not hold
+    (run 51784283196), so it was replaced by `DevicePolicy=strict` with the null, zero, full and random devices
+    allowed. The open now gives EPERM.
+  - Row `device-policy`: with the line deleted, a pseudo-terminal opens.
+
+**Group 2: the directive set cannot silently shrink**
+
+- **R1-7 (Medium): directives could be deleted with CI green.**
+  - Changed: `cage.test.ts` pins every directive line of both units, by section, so a change is a visible test
+    change.
+  - New classes only the system-call filter denies: `ptrace`, `add_key` and `userfaultfd` give EPERM caged and are
+    reached open. `bpf`, `perf_event_open` and `mount` give EPERM caged; open they give EINVAL, EACCES and EPERM, so
+    they are recorded and not red-proofed. Row `syscall-filter`: ptrace comes through.
+  - Row `restrict-namespaces`: a new user namespace comes through. The namespace class is now made by the probe, not
+    by util-linux.
+  - The old privilege class was blocked for the wrong reason. It is replaced by a root-owned set-uid copy of the
+    probe that reports its euid. Caged: the euid is the run's. Open, and with `DynamicUser` deleted: 0.
+  - Every class has an expected reason set. A block for any other reason, a timeout included, fails.
+- **The exemption's reason was rewritten.** Every line is pinned. The layers are measured:
+  - `ProtectHome` and `ProtectSystem` under the allow-list root;
+  - `IPAddressDeny`;
+  - the privilege set.
+  The rest of the kernel-facing set is pinned, not measured one by one.
+
+**Group 3: the client and `ExecStart`**
+
+- **R1-8 (Medium): the service manager's environment entered the cage.**
+  - Changed: `ExecStart=/usr/bin/env -i …`, and `env`'s path is in the trust walk. The job plants a canary and
+    `NODE_OPTIONS` with `set-environment`.
+  - Every caged run reported no environment names. The open run saw both, and the manager's own.
+- **R1-9 (Medium): limits the host does not enforce.** The client refuses without the memory, pids or cpu controller
+  (CAGE-7, row `controllers-judged`). From the adversarial pass, it also refuses a host that does not account swap.
+- **R1-10: the socket was not tied to its unit.** The client requires the socket unit to be active and listening on
+  the one path, with `Accept=yes` (CAGE-8, row `socket-unit-judged`). From the adversarial pass, exactly one socket
+  must listen on the path. On CI an impostor unit is refused in both orders:
+  - started after the cage's socket is stopped: "not active and listening";
+  - started while the cage's socket listens: "2 sockets listen".
+- **R1-11: hostile text in refusals.**
+  - The read-back is matched against strict patterns before any message, and a non-match is never echoed (row
+    `readback-judged`).
+  - All seven namespaces are judged. The unit gives the run its own UTS and cgroup namespaces, measured.
+  - Values from `systemctl` are quoted and cut.
+  - Every refusal is capped at 4096 characters (row `refusal-capped`).
+- **R1-12: the real test.**
+  - The host-socket attempts have no deadline: tried equals the list.
+  - Each pid seen while held must be gone.
+  - Refusals are measured on the real service manager, each before and after `daemon-reload`, then undone: a
+    template drop-in in `/run`, one for every service in `/etc`, and a runtime property.
+  - `set-property` refuses a template and took the `@preflight` instance. The client looks at that instance, so the
+    case shows a property set there, not on a run's instance. From the adversarial pass, a drop-in in the template's
+    control directory is measured too.
+  - The caged half runs first with AppArmor's user-namespace restriction as the runner has it, then with it off.
+- **R1-13: interpreter and path trust.**
+  - The installed interpreter's digest must equal the running one's (CAGE-10, row `interpreter-judged`).
+  - Every path the kernel walks is checked: to the socket's directory, the units, `env`, the interpreter, the
+    program, the probe, the root and `systemctl`. Each directory and each link must be root's and not writable by
+    group or others, and links are followed as the kernel follows them (CAGE-9; rows `trust-judged` and
+    `links-followed`).
+  - On the runner `/usr/bin/env` is a link into another tree, and the walk covers that tree.
+
+**Group 4: the allow-list root (R1-14, Medium, was F1)**
+
+- Measured first:
+  - `TemporaryFileSystem=/:ro` had no effect on systemd 259: both candidates saw the host's whole tree (run
+    51781128438).
+  - `RootDirectory=` on an empty root-owned skeleton worked. It is shipped with `MountAPIVFS=yes`, `BindLogSockets=no`,
+    the read-only binds of `/usr` and its links, and `/usr/local`, `/run`, `/var` and the shared memory emptied.
+- The CI job plants a canary directory at the host's top level, with a file, a listening socket and a FIFO with its
+  reader open. Caged, none is reached, and no byte reaches the FIFO. Open, all three are.
+- The run's root entries are asserted against an exact list, and its `/etc`, `/home` and `/tmp` must be empty.
+- The client refuses a skeleton holding anything but readable root-owned directories (CAGE-11, rows `root-judged` and
+  `root-listed`). The CI job creates the skeleton's `root` at 0755.
+- Rows, under the root:
+  - `root-directory`: with the line deleted, the canary's file, socket and FIFO come through;
+  - `local-hidden`: the planted read, the write and the huge-page file system come through;
+  - `log-sockets`: the journal's stream socket is reachable;
+  - `sys-hidden`.
+- Two path-hiding lines stopped holding under the root, so path-hiding is not to be trusted there:
+  - `/dev/ptmx`, replaced by the device policy (R1-6);
+  - the `/sys` subtrees: readable with `InaccessiblePaths=`, with or without its `-` prefix, and with the API file
+    systems off (run 51786707179). Read-only empty file systems over them hold, and are shipped. `/sys` keeps only
+    its file systems' view.
+- For `-3005`, not fixed here:
+  - mounts the host makes after a unit starts propagate into it;
+  - a long-lived child cannot use `RuntimeMaxSec=10`, so its lifetime bound needs a design of its own.
+
+**Group 5: two architect rulings, made for the operator to confirm or reverse**
+
+The held brief and its commit called them rulings without saying whose. They are the architect's, and the operator has
+not yet confirmed them.
+
+- **R1-15 (Medium): core dumps.** The client refuses a core pattern that pipes (CAGE-12, row `core-pattern-judged`).
+  - The runner's pattern pipes to the system's coredump helper. The test sets a pattern that pipes to a counting
+    helper. The client refuses first. A crash sent straight to the socket then reaches the host's helper once,
+    measured. The pattern is then set to a plain file.
+  - From the change review, the client also refuses the kernel's socket form (`@`). That form is not measured here.
+  - A file-template pattern is an install requirement for `-3001` (README).
+  - §0.13's `LimitCORE=0` claim is corrected there.
+- **R1-16: architecture.** The client refuses anything but x86-64 (CAGE-13, row `arch-judged`); the README says so.
+- **Decision needed: two more host requirements of the same kind.** The reviews led to two: systemd 259 or later
+  (CAGE-14, row `systemd-judged`) and swap accounting. Each narrows which hosts the cage accepts and fails closed.
+  They are built, and flagged for the same confirmation.
+
+**Change review** (the security-audit skill, one read-only reviewer, at the group 5 head). In the skill's terms:
+1 finding (0 blocking), 2 hardening, 3 threat-model updates.
+
+- **Finding (Medium, medium confidence): the core-pattern check refused only the pipe form.** Fixed with the `@` case.
+- **Hardening, both applied:**
+  - check the systemd release on the host's side (CAGE-14);
+  - refuse a root the node cannot list (row `root-listed`).
+- **Threat-model updates, carried for the architect:**
+  - the core-pattern requirement reads "a plain file template";
+  - the probe helper is a file the cage depends on, checked for owner but not for bytes;
+  - the set-uid copy of the probe is CI-only and must never be part of what `-3001` installs.
+- **Dropped by the reviewer, recorded:**
+  - the architecture check reads Node's build, not the kernel's;
+  - the README's list of refusals was out of date, now rewritten;
+  - the controllers check reads availability at the root, not enablement at the unit.
+
+**Adversarial pass** (an Opus subagent, at the group 5 head, before the `/sys` fix; its report also describes a line the
+group 4 fix had removed, so parts of it read an earlier state)
+
+- **Fixed:**
+  - **The set-uid root copy of the probe ran every op as root, path-taking ones included.** Medium: a local root
+    primitive on any host that copied the job's recipe, though not on the runner, whose user already has root. Rated
+    High "if the recipe were reused". Now the copy answers its euid only, and CI asserts it refuses the rest.
+  - **The same core-pattern gap as the change review.** Medium-high here, Medium there. Both severities are given,
+    not averaged.
+  - **The host's huge-page file system was bound into each run.** It is emptied now and has a class; row
+    `local-hidden` measures it. The pool itself is outside `MemoryMax`: no reserved huge pages is an install
+    requirement for `-3001`, not checked, and **not fixed** here.
+  - **A second socket could take over the path.** Fixed by the listener count (R1-10).
+  - **The runtime-property case passed on the decoy instance.** It is now described as what it is, and the template's
+    control directory is measured too (R1-12).
+  - **Swap accounting was not checked.** Fixed (R1-9).
+  - **The vsock classes could silently not run.** They must now run on CI.
+  - **A misspelt class in a row would measure nothing.** That now fails.
+  - **Some preflight errors escaped as raw text.** Each becomes a bounded refusal naming its code (row
+    `errors-bounded`).
+  - **The cgroup class's name claimed a write.** It now names a writable mount.
+- **Backlog for the gate:**
+  - writable directories under `/usr` the run could reach;
+  - module autoload through an unknown binary format;
+  - pinning the runner image.
+- **Reviewed at an earlier head.** Neither review saw the device policy, the `/sys` mounts, the huge-page line, CAGE-14,
+  the bounded-error wrapper or the listener count. Those are measured and have rows, but no independent reviewer has
+  read them.
+
+No reviewer rated a finding High outright, and the change review's blocking threshold was not met, so the stop rule
+did not apply. Whether it should have, for the set-uid finding's conditional High, is the operator's to see.
+
+**Rows added this round.**
+- Client: `controllers-judged`, `socket-unit-judged`, `trust-judged`, `links-followed`, `interpreter-judged`,
+  `root-judged`, `root-listed`, `core-pattern-judged`, `arch-judged`, `systemd-judged`, `errors-bounded`,
+  `refusal-capped`. All 18 client rows fail by assertion under their stubs.
+- Directive rows on CI: `io-uring-filter`, `private-tmp-disconnected`, `cgroup-strict`, `collect-mode`, `cpu-weight`,
+  `cpu-quota`, `device-policy`, `syscall-filter`, `restrict-namespaces`, `root-directory`, `local-hidden`,
+  `log-sockets`, `sys-hidden`.
+
+**Reduction pass (diff): 0 net · 1 duplicate removed · 0 dead paths removed · 0 protected kept · 2 findings below**
+
+- Removed: the set-uid probe's path, written in the test as well as the program; the test now imports it. The
+  round's other removals were made as it went: the old privilege class, two path-hiding lines that did not hold, and
+  the temporary measurement steps.
+- **Finding 1:** the run's root is named in the unit and in the client. The pin keeps the unit's line visible, but
+  nothing ties the two together.
+- **Finding 2:** the runtime-property case and the control-directory case overlap. Both are kept, because they take
+  different paths into the service manager.
 
 ## 1. Gates
 

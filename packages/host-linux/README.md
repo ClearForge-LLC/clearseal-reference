@@ -205,6 +205,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     requirement for `-3001`.
   - Huge pages are not bounded by `MemoryMax`: a host that reserves them lets runs draw on the pool. No reserved huge
     pages is an install requirement for `-3001`, not checked by the client.
+  - A run's completion frame does not mean it ended: a run may close its write side and hold its slot until
+    `RuntimeMaxSec`.
   - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its
     own namespaces and privileges is the program's word: a check for a unit that did not take effect, not proof
     against a hostile program.

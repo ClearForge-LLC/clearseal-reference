@@ -72,7 +72,7 @@ export type Request =
 const HUGETLBFS_MAGIC = 0x958458f6;
 export const PROBE = "/usr/local/libexec/clearseal-cage/probe";
 /** Its set-uid root copy, which the CI job installs under /usr. */
-const SETUID = "/usr/libexec/clearseal-cage-suid";
+export const SETUID = "/usr/libexec/clearseal-cage-suid";
 
 /** An attempt's outcome: "reached", or "blocked: <code>". */
 export type Outcome = string;
