@@ -64,7 +64,7 @@ const CLASSES: Record<string, [string, string[]]> = {
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   journal_stdout: ["the host journal's stream socket", ["ENOENT"]],
-  sys_devices: ["the host's devices under /sys", ["EACCES"]],
+  sys_devices: ["the host's devices under /sys", ["empty"]],
 };
 /** The top-level entries of the run's root: these, and each optional link of the host's into /usr that exists. */
 const ROOT_ENTRIES = ["dev", "etc", "home", "proc", "root", "run", "sys", "tmp", "usr", "var"];
