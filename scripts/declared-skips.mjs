@@ -157,6 +157,8 @@ export const DECLARED_SKIPS = Object.freeze({
       "with the cage off the same program reaches every class, and the client's read-back check refuses the run",
       "a run that ignores its hang-up, its termination and its own session is gone by RuntimeMaxSec, measured",
       "with the cage off the same run outlives that bound",
+      "each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through",
+      "each directive that alone holds a limit or the lifetime, deleted from the unit, lets that one go",
     ),
   ),
   "packages/host-linux/test/hidepid-real.test.ts": groups(

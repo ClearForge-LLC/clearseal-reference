@@ -166,8 +166,20 @@ jobs:
           printf '[Socket]\nSocketUser=%s\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage.socket.d/user.conf >/dev/null
           printf '[Socket]\nListenStream=/run/clearseal-cage-open.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage-open.socket >/dev/null
           { printf '[Service]\nUser=%s\n' "$(id -un)"; grep -E '^(ExecStart|StandardInput|StandardOutput|StandardError)=' "packages/host-linux/cage/clearseal-cage@.service"; } | sudo -n tee "/etc/systemd/system/clearseal-cage-open@.service" >/dev/null
+          # The unit's own deletion rows: for each directive that alone holds something (test/cage/directive-rows.json),
+          # the shipped service with that one line deleted, behind a socket of its own; and a directory outside /tmp and
+          # the homes that any user may write, which only the read-only system keeps the run from.
+          sudo -n install -d -m 0777 -o root -g root /opt/clearseal-cage-write
+          rows=packages/host-linux/test/cage/directive-rows.json
+          sockets="clearseal-cage.socket clearseal-cage-open.socket"
+          for id in $(jq -r '.[].id' "$rows"); do
+            d=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .directive' "$rows")
+            grep -vxF -- "$d" "packages/host-linux/cage/clearseal-cage@.service" | sudo -n tee "/etc/systemd/system/clearseal-cage-minus-$id@.service" >/dev/null
+            printf '[Socket]\nListenStream=/run/clearseal-cage-minus-%s.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$id" "$(id -un)" | sudo -n tee "/etc/systemd/system/clearseal-cage-minus-$id.socket" >/dev/null
+            sockets="$sockets clearseal-cage-minus-$id.socket"
+          done
           sudo -n systemctl daemon-reload
-          sudo -n systemctl start clearseal-cage.socket clearseal-cage-open.socket
+          sudo -n systemctl start $sockets
           ls -l /run/clearseal-cage.sock /run/clearseal-cage-open.sock
       - run: env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/cage-real.test.ts node scripts/test.mjs packages/host-linux/test/cage-real.test.ts
       - if: always()

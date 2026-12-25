@@ -1,0 +1,17 @@
+[
+  { "id": "private-network", "directive": "PrivateNetwork=yes", "reach": ["unix_abstract"] },
+  { "id": "address-families", "directive": "RestrictAddressFamilies=AF_UNIX", "reach": ["inet_socket"] },
+  { "id": "run-hidden", "directive": "TemporaryFileSystem=/run /srv /mnt /media", "reach": ["system_bus", "service_manager"] },
+  { "id": "private-tmp", "directive": "PrivateTmp=yes", "reach": ["unix_path", "read_outside"] },
+  { "id": "protect-home", "directive": "ProtectHome=yes", "reach": ["read_outside"] },
+  { "id": "protect-system", "directive": "ProtectSystem=strict", "reach": ["write_outside"] },
+  { "id": "private-pids", "directive": "PrivatePIDs=yes", "readBack": "the host's pid namespace" },
+  { "id": "private-users", "directive": "PrivateUsers=yes", "readBack": "the host's user namespace" },
+  { "id": "private-ipc", "directive": "PrivateIPC=yes", "readBack": "the host's ipc namespace" },
+  { "id": "dynamic-user", "directive": "DynamicUser=yes", "readBack": "uid was 0" },
+  { "id": "memory-max", "directive": "MemoryMax=256M", "limit": ["memory.max", "max"] },
+  { "id": "swap-max", "directive": "MemorySwapMax=0", "limit": ["memory.swap.max", "max"] },
+  { "id": "tasks-max", "directive": "TasksMax=64", "limit": ["pids.max", "not 64"] },
+  { "id": "runtime-max", "directive": "RuntimeMaxSec=10", "lifetime": "outlives" },
+  { "id": "kill-signal", "directive": "KillSignal=SIGKILL", "lifetime": "outlives" }
+]

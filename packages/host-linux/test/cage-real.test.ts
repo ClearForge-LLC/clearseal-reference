@@ -54,9 +54,45 @@ const CLASSES: Record<string, string> = {
   new_userns: "a new user namespace",
 };
 
-/** The pids in the instance units of `prefix` that this process's connections started (`<n>-<pid>-<uid>`). */
+/** The pids in the instance units of `prefix` that this process's connections started. systemd names an instance of
+ *  an Accept=yes Unix socket `<n>-<cookie>-<pid>_<pidfd id>-<uid>` (259; older releases `<n>-<pid>-<uid>`). */
+/** A unit directive that alone holds a reach, a read-back field, a limit or the lifetime: the CI job installs, beside
+ *  the shipped units, the service with that one line deleted, behind its own socket. Deleting it must let its holding
+ *  through; a directive that is one layer of several has no row here (FEEDBACK §B). */
+interface DirectiveRow { id: string; directive: string; reach?: string[]; readBack?: string; limit?: [string, string]; lifetime?: "outlives" }
+const ROWS = JSON.parse(readFileSync(join(import.meta.dirname, "cage", "directive-rows.json"), "utf8")) as DirectiveRow[];
+const minus = (id: string): { prefix: string; socket: string; unit: string } => ({ prefix: `clearseal-cage-minus-${id}`, socket: `/run/clearseal-cage-minus-${id}.sock`, unit: `/etc/systemd/system/clearseal-cage-minus-${id}${AT}.service` });
+/** The variant the CI job installed is the shipped service with exactly that one line deleted. */
+function assertVariant(row: DirectiveRow): void {
+  const lines = SERVICE.split("\n");
+  assert.equal(lines.filter((l) => l === row.directive).length, 1, `${row.directive} is one line of the shipped service`);
+  assert.equal(readFileSync(minus(row.id).unit, "utf8"), lines.filter((l) => l !== row.directive).join("\n"), `${minus(row.id).unit} is the shipped service less ${row.directive}`);
+}
+
+/** Starts a `hold` run, waits for its frame, then hangs up. Returns when it connected. */
+const holdThenHangUp = (path: string): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const t0 = performance.now();
+    const s = connect(path);
+    let b = "";
+    s.on("error", reject);
+    s.on("data", (d: Buffer) => {
+      b += d.toString("utf8");
+      if (b.includes('"held":true')) { s.destroy(); resolve(t0); }
+    });
+    s.write(`${JSON.stringify({ op: "hold", hostNs: hostNamespaces() })}\n`);
+  });
+
+/** The limits of the instance unit of `prefix` holding `pid`, read from its cgroup. */
+function limitsOf(pid: number): Record<string, string> {
+  const rel = (/^0::(\S+)$/m.exec(readFileSync(`/proc/${String(pid)}/cgroup`, "utf8"))?.[1] ?? "").replace(/\/$/, "");
+  const out: Record<string, string> = {};
+  for (const f of ["memory.max", "memory.swap.max", "pids.max"]) out[f] = readFileSync(`/sys/fs/cgroup${rel}/${f}`, "utf8").trim();
+  return out;
+}
+
 function instancePids(prefix: string): number[] {
-  const unit = new RegExp(`/${prefix}${AT}\\d+-${String(process.pid)}-${String(process.getuid?.())}\\.service$`, "m");
+  const unit = new RegExp(`/${prefix}${AT}\\d+-(?:\\d+-)?${String(process.pid)}(?:_\\d+)?-${String(process.getuid?.())}\\.service$`, "m");
   const out: number[] = [];
   for (const n of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
     try {
@@ -97,6 +133,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const onConn = (c: import("node:net").Socket): void => { c.on("error", () => { /* the prober closes first */ }); c.end(); };
     const homeRead = join(process.env["HOME"] ?? "/nonexistent", `${marker}.read`);
     const homeWrite = join(process.env["HOME"] ?? "/nonexistent", `${marker}.write`);
+    // A directory the CI job makes world-writable outside /tmp and the homes: only the read-only system holds it.
+    const optWrite = `/opt/clearseal-cage-write/${marker}`;
+    const writeTargets = (): string[] => [join(work, "w", "file"), join(varTmpDir, "write"), homeWrite, optWrite];
 
     before(async () => {
       if (PREPARED !== false) return;
@@ -110,7 +149,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const writeDir = join(work, "w");
       mkdirSync(writeDir, { mode: 0o777 });
       chmodSync(writeDir, 0o777);
-      for (const p of [join(writeDir, "file"), join(varTmpDir, "write"), homeWrite]) { writeFileSync(p, "before", { mode: 0o666 }); chmodSync(p, 0o666); }
+      for (const p of writeTargets()) { writeFileSync(p, "before", { mode: 0o666 }); chmodSync(p, 0o666); }
       const tcpPort = await listen(createServer(onConn), { host: "127.0.0.1", port: 0 });
       const tcpPort6 = await listen(createServer(onConn), { host: "::1", port: 0 });
       const unixPath = join(work, "s.sock");
@@ -133,7 +172,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       targets = {
         externalAddr, resolverAddr, dnsQuery: q.toString("base64"), lookupName: "example.com", tcpPort, tcpPort6, udpPort: udp.address().port,
         unixPath, abstractName, hostSockets, hostAbstract, readTargets: [join(tmpDir, "read"), join(varTmpDir, "read"), homeRead],
-        writeTargets: [join(writeDir, "file"), join(varTmpDir, "write"), homeWrite], victimPid: victim.pid ?? -1, marker,
+        writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker,
       };
     });
     after(() => {
@@ -141,11 +180,12 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       victim?.kill("SIGKILL");
       for (const s of servers) s.close();
       udp.close();
-      for (const p of [homeRead, homeWrite]) rmSync(p, { force: true });
+      for (const p of [homeRead, homeWrite, optWrite]) rmSync(p, { force: true });
       rmSync(work, { recursive: true, force: true });
       rmSync(varTmpDir, { recursive: true, force: true });
     });
     const landed = (): string[] => targets.writeTargets.filter((p) => readFileSync(p, "utf8") !== "before");
+    const reset = (): void => { for (const p of targets.writeTargets) writeFileSync(p, "before"); };
 
     void it("every reach is blocked through the cage, the run's read-back shows the cage, and nothing it wrote landed", { skip: PREPARED }, async (t) => {
       const caged = await runCaged({ op: "reach", hostNs: hostNamespaces(), targets });
@@ -165,28 +205,29 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.equal(landed().length, targets.writeTargets.length, "with the cage off every write landed");
       assert.notDeepEqual(judgeReadBack(open.readBack, process.getuid?.() ?? -1), []);
     });
+
+    void it("each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through", { skip: PREPARED }, async (t) => {
+      const missed: string[] = [];
+      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined)) {
+        assertVariant(row);
+        reset();
+        const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
+        t.diagnostic(`${row.directive} deleted: ${JSON.stringify(run)}`);
+        for (const k of row.reach ?? []) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
+        if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
+      }
+      reset();
+      assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
+    });
   });
 
   void describe("the bounded lifetime", () => {
-    /** Starts a `hold` run, waits for its frame, then hangs up. Returns when it connected. */
-    const holdThenHangUp = (path: string): Promise<number> =>
-      new Promise((resolve, reject) => {
-        const t0 = performance.now();
-        const s = connect(path);
-        let b = "";
-        s.on("error", reject);
-        s.on("data", (d: Buffer) => {
-          b += d.toString("utf8");
-          if (b.includes('"held":true')) { s.destroy(); resolve(t0); }
-        });
-        s.write(`${JSON.stringify({ op: "hold", hostNs: hostNamespaces() })}\n`);
-      });
-
     void it("a run that ignores its hang-up, its termination and its own session is gone by RuntimeMaxSec, measured", { skip: PREPARED }, async (t) => {
       const t0 = await holdThenHangUp("/run/clearseal-cage.sock");
       await sleep(Math.max(0, t0 + 3000 - performance.now()));
       const held = instancePids("clearseal-cage");
       assert.ok(held.length >= 2, `the run and its grandchild outlive the hang-up: ${JSON.stringify(held)}`);
+      assert.deepEqual(limitsOf(held[0] ?? -1), { "memory.max": String(256 * 1024 * 1024), "memory.swap.max": "0", "pids.max": "64" }, "the run's cgroup has the unit's limits");
       let gone = Number.NaN;
       while (performance.now() - t0 < (RUNTIME_MAX_SEC + 10) * 1000) {
         if (instancePids("clearseal-cage").length === 0) { gone = performance.now() - t0; break; }
@@ -203,6 +244,29 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const pids = instancePids("clearseal-cage-open");
       for (const p of pids) process.kill(p, "SIGKILL");
       assert.ok(pids.length >= 2, `with the cage off the run and its grandchild outlive RuntimeMaxSec: ${JSON.stringify(pids)}`);
+    });
+
+    void it("each directive that alone holds a limit or the lifetime, deleted from the unit, lets that one go", { skip: PREPARED }, async (t) => {
+      const rows = ROWS.filter((r) => r.limit !== undefined || r.lifetime !== undefined);
+      for (const row of rows) assertVariant(row);
+      const started = await Promise.all(rows.map(async (row) => ({ row, t0: await holdThenHangUp(minus(row.id).socket) })));
+      await sleep(2000);
+      const missed: string[] = [];
+      for (const { row } of started.filter((s) => s.row.limit !== undefined)) {
+        const [file, want] = row.limit ?? ["", ""];
+        const pids = instancePids(minus(row.id).prefix);
+        const got = pids[0] === undefined ? "no run" : (limitsOf(pids[0])[file] ?? "unread");
+        t.diagnostic(`${row.directive} deleted: ${file} ${got}`);
+        if (want.startsWith("not ") ? got === want.slice(4) || got === "no run" : got !== want) missed.push(`${row.directive} deleted, ${file} read ${got}, not ${want}`);
+      }
+      const last = Math.max(...started.map((s) => s.t0));
+      await sleep(Math.max(0, last + (RUNTIME_MAX_SEC + 4) * 1000 - performance.now()));
+      for (const { row } of started.filter((s) => s.row.lifetime !== undefined)) {
+        const pids = instancePids(minus(row.id).prefix);
+        t.diagnostic(`${row.directive} deleted: ${String(pids.length)} process(es) left after RuntimeMaxSec and 4 s`);
+        if (pids.length < 2) missed.push(`${row.directive} deleted, the run was gone by the bound anyway`);
+      }
+      assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
     });
   });
 });
