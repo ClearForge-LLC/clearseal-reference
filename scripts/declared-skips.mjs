@@ -159,6 +159,8 @@ export const DECLARED_SKIPS = Object.freeze({
       "with the cage off the same run outlives that bound",
       "each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through",
       "each directive that alone holds a limit or the lifetime, deleted from the unit, lets that one go",
+      "a run cannot fill the host's disk through its /tmp or /var/tmp: its pages are its own, bounded by its memory",
+      "a run's CPU is held to its quota, measured",
     ),
   ),
   "packages/host-linux/test/hidepid-real.test.ts": groups(

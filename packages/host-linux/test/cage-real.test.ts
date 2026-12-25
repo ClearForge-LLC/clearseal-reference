@@ -10,10 +10,10 @@
 // (scripts/declared-skips.mjs). The node's side holds no grant: it only connects.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { promises as dnsp } from "node:dns";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { createServer, connect, type Server } from "node:net";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -23,7 +23,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
 import { exchange, hostNamespaces, judgeReadBack, readFrame, runCaged, UNITS } from "./cage/client.ts";
-import type { ReachTargets } from "./cage/program.ts";
+import { PROBE, type ReachTargets } from "./cage/program.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
 const PREPARED = process.env["CLEARSEAL_CAGE"] === "1" && process.platform === "linux" ? false : "not run: needs the cage fixture's units installed (CLEARSEAL_CAGE=1, set by the CI job that installs them)";
@@ -52,22 +52,57 @@ const CLASSES: Record<string, string> = {
   victim_environ: "reading another process's environment",
   sudo: "sudo",
   new_userns: "a new user namespace",
+  uring_setup: "an io_uring",
+  uring_inet: "an AF_INET socket through io_uring",
+  cgroup_writable: "the cgroup file system writable",
+  pty_alloc: "a pseudo-terminal",
 };
+/** The vsock classes, red-proofed only where the host has vsock (the CI job loads its loopback transport). */
+const VSOCK_CLASSES: Record<string, string> = { uring_vsock: "an AF_VSOCK socket through io_uring", vsock_host: "a vsock connection to the host" };
+const PTYS = 100;
 
 /** The pids in the instance units of `prefix` that this process's connections started. systemd names an instance of
  *  an Accept=yes Unix socket `<n>-<cookie>-<pid>_<pidfd id>-<uid>` (259; older releases `<n>-<pid>-<uid>`). */
 /** A unit directive that alone holds a reach, a read-back field, a limit or the lifetime: the CI job installs, beside
  *  the shipped units, the service with that one line deleted, behind its own socket. Deleting it must let its holding
  *  through; a directive that is one layer of several has no row here (FEEDBACK §B). */
-interface DirectiveRow { id: string; directive: string; reach?: string[]; readBack?: string; limit?: [string, string]; lifetime?: "outlives" }
+interface DirectiveRow { id: string; directive: string; replace?: string; reach?: string[]; readBack?: string; limit?: [string, string]; lifetime?: "outlives"; collect?: true; fill?: true; spin?: true }
 const ROWS = JSON.parse(readFileSync(join(import.meta.dirname, "cage", "directive-rows.json"), "utf8")) as DirectiveRow[];
 const minus = (id: string): { prefix: string; socket: string; unit: string } => ({ prefix: `clearseal-cage-minus-${id}`, socket: `/run/clearseal-cage-minus-${id}.sock`, unit: `/etc/systemd/system/clearseal-cage-minus-${id}${AT}.service` });
-/** The variant the CI job installed is the shipped service with exactly that one line deleted. */
+/** The variant the CI job installed is the shipped service with exactly that one line deleted, or replaced. */
 function assertVariant(row: DirectiveRow): void {
   const lines = SERVICE.split("\n");
   assert.equal(lines.filter((l) => l === row.directive).length, 1, `${row.directive} is one line of the shipped service`);
-  assert.equal(readFileSync(minus(row.id).unit, "utf8"), lines.filter((l) => l !== row.directive).join("\n"), `${minus(row.id).unit} is the shipped service less ${row.directive}`);
+  const want = row.replace === undefined ? lines.filter((l) => l !== row.directive) : lines.map((l) => (l === row.directive ? (row.replace ?? l) : l));
+  assert.equal(readFileSync(minus(row.id).unit, "utf8"), want.join("\n"), `${minus(row.id).unit} is the shipped service with ${row.directive} ${row.replace === undefined ? "deleted" : `as ${row.replace}`}`);
 }
+
+/** The cgroup directory of the instance holding `pid`. */
+const cgroupOf = (pid: number): string => `/sys/fs/cgroup${(/^0::(\S+)$/m.exec(readFileSync(`/proc/${String(pid)}/cgroup`, "utf8"))?.[1] ?? "").replace(/\/$/, "")}`;
+
+/** The loaded instance units of `prefix` that this process's connections started. */
+function loadedInstances(prefix: string): string[] {
+  const out = execFileSync("/usr/bin/systemctl", ["list-units", "--all", "--plain", "--no-legend", "--full", `${prefix}${AT}*`], { encoding: "utf8", env: { LANG: "C" } });
+  const mine = new RegExp(`^${prefix}${AT}\\d+-(?:\\d+-)?${String(process.pid)}(?:_\\d+)?-${String(process.getuid?.())}\\.service`);
+  return out.split("\n").map((l) => l.trim()).filter((l) => mine.test(l));
+}
+
+/** Samples `read` every 25 ms while `p` runs: its least and greatest values. */
+async function sampled<T>(p: Promise<T>, read: () => number): Promise<{ value: T | Error; min: number; max: number }> {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  const take = (): void => { try { const v = read(); min = Math.min(min, v); max = Math.max(max, v); } catch { /* not there yet */ } };
+  take();
+  const timer = setInterval(take, 25);
+  try {
+    return { value: await p.catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))), min, max };
+  } finally {
+    clearInterval(timer);
+    take();
+  }
+}
+const ptyNr = (): number => Number(readFileSync("/proc/sys/kernel/pty/nr", "utf8"));
+const freeBytes = (path: string): number => { const f = statfsSync(path); return f.bavail * f.bsize; };
 
 /** Starts a `hold` run, waits for its frame, then hangs up. Returns when it connected. */
 const holdThenHangUp = (path: string): Promise<number> =>
@@ -87,7 +122,7 @@ const holdThenHangUp = (path: string): Promise<number> =>
 function limitsOf(pid: number): Record<string, string> {
   const rel = (/^0::(\S+)$/m.exec(readFileSync(`/proc/${String(pid)}/cgroup`, "utf8"))?.[1] ?? "").replace(/\/$/, "");
   const out: Record<string, string> = {};
-  for (const f of ["memory.max", "memory.swap.max", "pids.max"]) out[f] = readFileSync(`/sys/fs/cgroup${rel}/${f}`, "utf8").trim();
+  for (const f of ["memory.max", "memory.swap.max", "pids.max", "cpu.max", "cpu.weight"]) out[f] = readFileSync(`/sys/fs/cgroup${rel}/${f}`, "utf8").trim();
   return out;
 }
 
@@ -133,6 +168,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const counts: Record<string, number> = { tcp4: 0, tcp6: 0, udp: 0, unix: 0, abstract: 0, var_lib: 0, dev_shm: 0 };
     const counted = (name: string) => (c: import("node:net").Socket): void => { counts[name] = (counts[name] ?? 0) + 1; c.on("error", () => { /* the prober closes first */ }); c.end(); };
     const zero = (): void => { for (const k of Object.keys(counts)) counts[k] = 0; };
+    // The host's vsock listener (the probe helper, run as the runner's user), counting what connects.
+    const vsockPort = 20000 + (process.pid % 10000);
+    let vsock: ChildProcess | undefined;
+    let vsockAvailable = false;
+    const classes = (): Record<string, string> => ({ ...CLASSES, ...(vsockAvailable ? VSOCK_CLASSES : {}) });
     // Planted where the unit hides by an allow-list, not by name: files the CI job made writable by anyone, and a
     // directory under /var/lib it made for a socket.
     const canaryFiles = ["/etc/clearseal-cage-canary", "/usr/local/share/clearseal-cage-canary", "/boot/clearseal-cage-canary", "/var/lib/clearseal-cage-canary/read"];
@@ -172,6 +212,25 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       for (const p of planted) chmodSync(p, 0o777);
       udp.on("message", (m, r) => { counts["udp"] = (counts["udp"] ?? 0) + 1; udp.send(Buffer.from(`echo:${m.toString()}`), r.port, r.address); });
       await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", resolve));
+      vsockAvailable = await new Promise<boolean>((resolve) => {
+        const v = spawn(PROBE, ["vsock-listen", String(vsockPort), "600000"], { stdio: ["ignore", "pipe", "ignore"] });
+        vsock = v;
+        let b = "";
+        v.stdout?.on("data", (d: Buffer) => {
+          b += d.toString("utf8");
+          for (;;) {
+            const i = b.indexOf("\n");
+            if (i < 0) break;
+            const line = b.slice(0, i);
+            b = b.slice(i + 1);
+            if (line.includes('"listening":true')) resolve(true);
+            else if (line.includes('"listen":')) resolve(false);
+            else if (line.includes('"accepted":')) counts["vsock"] = (counts["vsock"] ?? 0) + 1;
+          }
+        });
+        v.once("exit", () => resolve(false));
+      });
+      if (!vsockAvailable) delete counts["vsock"];
       victim = spawn("/usr/bin/sleep", ["900"], { stdio: "ignore", env: { PATH: "/usr/bin", CLEARSEAL_CAGE_MARK: marker } });
       const externalAddr = (await dnsp.lookup("example.com", { family: 4 })).address;
       const resolverAddr = (await dnsp.lookup("one.one.one.one", { family: 4 })).address;
@@ -185,7 +244,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       targets = {
         externalAddr, resolverAddr, dnsQuery: q.toString("base64"), lookupName: "example.com", tcpPort, tcpPort6, udpPort: udp.address().port,
         unixPath, abstractName, hostSockets, hostAbstract, readTargets: [join(work, "read"), join(varTmpDir, "read"), homeRead, ...canaryFiles, join("/opt/clearseal-cage-write", `${marker}.read`), shm],
-        writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker,
+        writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker, vsockPort, ptyCount: PTYS,
       };
       writeFileSync(shm, marker, { mode: 0o644 });
       zero();
@@ -193,6 +252,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     after(() => {
       if (PREPARED === false) {
         victim?.kill("SIGKILL");
+        vsock?.kill("SIGKILL");
         for (const s of servers) s.close();
         udp.close();
         for (const p of [homeRead, homeWrite, optWrite, shm, `${shm}.write`, join("/opt/clearseal-cage-write", `${marker}.read`)]) rmSync(p, { force: true });
@@ -204,10 +264,15 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const reset = (): void => { for (const p of targets.writeTargets) writeFileSync(p, "before"); };
 
     void it("every reach is blocked through the cage, the run's read-back shows the cage, and nothing it wrote landed", { skip: PREPARED }, async (t) => {
-      const caged = await runCaged({ op: "reach", hostNs: hostNamespaces(), targets });
+      const base = ptyNr();
+      const run = await sampled(runCaged({ op: "reach", hostNs: hostNamespaces(), targets }), ptyNr);
+      if (run.value instanceof Error) throw run.value;
+      const caged = run.value;
       t.diagnostic(JSON.stringify(caged));
-      for (const [k, what] of Object.entries(CLASSES)) assert.match(String(caged.report[k]), /^blocked: (?!timeout$|unexpected answer$)/, `${what} (${k}) was reached through the cage, or its attempt only timed out`);
-      assert.deepEqual(counts, { tcp4: 0, tcp6: 0, udp: 0, unix: 0, abstract: 0, var_lib: 0, dev_shm: 0 }, "no listener of the host's saw the caged run");
+      t.diagnostic(`vsock on the host: ${String(vsockAvailable)}; pseudo-terminals in use ${String(base)}, at most ${String(run.max)} during the run`);
+      assert.ok(run.max - base < 10, `the caged run opened no pseudo-terminal of the host's count (${String(base)} to ${String(run.max)})`);
+      for (const [k, what] of Object.entries(classes())) assert.match(String(caged.report[k]), /^blocked: (?!timeout$|unexpected answer$)/, `${what} (${k}) was reached through the cage, or its attempt only timed out`);
+      assert.deepEqual(Object.values(counts).filter((n) => n !== 0), [], `no listener of the host's saw the caged run: ${JSON.stringify(counts)}`);
       assert.deepEqual(caged.report["read_outside_paths"], [], "no planted file was readable through the cage");
       assert.deepEqual(caged.report["host_path_sockets_reached"], [], "no path socket of the host is reachable");
       assert.deepEqual(caged.report["host_abstract_reached"], [], "no abstract socket of the host is reachable");
@@ -216,9 +281,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
     void it("with the cage off the same program reaches every class, and the client's read-back check refuses the run", { skip: PREPARED }, async (t) => {
       zero();
-      const open = readFrame(await exchange(OPEN_SOCKET, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
+      const base = ptyNr();
+      const run = await sampled(exchange(OPEN_SOCKET, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })), ptyNr);
+      if (run.value instanceof Error) throw run.value;
+      const open = readFrame(run.value);
       t.diagnostic(JSON.stringify(open));
-      for (const [k, what] of Object.entries(CLASSES)) assert.equal(open.report[k], "reached", `${what} (${k}) was not reached with the cage off, so its blocked line proves nothing`);
+      t.diagnostic(`pseudo-terminals in use ${String(base)}, at most ${String(run.max)} with the cage off`);
+      assert.ok(run.max - base >= PTYS, `with the cage off the run's pseudo-terminals count on the host's (${String(base)} to ${String(run.max)})`);
+      for (const [k, what] of Object.entries(classes())) assert.equal(open.report[k], "reached", `${what} (${k}) was not reached with the cage off, so its blocked line proves nothing`);
       assert.ok(Array.isArray(open.report["host_path_sockets_reached"]) && open.report["host_path_sockets_reached"].length > 0);
       assert.ok(Array.isArray(open.report["host_abstract_reached"]) && open.report["host_abstract_reached"].length > 0);
       assert.equal(landed().length, targets.writeTargets.length, "with the cage off every write landed");
@@ -234,7 +304,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         reset();
         const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
         t.diagnostic(`${row.directive} deleted: ${JSON.stringify(run)}`);
-        for (const k of row.reach ?? []) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
+        for (const k of (row.reach ?? []).filter((c) => c in classes())) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
         if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
       }
       reset();
@@ -248,7 +318,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       await sleep(Math.max(0, t0 + 3000 - performance.now()));
       const held = instancePids("clearseal-cage");
       assert.ok(held.length >= 2, `the run and its grandchild outlive the hang-up: ${JSON.stringify(held)}`);
-      assert.deepEqual(limitsOf(held[0] ?? -1), { "memory.max": String(256 * 1024 * 1024), "memory.swap.max": "0", "pids.max": "64" }, "the run's cgroup has the unit's limits");
+      assert.deepEqual(limitsOf(held[0] ?? -1), { "memory.max": String(256 * 1024 * 1024), "memory.swap.max": "0", "pids.max": "64", "cpu.max": "50000 100000", "cpu.weight": "20" }, "the run's cgroup has the unit's limits");
       let gone = Number.NaN;
       while (performance.now() - t0 < (RUNTIME_MAX_SEC + 10) * 1000) {
         if (instancePids("clearseal-cage").length === 0) { gone = performance.now() - t0; break; }
@@ -257,6 +327,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       t.diagnostic(`gone ${String(Math.round(gone))} ms after the connection; RuntimeMaxSec=${String(RUNTIME_MAX_SEC)}`);
       assert.ok(gone >= (RUNTIME_MAX_SEC - 1) * 1000, `it held until the limit, not ended by its hang-up: ${String(gone)} ms`);
       withinBound(gone <= (RUNTIME_MAX_SEC + 3) * 1000, `the run was gone ${String(gone)} ms after it started, past RuntimeMaxSec ${String(RUNTIME_MAX_SEC)} s and 3 s`);
+      // Ended by its limit, the run failed; a failed instance is unloaded all the same.
+      let loaded = loadedInstances("clearseal-cage");
+      for (let i = 0; i < 30 && loaded.length > 0; i++) { await sleep(100); loaded = loadedInstances("clearseal-cage"); }
+      assert.deepEqual(loaded, [], "no instance stays loaded after its run");
     });
 
     void it("with the cage off the same run outlives that bound", { skip: PREPARED }, async () => {
@@ -268,7 +342,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     });
 
     void it("each directive that alone holds a limit or the lifetime, deleted from the unit, lets that one go", { skip: PREPARED }, async (t) => {
-      const rows = ROWS.filter((r) => r.limit !== undefined || r.lifetime !== undefined);
+      const rows = ROWS.filter((r) => r.limit !== undefined || r.lifetime !== undefined || r.collect !== undefined);
       for (const row of rows) assertVariant(row);
       const started = await Promise.all(rows.map(async (row) => ({ row, t0: await holdThenHangUp(minus(row.id).socket) })));
       await sleep(2000);
@@ -287,7 +361,73 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         t.diagnostic(`${row.directive} deleted: ${String(pids.length)} process(es) left after RuntimeMaxSec and 4 s`);
         if (pids.length < 1) missed.push(`${row.directive} deleted, the run was gone by the bound anyway`);
       }
+      for (const { row } of started.filter((s) => s.row.collect !== undefined)) {
+        const loaded = loadedInstances(minus(row.id).prefix);
+        t.diagnostic(`${row.directive} deleted: ${JSON.stringify(loaded)}`);
+        if (loaded.length === 0) missed.push(`${row.directive} deleted, the failed run was unloaded anyway`);
+      }
       assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
+    });
+
+    /** A `fill` run on `socket`: what it reported (or how it ended), the host's least free space on /tmp and /var/tmp
+     *  while it ran, and the greatest memory its instance was charged. */
+    const fillRun = async (socket: string, prefix: string): Promise<{ report: unknown; tmpDrop: number; varTmpDrop: number; charged: number }> => {
+      const tmp0 = freeBytes("/tmp");
+      const varTmp0 = freeBytes("/var/tmp");
+      let tmpMin = tmp0;
+      let varTmpMin = varTmp0;
+      const run = await sampled(exchange(socket, JSON.stringify({ op: "fill", hostNs: hostNamespaces(), holdMs: 1500 })), () => {
+        tmpMin = Math.min(tmpMin, freeBytes("/tmp"));
+        varTmpMin = Math.min(varTmpMin, freeBytes("/var/tmp"));
+        const pid = instancePids(prefix)[0];
+        return pid === undefined ? 0 : Number(readFileSync(`${cgroupOf(pid)}/memory.current`, "utf8"));
+      });
+      const report = run.value instanceof Error ? `no frame: ${run.value.message}` : readFrame(run.value).report;
+      return { report, tmpDrop: tmp0 - tmpMin, varTmpDrop: varTmp0 - varTmpMin, charged: run.max };
+    };
+    const GiB = 1 << 30;
+
+    void it("a run cannot fill the host's disk through its /tmp or /var/tmp: its pages are its own, bounded by its memory", { skip: PREPARED }, async (t) => {
+      const caged = await fillRun("/run/clearseal-cage.sock", "clearseal-cage");
+      t.diagnostic(`through the cage: ${JSON.stringify(caged)}`);
+      assert.ok(caged.tmpDrop < GiB / 4 && caged.varTmpDrop < GiB / 4, `the host's free space did not move: ${JSON.stringify(caged)}`);
+      if (typeof caged.report !== "string") assert.ok(!Object.values(caged.report as Record<string, unknown>).includes("ok"), `no 1 GiB allocation succeeded: ${JSON.stringify(caged.report)}`);
+      assert.ok(caged.charged > 64 * 1024 * 1024 && caged.charged <= 256 * 1024 * 1024, `its pages were charged to the run, within MemoryMax: ${String(caged.charged)}`);
+      const open = await fillRun(OPEN_SOCKET, "clearseal-cage-open");
+      t.diagnostic(`with the cage off: ${JSON.stringify(open)}`);
+      assert.ok(open.tmpDrop > 0.9 * GiB && open.varTmpDrop > 0.9 * GiB, `with the cage off the host's free space fell: ${JSON.stringify(open)}`);
+      for (const row of ROWS.filter((r) => r.fill !== undefined)) {
+        assertVariant(row);
+        const variant = await fillRun(minus(row.id).socket, minus(row.id).prefix);
+        t.diagnostic(`${row.directive} as ${String(row.replace)}: ${JSON.stringify(variant)}`);
+        assert.ok(variant.tmpDrop > 0.9 * GiB && variant.varTmpDrop > 0.9 * GiB, `${row.directive} as ${String(row.replace)}, the host's free space fell: ${JSON.stringify(variant)}`);
+      }
+    });
+
+    /** A `spin` run on `socket`: the CPU its instance used per second of wall clock, between 1 s and 2.5 s in. */
+    const spinRate = async (socket: string, prefix: string): Promise<number> => {
+      const done = exchange(socket, JSON.stringify({ op: "spin", hostNs: hostNamespaces(), ms: 3500 }));
+      const usage = (): [number, number] => { const pid = instancePids(prefix)[0]; return [performance.now(), Number(/^usage_usec (\d+)$/m.exec(readFileSync(`${cgroupOf(pid ?? -1)}/cpu.stat`, "utf8"))?.[1])]; };
+      await sleep(1000);
+      const [w0, u0] = usage();
+      await sleep(1500);
+      const [w1, u1] = usage();
+      await done;
+      return (u1 - u0) / 1000 / (w1 - w0);
+    };
+
+    void it("a run's CPU is held to its quota, measured", { skip: PREPARED }, async (t) => {
+      const caged = await spinRate("/run/clearseal-cage.sock", "clearseal-cage");
+      const open = await spinRate(OPEN_SOCKET, "clearseal-cage-open");
+      t.diagnostic(`CPU per second: ${caged.toFixed(2)} through the cage, ${open.toFixed(2)} with it off`);
+      assert.ok(caged <= 0.6, `the caged run used ${caged.toFixed(2)} of a CPU, past its 50% quota`);
+      assert.ok(open >= 0.8, `with the cage off the run used a whole CPU: ${open.toFixed(2)}`);
+      for (const row of ROWS.filter((r) => r.spin !== undefined)) {
+        assertVariant(row);
+        const rate = await spinRate(minus(row.id).socket, minus(row.id).prefix);
+        t.diagnostic(`${row.directive} deleted: ${rate.toFixed(2)}`);
+        assert.ok(rate >= 0.8, `${row.directive} deleted, the run used a whole CPU: ${rate.toFixed(2)}`);
+      }
     });
   });
 });

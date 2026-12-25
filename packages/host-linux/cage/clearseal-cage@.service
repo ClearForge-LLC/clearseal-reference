@@ -7,6 +7,8 @@
 
 [Unit]
 Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)
+# A failed run (one RuntimeMaxSec ended) is unloaded like a clean one, as the socket manual advises for Accept=yes.
+CollectMode=inactive-or-failed
 
 [Service]
 ExecStart=/usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts
@@ -27,11 +29,13 @@ RestrictAddressFamilies=AF_UNIX
 
 # File system: read-only, and everything but the system's programs hidden. /usr and the top-level links into it stay;
 # /etc, /var, /opt, /usr/local, /boot, /run, /srv, /mnt, /media, the homes and the host's shared memory are empty, and
-# only the fixture's own directory is bound back in, read-only. /tmp and /var/tmp are the run's own; /dev is private.
+# only the fixture's own directory is bound back in, read-only. /dev is private, and no pseudo-terminal can be opened.
+# /tmp and /var/tmp are a fresh file system of the run's own, in its memory, not on the host's disk.
 ProtectSystem=strict
 ProtectHome=yes
-PrivateTmp=yes
+PrivateTmp=disconnected
 PrivateDevices=yes
+InaccessiblePaths=/dev/ptmx /dev/pts
 TemporaryFileSystem=/run /srv /mnt /media
 TemporaryFileSystem=/etc:ro /var /opt:ro /usr/local:ro /boot:ro /dev/shm /dev/mqueue
 BindReadOnlyPaths=/usr/local/libexec/clearseal-cage
@@ -41,6 +45,7 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 SystemCallFilter=@system-service
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd
 SystemCallErrorNumber=EPERM
 SystemCallArchitectures=native
 ProtectProc=invisible
@@ -50,7 +55,7 @@ PrivateUsers=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
-ProtectControlGroups=private
+ProtectControlGroups=strict
 ProtectClock=yes
 ProtectHostname=yes
 RestrictNamespaces=yes
@@ -58,7 +63,10 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 
-# Resources and lifetime: a run is gone RuntimeMaxSec after it starts, whatever it does with its signals.
+# Resources and lifetime: a run is gone RuntimeMaxSec after it starts, whatever it does with its signals. Its result
+# frame does not end it: a run may close its write side and keep its slot until then.
+CPUWeight=20
+CPUQuota=50%
 MemoryMax=256M
 MemorySwapMax=0
 TasksMax=64

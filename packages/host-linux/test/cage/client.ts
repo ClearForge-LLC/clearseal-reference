@@ -23,7 +23,7 @@ import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 
-import { NAMESPACES, type Namespace, type ReadBack, type Request } from "./program.ts";
+import { NAMESPACES, PROBE, type Namespace, type ReadBack, type Request } from "./program.ts";
 
 /** Where systemd listens for the cage (clearseal-cage.socket's ListenStream). */
 export const CAGE_SOCKET = "/run/clearseal-cage.sock";
@@ -197,7 +197,7 @@ export function preflight(): void {
     const s = show(u.name.replace("@.service", "@preflight.service"));
     return { name: u.name, installedText: readOr(u.installed), shippedText: readFileSync(u.shipped, "utf8"), fragmentPath: s["FragmentPath"] ?? "", dropInPaths: s["DropInPaths"] ?? "", loadState: s["LoadState"] ?? "", needDaemonReload: s["NeedDaemonReload"] ?? "" };
   });
-  const files = ["/usr/local/libexec/clearseal-cage", "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
+  const files = ["/usr/local/libexec/clearseal-cage", "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed, PROBE].map((path): InstalledFile => {
     const st = lstatOr(path);
     return st === "absent" ? { path, isLink: true, uid: -1, mode: 0o777 } : { path, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode };
   });

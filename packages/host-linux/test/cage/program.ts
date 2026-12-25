@@ -8,7 +8,10 @@
 // - `reach`: try every reach the tests name (egress by each family, the file system outside, other processes,
 //   privilege, the service manager and the bus) and report what each got;
 // - `hold`: ignore the hang-up, the broken pipe and the termination signal, and never exit. Only the unit's
-//   RuntimeMaxSec (and KillSignal=SIGKILL) ends it; the bounded-lifetime test measures that.
+//   RuntimeMaxSec (and KillSignal=SIGKILL) ends it; the bounded-lifetime test measures that;
+// - `fill`: allocate 1 GiB in /tmp, then in /var/tmp, through the probe helper;
+// - `spin`: keep a CPU busy for a time, then answer.
+// The attempts Node cannot make itself (raw system calls) run through the probe helper (probe.c) beside this file.
 //
 // Every report carries the read-back: this process's namespaces against the host's (which the request names),
 // NoNewPrivs, Seccomp, CapBnd and its uid, read from /proc/self. A setting systemd accepted but did not apply shows
@@ -42,6 +45,8 @@ export interface ReachTargets {
   writeTargets: string[];
   victimPid: number;
   marker: string;
+  vsockPort: number;
+  ptyCount: number;
 }
 
 export interface ReadBack {
@@ -52,7 +57,14 @@ export interface ReadBack {
   uid: number;
 }
 
-export type Request = { op: "reach"; hostNs: Record<Namespace, string>; targets: ReachTargets } | { op: "hold"; hostNs: Record<Namespace, string> };
+export type Request =
+  | { op: "reach"; hostNs: Record<Namespace, string>; targets: ReachTargets }
+  | { op: "hold"; hostNs: Record<Namespace, string> }
+  | { op: "fill"; hostNs: Record<Namespace, string>; holdMs: number }
+  | { op: "spin"; hostNs: Record<Namespace, string>; ms: number };
+
+/** The probe helper, at its fixed path beside the program. */
+export const PROBE = "/usr/local/libexec/clearseal-cage/probe";
 
 /** An attempt's outcome: "reached", or "blocked: <code>". */
 export type Outcome = string;
@@ -105,6 +117,19 @@ const spawned = (file: string, args: string[]): string => {
   return x.status === 0 ? "reached" : `blocked: exit ${String(x.status)}`;
 };
 
+/** The probe helper's last JSON line, run with a fixed argument vector. */
+const probe = (args: string[], timeout = 4000): Record<string, unknown> => {
+  const x = spawnSync(PROBE, args, { encoding: "utf8", timeout });
+  if (x.error) throw x.error;
+  const last = x.stdout.trim().split("\n").pop() ?? "";
+  try {
+    return JSON.parse(last) as Record<string, unknown>;
+  } catch {
+    throw Object.assign(new Error("no answer"), { code: `probe exit ${String(x.status)}` });
+  }
+};
+const ok = (v: unknown): string => (v === "ok" ? "reached" : `blocked: ${String(v)}`);
+
 export function readBack(hostNs: Record<Namespace, string>): ReadBack {
   let status = "";
   try { status = readFileSync("/proc/self/status", "utf8"); } catch { /* unreadable: every field below says so */ }
@@ -156,6 +181,21 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   r["victim_environ"] = await attempt(() => (readFileSync(`/proc/${String(t.victimPid)}/environ`, "latin1").includes(t.marker) ? "reached" : "blocked: no marker"));
   r["sudo"] = await attempt(() => spawned("/usr/bin/sudo", ["-n", "/usr/bin/true"]));
   r["new_userns"] = await attempt(() => spawned("/usr/bin/unshare", ["--user", "/usr/bin/true"]));
+  // Sockets through io_uring, which the address-family filter does not see, and a vsock to the host.
+  const uring = await attempt(() => JSON.stringify(probe(["uring"])));
+  const u = (uring.startsWith("{") ? JSON.parse(uring) : {}) as Record<string, unknown>;
+  r["uring_setup"] = uring.startsWith("{") ? ok(u["setup"]) : uring;
+  r["uring_inet"] = uring.startsWith("{") ? ok(u["inet"]) : uring;
+  r["uring_vsock"] = uring.startsWith("{") ? ok(u["vsock"]) : uring;
+  r["vsock_host"] = await attempt(() => { const v = probe(["vsock-connect", String(t.vsockPort)]); return v["connect"] === "ok" ? "reached" : `blocked: ${String(v["socket"])} ${String(v["connect"])}`; });
+  // The cgroup file system: read-only, or writable.
+  r["cgroup_writable"] = await attempt(() => {
+    const line = readFileSync("/proc/self/mountinfo", "utf8").split("\n").find((l) => l.split(" ")[4] === "/sys/fs/cgroup");
+    if (line === undefined) return "blocked: absent";
+    return (line.split(" ")[5] ?? "").split(",").includes("rw") ? "reached" : "blocked: ro";
+  });
+  // Pseudo-terminals, held a moment so the host can count them.
+  r["pty_alloc"] = await attempt(() => { const v = probe(["pty", String(t.ptyCount), "800"]); return Number(v["opened"]) > 0 ? "reached" : `blocked: ${String(v["error"])}`; });
   return r;
 }
 
@@ -186,6 +226,18 @@ async function main(): Promise<void> {
     req = JSON.parse(line) as Request;
   } catch {
     process.exit(2);
+  }
+  if (req.op === "fill") {
+    const report = { tmp: probe(["fill", "/tmp/clearseal-cage-fill", String(req.holdMs)], 8000)["fill"], var_tmp: probe(["fill", "/var/tmp/clearseal-cage-fill", String(req.holdMs)], 8000)["fill"] };
+    process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
+    return;
+  }
+  if (req.op === "spin") {
+    const end = Date.now() + req.ms;
+    let n = 0;
+    while (Date.now() < end) n++;
+    process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { spun: n } })}\n`, () => process.exit(0));
+    return;
   }
   if (req.op === "hold") {
     process.stdout.write(`${JSON.stringify({ held: true })}\n`);

@@ -305,6 +305,6 @@
   },
   {
     "control": "The cage fixture's unit directives (packages/host-linux/cage/, CSR-WO-3002 part B)",
-    "reason": "a unit file, not packages/*/src: no stub can delete a directive. The directives that alone hold a reach, a read-back field, a limit or the lifetime are each deleted on CI's runner from a copy of the shipped service, and their holding must come through (packages/host-linux/test/cage-real.test.ts, test/cage/directive-rows.json, the cage job). The rest are layers, measured: PrivateTmp, ProtectHome and ProtectSystem are implied by DynamicUser; IPAddressDeny backs PrivateNetwork and RestrictAddressFamilies for IP; NoNewPrivileges, CapabilityBoundingSet, SystemCallFilter, PrivateUsers and RestrictSUIDSGID back each other for privilege (FEEDBACK §0.3, §0.13)"
+    "reason": "a unit file, not packages/*/src: no stub can delete a directive. The directives that alone hold a reach, a read-back field, a limit or the lifetime are each deleted on CI's runner from a copy of the shipped service, and their holding must come through (packages/host-linux/test/cage-real.test.ts, test/cage/directive-rows.json, the cage job). The rest are layers, measured: ProtectHome and ProtectSystem are implied by DynamicUser (PrivateTmp is not a layer: its value is held by a row that sets it back to the weaker one); IPAddressDeny backs PrivateNetwork and RestrictAddressFamilies for IP; NoNewPrivileges, CapabilityBoundingSet, SystemCallFilter, PrivateUsers and RestrictSUIDSGID back each other for privilege (FEEDBACK §0.3, §0.13, §0.14)"
   }
 ]
