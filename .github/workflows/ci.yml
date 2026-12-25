@@ -149,6 +149,8 @@ jobs:
         timeout-minutes: 20
         env:
           CLEARSEAL_WO3002_PROBE: "1"
+      - if: always()
+        run: cat "$RUNNER_TEMP/wo3002.json"
 
   # CSR-WO-2019a (the architect's ruling on PR #139, item 4): the release recipe digests the same on ubuntu and
   # Windows. Each test leg runs the recipe and uploads its digest and listing; this job fails unless the two

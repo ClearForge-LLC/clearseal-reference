@@ -104,7 +104,9 @@ if (MODE === "echo") { // a long-lived child: serialized lines in, the same line
   process.exit(0);
 } else if (MODE === "parent") {
   try { await parent(); } catch (e) { OUT.fatal = `${errText(e)} ${String(e?.stack ?? "").split("\n").slice(0, 3).join(" | ")}`; }
-  process.stdout.write(`WO3002-PROBE-BEGIN\n${JSON.stringify(OUT, null, 1)}\nWO3002-PROBE-END\n`);
+  // To a file, printed by the job's next step: a large write to a pipe is cut short by process.exit (run 1 lost all
+  // past 64 KiB).
+  writeFileSync(join(process.env.RUNNER_TEMP ?? "/nonexistent", "wo3002.json"), `WO3002-PROBE-BEGIN\n${JSON.stringify(OUT, null, 1)}\nWO3002-PROBE-END\n`);
   process.exit(0);
 }
 
