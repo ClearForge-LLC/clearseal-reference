@@ -213,17 +213,17 @@ jobs:
           ls -l /run/clearseal-cage.sock /run/clearseal-cage-open.sock
           systemctl show --property=ActiveState,SubState,Listen,Accept clearseal-cage.socket
           namei -l /usr/bin/env
-      # TEMPORARY (R2-5 /sys/fs measurement, removed before parking): ways to empty the host's mounts under /sys/fs,
-      # each the shipped service with one more line, behind a socket of its own; one reach each. Does a path the host
-      # lacks stop the unit, and which way holds?
+      # TEMPORARY (R2-5 /sys/fs/bpf measurement, removed before parking): ways to cover the host's bpffs, which an
+      # empty file system over its path did not (measured), each the shipped service with one more line, behind a socket
+      # of its own; one reach each.
       - run: |
           set -u
           svc="packages/host-linux/cage/clearseal-cage@.service"
           add() { { cat "$svc"; printf '%s\n' "$2"; } | sudo -n tee "/etc/systemd/system/clearseal-cage-cand-$1@.service" >/dev/null; }
-          add e1 'TemporaryFileSystem=/sys/fs/bpf:ro /sys/fs/pstore:ro /sys/fs/fuse:ro /sys/fs/selinux:ro'
-          add e2 'TemporaryFileSystem=-/sys/fs/selinux:ro'
-          add e3 'InaccessiblePaths=-/sys/fs/bpf -/sys/fs/pstore -/sys/fs/fuse -/sys/fs/selinux'
-          add e4 'TemporaryFileSystem=/sys/fs/bpf:ro /sys/fs/pstore:ro /sys/fs/fuse:ro'
+          add e1 'PrivateBPF=yes'
+          add e2 'TemporaryFileSystem=/sys/fs:ro'
+          add e3 'TemporaryFileSystem=/sys/fs'
+          add e4 'InaccessiblePaths=/sys/fs/bpf'
           for c in e1 e2 e3 e4; do printf '[Socket]\nListenStream=/run/clearseal-cage-cand-%s.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$c" "$(id -un)" | sudo -n tee "/etc/systemd/system/clearseal-cage-cand-$c.socket" >/dev/null; done
           sudo -n systemctl daemon-reload
           sudo -n systemctl start clearseal-cage-cand-e1.socket clearseal-cage-cand-e2.socket clearseal-cage-cand-e3.socket clearseal-cage-cand-e4.socket
@@ -243,7 +243,7 @@ jobs:
           try:
               f = json.loads(b)
               r = f["report"]
-              print(json.dumps({"readBack": f["readBack"], "sys_mounts": r.get("sys_mounts"), "cgroup_writable": r.get("cgroup_writable")}))
+              print(json.dumps({"readBack": f["readBack"], "sys_mounts": r.get("sys_mounts"), "cgroup_writable": r.get("cgroup_writable"), "sys_fs_bpf": r.get("sys_fs_bpf"), "cgroup_files_writable": r.get("cgroup_files_writable")}))
           except Exception as e:
               print("no frame:", repr(e), b[:2000])
           PY
