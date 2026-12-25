@@ -484,6 +484,10 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
+- **CSR-WO-3002:** the Linux per-process cage, a socket-activated systemd fixture (#171): two shipped unit files
+  (`packages/host-linux/cage/`), a client that holds no grant and refuses unless the installed units and the host
+  meet the cage's requirements, and CI tests that red-prove every reach class. Three kernel routes are stated limits
+  until the launcher `-3005` requires. A test fixture: no served tool uses it.
 - **CSR-WO-3004a:** copies at the cage's native boundary, frozen plain data back (`-3004`'s thirteenth round as its own
   work order). Every value the cage hands a handler passes one result gate: primitives, frozen plain records the core
   built, and byte copies only; a close resolves with nothing. The lockdown deletes Node's non-copying asynchronous
