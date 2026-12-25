@@ -500,9 +500,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.equal(refusal(), "", "the installed cage passes preflight");
       const missed: string[] = [];
       const runDir = `/run/systemd/system/${template}.d`;
-      missed.push(...refused(t, "a drop-in in /run for the template", /has a drop-in|changed on disk/, () => { asRoot(["/usr/bin/mkdir", "-p", runDir]); asRoot(["/usr/bin/tee", `${runDir}/50-clearseal-test.conf`], dropIn); }, () => { asRoot(["/usr/bin/rm", "-rf", runDir]); }));
+      missed.push(...refused(t, "a drop-in in /run for the template", /has a drop-in|changed on disk/, () => { asRoot(["/usr/bin/mkdir", "--parents", runDir]); asRoot(["/usr/bin/tee", `${runDir}/50-clearseal-test.conf`], dropIn); }, () => { asRoot(["/usr/bin/rm", "-rf", runDir]); }));
       const all = "/etc/systemd/system/service.d";
-      missed.push(...refused(t, "a drop-in in /etc for every service", /has a drop-in|changed on disk/, () => { asRoot(["/usr/bin/mkdir", "-p", all]); asRoot(["/usr/bin/tee", `${all}/50-clearseal-test.conf`], dropIn); }, () => { asRoot(["/usr/bin/rm", "-f", `${all}/50-clearseal-test.conf`]); asRoot(["/usr/bin/rmdir", "--ignore-fail-on-non-empty", all]); }));
+      missed.push(...refused(t, "a drop-in in /etc for every service", /has a drop-in|changed on disk/, () => { asRoot(["/usr/bin/mkdir", "--parents", all]); asRoot(["/usr/bin/tee", `${all}/50-clearseal-test.conf`], dropIn); }, () => { asRoot(["/usr/bin/rm", "-f", `${all}/50-clearseal-test.conf`]); asRoot(["/usr/bin/rmdir", "--ignore-fail-on-non-empty", all]); }));
       // set-property takes a loaded unit: the template where systemd allows it, else the instance preflight shows.
       let target = template;
       missed.push(...refused(t, "a runtime property", /has a drop-in|changed on disk/, () => {
