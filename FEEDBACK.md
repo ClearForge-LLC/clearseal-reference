@@ -676,6 +676,7 @@ a build host. Runs, by head:
 | 51801883135 | the change review's fix | green |
 | 51804009440 | the adversarial pass's fixes | failed: two rows' planted files sat in the wrong directory, and the open run had none to reach |
 | 51805823203 | `/sys/fs` emptied whole, the static group | failed: with `/sys/fs` empty, a unit without `ProtectControlGroups=` does not start, so its two rows now delete both |
+| 51807471546 | the close-out | green; the Windows `test` job failed from the round's first commit on: the pin's swap check assumed LF line ends, now normalized |
 
 The round's last head and run are in the PR's description.
 

@@ -119,7 +119,8 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
   void it("the shipped units hold exactly the pinned directives, each in its section, in order", () => {
     for (const u of UNITS) assert.deepEqual(directives(readFileSync(u.shipped, "utf8")), PINNED[u.name], `${u.name}'s directives`);
     // The two SystemCallFilter lines swapped: every line still there, and the pin still tells.
-    const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8");
+    // A checkout may give the file CRLF line ends (Windows): the swap works on LF.
+    const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8").replace(/\r\n/g, "\n");
     const allow = "SystemCallFilter=@system-service";
     const deny = service.split("\n").find((l) => l.startsWith("SystemCallFilter=~")) ?? "";
     const swapped = service.replace(`${allow}\n${deny}\n`, `${deny}\n${allow}\n`);
