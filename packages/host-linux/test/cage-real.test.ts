@@ -370,7 +370,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     });
 
     /** A `fill` run on `socket`: what it reported (or how it ended), the host's least free space on /tmp and /var/tmp
-     *  while it ran, and the greatest memory its instance was charged. */
+     *  while it ran, and the greatest memory its instance was charged (its cgroup's memory.peak). */
     const fillRun = async (socket: string, prefix: string): Promise<{ report: unknown; tmpDrop: number; varTmpDrop: number; charged: number }> => {
       const tmp0 = freeBytes("/tmp");
       const varTmp0 = freeBytes("/var/tmp");
@@ -380,9 +380,15 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         tmpMin = Math.min(tmpMin, freeBytes("/tmp"));
         varTmpMin = Math.min(varTmpMin, freeBytes("/var/tmp"));
         const pid = instancePids(prefix)[0];
-        return pid === undefined ? 0 : Number(readFileSync(`${cgroupOf(pid)}/memory.current`, "utf8"));
+        return pid === undefined ? 0 : Number(readFileSync(`${cgroupOf(pid)}/memory.peak`, "utf8"));
       });
-      const report = run.value instanceof Error ? `no frame: ${run.value.message}` : readFrame(run.value).report;
+      // Through the cage the memory limit may end the run before it answers: no frame is an answer here.
+      let report: unknown;
+      try {
+        report = run.value instanceof Error ? `no frame: ${run.value.message}` : readFrame(run.value).report;
+      } catch (e) {
+        report = `no frame: ${e instanceof Error ? e.message : String(e)}`;
+      }
       return { report, tmpDrop: tmp0 - tmpMin, varTmpDrop: varTmp0 - varTmpMin, charged: run.max };
     };
     const GiB = 1 << 30;
