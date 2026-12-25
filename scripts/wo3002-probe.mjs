@@ -216,7 +216,7 @@ async function parent() {
     c.on("error", (e) => { clearTimeout(timer); res({ status: null, error: errText(e), stdout: so, stderr: se, ms: Math.round(performance.now() - t0) }); });
     c.on("close", (status, signal) => { clearTimeout(timer); res({ status, signal, stdout: so.trim(), stderr: se.trim().split("\n").slice(-6).join(" | ").slice(0, 600), ms: Math.round(performance.now() - t0) }); });
   });
-  const reach = async (v, prefix) => { const x = await run([...prefix, ...childArgs(v)]); return { exit: x.status, stderr: x.stderr || undefined, child: parseChild(x), hostWrites: hostWrites(v) }; };
+  const reach = async (v, prefix, opts = {}) => { const x = await run([...prefix, ...childArgs(v)], opts); return { exit: x.status, stderr: x.stderr || undefined, child: parseChild(x), hostWrites: hostWrites(v) }; };
   const cost = (mk, n = 10) => { const ms = []; let fails = 0; for (let i = 0; i < n; i++) { const prefix = typeof mk === "function" ? mk() : mk; const x = sh(prefix[0], [...prefix.slice(1), "/usr/bin/true"]); if (x.status !== 0) fails++; ms.push(x.ms); } ms.sort((a, b) => a - b); return { n, median_ms: ms[Math.floor(n / 2)], p90_ms: ms[Math.floor(n * 0.9)], failures: fails }; };
 
   // ---- the service manager's sandboxing, per invocation (a transient service)
@@ -392,6 +392,62 @@ async function parent() {
   });
   await cell("ll_limits_a_system", async () => { const m = await run([...sdRun(["MemoryMax=160M", "MemorySwapMax=0"]), node, `${base}/child.mjs`, "alloc"]); const t = await run([...sdRun(["TasksMax=16"]), node, `${base}/child.mjs`, "tasks"]); out.longLived.limits_a_system = { memory: { exit: m.status, said: m.stdout || m.stderr }, tasks: { exit: t.status, said: t.stdout || t.stderr } }; return "see longLived"; });
   await cell("ll_limits_b_bwrap", async () => { const m = await run([...BWRAP, node, `${base}/child.mjs`, "alloc"]); const t = await run([...BWRAP, node, `${base}/child.mjs`, "tasks"]); out.longLived.limits_b_bwrap = { memory: { exit: m.status, said: m.stdout || m.stderr }, tasks: { exit: t.status, said: t.stdout || t.stderr } }; return "see longLived"; });
+
+  // ---- run 4: bwrap for isolation inside a scope of the user manager for bounds (no grant): the recommendation, measured
+  const sdUserScope = (props) => ["/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect", `--unit=wo3002-us-${process.pid}-${seq++}`, ...props.flatMap((p) => ["-p", p]), "--"];
+  const USCOPE = ["MemoryMax=256M", "MemorySwapMax=0", "TasksMax=64"];
+  await cell("reach_d_userscope_bwrap", async () => { out.reach.d_userscope_bwrap = await reach("d_userscope_bwrap", [...sdUserScope(USCOPE), ...BWRAP], { env: userEnv }); return "see reach.d_userscope_bwrap"; });
+  await cell("reach_d_userscope_bwrap_seccomp", async () => { const fd = openSync(bpf, "r"); const x = await run([...sdUserScope(USCOPE), BWRAP[0], "--seccomp", "3", ...BWRAP.slice(1), ...childArgs("d_userscope_bwrap_seccomp")], { env: userEnv, stdio: ["ignore", "pipe", "pipe", fd] }); out.reach.d_userscope_bwrap_seccomp = { exit: x.status, stderr: x.stderr || undefined, child: parseChild(x), hostWrites: hostWrites("d_userscope_bwrap_seccomp") }; return "see reach"; });
+  await cell("d_userscope_sandbox_refused", async () => { const x = await run([...sdUserScope(["PrivateNetwork=yes"]), "/usr/bin/true"], { env: userEnv }); return { exit: x.status, said: x.stderr }; });
+  await cell("d_userscope_limits", async () => {
+    const m = await run([...sdUserScope(["MemoryMax=160M", "MemorySwapMax=0"]), ...BWRAP, node, `${base}/child.mjs`, "alloc"], { env: userEnv });
+    const t = await run([...sdUserScope(["TasksMax=16"]), ...BWRAP, node, `${base}/child.mjs`, "tasks"], { env: userEnv });
+    return { memory: { exit: m.status, signal: m.signal, said: m.stdout || m.stderr }, tasks: { exit: t.status, said: t.stdout || t.stderr } };
+  });
+  await cell("d_userscope_timeout", async () => { const x = await run([...sdUserScope(["RuntimeMaxSec=2"]), ...BWRAP, "/usr/bin/sleep", "30"], { env: userEnv }); return { exit: x.status, signal: x.signal, ms: x.ms, said: x.stderr }; });
+  await cell("d_userscope_launcher_death", async () => {
+    const c = spawn("/usr/bin/sh", ["-c", '"$@" & wait', "sh", ...sdUserScope(USCOPE), ...BWRAP, "/usr/bin/sleep", "604.3002"], { stdio: "ignore", detached: true, env: userEnv });
+    await new Promise((r) => setTimeout(r, 3000));
+    const before = alive("604.3002");
+    process.kill(c.pid, "SIGKILL");
+    await new Promise((r) => setTimeout(r, 1500));
+    const after = alive("604.3002");
+    for (const p of readdirSync("/proc").filter((n) => /^\d+$/.test(n))) { try { if (readFileSync(`/proc/${p}/cmdline`, "latin1").startsWith("/usr/bin/sleep\x00604.3002")) process.kill(Number(p), "SIGKILL"); } catch { /* gone */ } }
+    return { childAliveBefore: before, childAliveAfter: after };
+  });
+  await cell("d_userscope_echo", async () => {
+    const c = spawn(sdUserScope(USCOPE)[0], [...sdUserScope(USCOPE).slice(1), ...BWRAP, node, `${base}/child.mjs`, "echo"], { stdio: ["pipe", "pipe", "pipe"], env: userEnv });
+    let so = "";
+    c.stdout.on("data", (d) => { so += d; });
+    for (let i = 0; i < 3; i++) c.stdin.write(`${JSON.stringify({ n: i })}\n`);
+    c.stdin.end();
+    const status = await new Promise((r) => c.on("close", r));
+    return { exit: status, lines: so.trim().split("\n").filter(Boolean).length };
+  });
+  await cell("d_userscope_cost", () => { const ms = []; for (let i = 0; i < 10; i++) { const a = [...sdUserScope(USCOPE), ...BWRAP]; ms.push(sh(a[0], [...a.slice(1), "/usr/bin/true"], { env: userEnv }).ms); } ms.sort((a, b) => a - b); return { n: 10, median_ms: ms[5], p90_ms: ms[9] }; });
+
+  // ---- run 4: which details a polkit rule can see for a transient unit, by behaviour (its log never reached the
+  // journal in runs 2 and 3): unit wo3002-key-<i>-<n> is granted only if action.lookup(KEYS[i]) has a value.
+  const KEYS = ["unit", "verb", "polkit.message", "command_line", "program", "exec_start", "user", "properties", "wo3002_none"];
+  await cell("grant_detail_keys", async () => {
+    const rule = ["polkit.addRule(function(action, subject) {",
+      `  var K = ${JSON.stringify(KEYS)};`,
+      `  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "${user}") {`,
+      "    var m = /^wo3002-key-([0-9]+)-[0-9]+\\.service$/.exec(action.lookup(\"unit\") || \"\");",
+      "    if (m) { var v = action.lookup(K[Number(m[1])]); if (v !== undefined && v !== null && v !== \"\") { return polkit.Result.YES; } }",
+      "    if (/^wo3002-verbstart-[0-9]+\\.service$/.test(action.lookup(\"unit\") || \"\") && action.lookup(\"verb\") == \"start\") { return polkit.Result.YES; }",
+      "  }",
+      "});"].join("\n");
+    const f = "/etc/polkit-1/rules.d/48-wo3002-keys.rules";
+    const w = spawnSync("/usr/bin/sudo", ["-n", "/usr/bin/tee", f], { input: rule, encoding: "utf8" });
+    await new Promise((r) => setTimeout(r, 4000));
+    const res = { ruleInstalled: w.status === 0 };
+    const tryUnit = (name) => { const x = sh("/usr/bin/systemd-run", ["--system", "--no-ask-password", "--quiet", "--collect", "--wait", "--pipe", `--unit=${name}`, "-p", "RuntimeMaxSec=20", "--", "/usr/bin/true"]); return x.status === 0 ? "granted" : `refused (${x.stderr.slice(0, 60)})`; };
+    KEYS.forEach((k, i) => { res[k] = tryUnit(`wo3002-key-${i}-${process.pid}`); });
+    res.verb_equals_start = tryUnit(`wo3002-verbstart-${process.pid}`);
+    sudo(["/usr/bin/rm", "-f", f]);
+    return res;
+  });
 
   victim.kill("SIGKILL");
   for (const s of servers) s.close();
