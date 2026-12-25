@@ -13,10 +13,17 @@
 // - CAGE-3 readFrame: a run's result is its completion frame and nothing else; a close without one is a refusal;
 // - CAGE-4 exchange's cap and CAGE-5 its timeout: at most CAP_BYTES back, within TIMEOUT_MS;
 // - CAGE-6 judgeReadBack: the run's own read-back shows the cage (its own namespaces, NoNewPrivs, a seccomp filter, no
-//   capabilities, a uid not the node's).
-// Every refusal is a CageRefusal naming what is missing or wrong.
+//   capabilities, a uid not the node's), each field matched to a strict pattern before any is judged;
+// - CAGE-7 judgeControllers: the host enforces the unit's limits (the memory, pids and cpu controllers);
+// - CAGE-8 judgeSocketUnit: the socket on the path is clearseal-cage.socket's, active, listening, one run a connection;
+// - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, env, the interpreter, the program
+//   and the probe is root's, and no directory on the way is writable by others;
+// - CAGE-10 judgeInterpreter: the installed interpreter is the node running this client, byte for byte.
+// Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
+// is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import { connect } from "node:net";
 import { userInfo } from "node:os";
@@ -38,9 +45,16 @@ export const PROGRAM = Object.freeze({ shipped: fileURLToPath(new URL("./program
 export const CAP_BYTES = 1 << 20;
 export const TIMEOUT_MS = 15_000;
 
+/** The longest a refusal's message may be. */
+export const REFUSAL_MAX = 4096;
 export class CageRefusal extends Error {
   override readonly name = "CageRefusal";
+  constructor(message: string) {
+    super(message.length > REFUSAL_MAX ? `${message.slice(0, REFUSAL_MAX - 12)} (cut short)` : message);
+  }
 }
+/** Text read from the host, quoted (control characters escaped) and at most 120 characters. */
+const shown = (v: string): string => JSON.stringify(v.length > 120 ? `${v.slice(0, 120)}...` : v);
 
 /** A socket's identity as lstat gives it, and its directory's. */
 export interface SocketFacts {
@@ -83,15 +97,81 @@ export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: st
   for (const u of units) {
     if (u.installedText === "absent") { out.push(`${u.name} is not installed (expected at ${installedPath(u.name)})`); continue; }
     if (u.installedText !== u.shippedText) out.push(`the installed ${u.name} differs from the shipped file: the cage's settings are the shipped ones only`);
-    if (u.loadState !== "loaded") out.push(`${u.name} is not loaded (LoadState=${u.loadState})`);
-    if (u.needDaemonReload !== "no") out.push(`${u.name} changed on disk since the service manager loaded it (NeedDaemonReload=${u.needDaemonReload})`);
-    if (u.fragmentPath !== installedPath(u.name)) out.push(`${u.name} is loaded from ${u.fragmentPath || "nowhere"}, not ${installedPath(u.name)}`);
+    if (u.loadState !== "loaded") out.push(`${u.name} is not loaded (LoadState=${shown(u.loadState)})`);
+    if (u.needDaemonReload !== "no") out.push(`${u.name} changed on disk since the service manager loaded it (NeedDaemonReload=${shown(u.needDaemonReload)})`);
+    if (u.fragmentPath !== installedPath(u.name)) out.push(`${u.name} is loaded from ${u.fragmentPath === "" ? "nowhere" : shown(u.fragmentPath)}, not ${installedPath(u.name)}`);
     const dropIns = u.dropInPaths.split(/\s+/).filter((p) => p !== "");
     const allowed = u.name.endsWith(".socket") ? [SOCKET_DROP_IN] : [];
-    for (const p of dropIns) if (!allowed.includes(p)) out.push(`${u.name} has a drop-in, ${p}: nothing may change the cage's settings`);
+    for (const p of dropIns) if (!allowed.includes(p)) out.push(`${u.name} has a drop-in, ${shown(p)}: nothing may change the cage's settings`);
   }
   for (const f of files) if (f.isLink || f.uid !== 0 || (f.mode & 0o022) !== 0) out.push(`${f.path} is not root's alone (a link, another owner, or writable by others)`);
   if (socketDropIn !== `[Socket]\nSocketUser=${user}\n`) out.push(`the socket's drop-in ${SOCKET_DROP_IN} is not exactly SocketUser=${user}`);
+  return out;
+}
+
+/** CAGE-7: the cgroup controllers the unit's limits need, which the host must enforce. */
+export const CONTROLLERS = Object.freeze(["memory", "pids", "cpu"]);
+/** CAGE-7: the host's cgroup.controllers holds every controller the unit's limits need. Returns what is wrong. */
+export function judgeControllers(text: string): string[] {
+  const have = text.trim().split(/\s+/);
+  const missing = CONTROLLERS.filter((c) => !have.includes(c));
+  return missing.length === 0 ? [] : [`the host's cgroup has no ${missing.join(", ")} controller: the unit's MemoryMax, MemorySwapMax, TasksMax and CPUQuota would do nothing`];
+}
+
+/** What systemd says of clearseal-cage.socket: `systemctl show -p ActiveState,SubState,Listen,Accept`. */
+export interface SocketUnitFacts { activeState: string; subState: string; listen: string; accept: string }
+/** CAGE-8: the socket on CAGE_SOCKET is clearseal-cage.socket's own, listening, one run a connection. Returns what is
+ *  wrong; empty means it holds. */
+export function judgeSocketUnit(f: SocketUnitFacts): string[] {
+  const out: string[] = [];
+  if (f.activeState !== "active" || f.subState !== "listening") out.push(`clearseal-cage.socket is not active and listening (${shown(f.activeState)}, ${shown(f.subState)}): what listens on ${CAGE_SOCKET} is not the cage`);
+  if (f.listen !== `${CAGE_SOCKET} (Stream)`) out.push(`clearseal-cage.socket does not listen on exactly ${CAGE_SOCKET} (Listen=${shown(f.listen)})`);
+  if (f.accept !== "yes") out.push(`clearseal-cage.socket does not start one run a connection (Accept=${shown(f.accept)})`);
+  return out;
+}
+
+/** CAGE-9: every path the kernel visits on the way to a file the cage depends on is root's, and none but a link is
+ *  writable by group or others (a link's own mode is meaningless). Returns what is wrong; empty means it holds. */
+export function judgeTrust(visited: readonly InstalledFile[]): string[] {
+  const out: string[] = [];
+  for (const f of visited) if (f.uid !== 0 || (!f.isLink && (f.mode & 0o022) !== 0)) out.push(`${shown(f.path)} is ${f.uid < 0 ? "absent" : "not root's alone (another owner, or writable by others)"}: the cage depends on it`);
+  return out;
+}
+
+/** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
+export function judgeInterpreter(installed: string, running: string): string[] {
+  return installed !== "" && installed === running ? [] : ["the installed interpreter /usr/local/libexec/clearseal-cage/node is absent or not the node running this client"];
+}
+
+/** Every path the kernel visits resolving an absolute `path`: each directory, each link (followed as the kernel follows
+ *  it, a `..` after a link going up from where the link led), and the file, as lstat gives them. An absent component
+ *  ends the walk with uid -1. */
+export function visited(path: string, stat: (p: string) => Pick<Stats, "uid" | "mode"> & { isSymbolicLink(): boolean } = lstatSync, readlink: (p: string) => string = readlinkSync): InstalledFile[] {
+  const parts = (p: string): string[] => p.split("/").filter((c) => c !== "" && c !== ".");
+  const out: InstalledFile[] = [];
+  const root = stat("/");
+  out.push({ path: "/", isLink: false, uid: root.uid, mode: root.mode });
+  let todo = parts(path);
+  let real: string[] = [];
+  let links = 0;
+  while (todo.length > 0) {
+    const c = todo.shift() ?? "";
+    if (c === "..") { real.pop(); continue; }
+    const p = `/${[...real, c].join("/")}`;
+    let st: ReturnType<typeof stat>;
+    try {
+      st = stat(p);
+    } catch {
+      out.push({ path: p, isLink: false, uid: -1, mode: 0o777 });
+      return out;
+    }
+    out.push({ path: p, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode });
+    if (!st.isSymbolicLink()) { real.push(c); continue; }
+    if (++links > 16) { out.push({ path: `${p} (more than 16 links)`, isLink: false, uid: -1, mode: 0o777 }); return out; }
+    const target = readlink(p);
+    if (target.startsWith("/")) real = [];
+    todo = [...parts(target), ...todo];
+  }
   return out;
 }
 
@@ -116,9 +196,11 @@ export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<s
 export function judgeReadBack(rb: ReadBack, uid: number): string[] {
   const shape = rb as Partial<Record<keyof ReadBack, unknown>> | null;
   const ns = shape?.namespaces as Record<string, unknown> | null | undefined;
-  if (typeof ns !== "object" || ns === null || NAMESPACES.some((k) => typeof ns[k] !== "string") || [shape?.noNewPrivs, shape?.seccomp, shape?.capBnd].some((v) => typeof v !== "string") || !Number.isInteger(shape?.uid)) return ["the run's read-back is not well formed"];
+  const matches = (v: unknown, re: RegExp): boolean => typeof v === "string" && re.test(v);
+  // Every field matches its pattern before any is judged, and one that does not is never echoed.
+  if (typeof ns !== "object" || ns === null || NAMESPACES.some((k) => !matches(ns[k], /^(?:own|host|unreadable)$/)) || !matches(shape?.noNewPrivs, /^[01]$/) || !matches(shape?.seccomp, /^[0-2]$/) || !matches(shape?.capBnd, /^[0-9a-f]{1,16}$/) || !Number.isSafeInteger(shape?.uid)) return ["the run's read-back is not well formed"];
   const out: string[] = [];
-  for (const k of ["net", "mnt", "pid", "user", "ipc"] as const satisfies readonly Namespace[]) if (rb.namespaces[k] !== "own") out.push(`the run had the host's ${k} namespace (${rb.namespaces[k]})`);
+  for (const k of NAMESPACES) if (rb.namespaces[k] !== "own") out.push(`the run had the host's ${k} namespace (${rb.namespaces[k]})`);
   if (rb.noNewPrivs !== "1") out.push(`the run had NoNewPrivs ${rb.noNewPrivs}`);
   if (rb.seccomp !== "2") out.push(`the run had no seccomp filter (Seccomp ${rb.seccomp})`);
   if (!/^0+$/.test(rb.capBnd)) out.push(`the run had a capability bounding set (${rb.capBnd})`);
@@ -177,8 +259,8 @@ const readOr = (p: string): string => {
   }
 };
 /** The one program the client runs, at its fixed path, with a fixed vector: systemctl's view of a unit. */
-const show = (unit: string): Record<string, string> => {
-  const text = execFileSync("/usr/bin/systemctl", ["show", "--property=FragmentPath,DropInPaths,LoadState,NeedDaemonReload", "--", unit], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 });
+const show = (unit: string, properties = "FragmentPath,DropInPaths,LoadState,NeedDaemonReload"): Record<string, string> => {
+  const text = execFileSync("/usr/bin/systemctl", ["show", `--property=${properties}`, "--", unit], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 });
   return Object.fromEntries(text.split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 };
 
@@ -192,6 +274,9 @@ export function preflight(): void {
   if (sock === "absent") throw new CageRefusal(`the cage is not available: ${judgeSocket({ socket: "absent", dir: { isDirectory: true, uid: 0, mode: 0o755 } }, uid).join("; ")}`);
   const dir = lstatSync("/run");
   const problems = judgeSocket({ socket: { isSocket: sock.isSocket(), uid: sock.uid, mode: sock.mode }, dir: { isDirectory: dir.isDirectory(), uid: dir.uid, mode: dir.mode } }, uid);
+  problems.push(...judgeControllers(readOr("/sys/fs/cgroup/cgroup.controllers")));
+  const su = show("clearseal-cage.socket", "ActiveState,SubState,Listen,Accept");
+  problems.push(...judgeSocketUnit({ activeState: su["ActiveState"] ?? "", subState: su["SubState"] ?? "", listen: su["Listen"] ?? "", accept: su["Accept"] ?? "" }));
   // An instance name loads the template; systemd says where it found the unit and every drop-in it applies.
   const facts: UnitFacts[] = UNITS.map((u) => {
     const s = show(u.name.replace("@.service", "@preflight.service"));
@@ -202,6 +287,11 @@ export function preflight(): void {
     return st === "absent" ? { path, isLink: true, uid: -1, mode: 0o777 } : { path, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode };
   });
   problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
+  const NODE = "/usr/local/libexec/clearseal-cage/node";
+  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, PROBE].flatMap((p) => visited(p));
+  problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
+  const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
+  problems.push(...judgeInterpreter(digest(NODE), digest(process.execPath)));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
   if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
 }

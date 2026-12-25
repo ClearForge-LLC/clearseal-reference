@@ -10,8 +10,8 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeReadBack, judgeSocket, judgeUnits, preflight, readFrame, UNITS, type SocketFacts, type UnitFacts } from "./cage/client.ts";
-import type { ReadBack } from "./cage/program.ts";
+import { CageRefusal, exchange, judgeControllers, judgeInterpreter, judgeReadBack, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { NAMESPACES, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
 const ROOT_DIR = { isDirectory: true, uid: 0, mode: 0o40755 };
@@ -41,7 +41,7 @@ const PINNED: Record<string, string[]> = {
     "[Service] CPUWeight=20",
     "[Service] CapabilityBoundingSet=",
     "[Service] DynamicUser=yes",
-    "[Service] ExecStart=/usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
+    "[Service] ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
     "[Service] IPAddressDeny=any",
     "[Service] InaccessiblePaths=/dev/ptmx /dev/pts",
     "[Service] KillSignal=SIGKILL",
@@ -121,13 +121,13 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.deepEqual(units([unit()]), []);
     assert.match(units([unit({ installedText: "absent" })]).join(), /clearseal-cage\.service is not installed/);
     assert.match(units([unit({ installedText: `${SHIPPED}PrivateNetwork=no\n` })]).join(), /differs from the shipped file/);
-    assert.match(units([unit({ loadState: "masked" })]).join(), /is not loaded \(LoadState=masked\)/);
+    assert.match(units([unit({ loadState: "masked" })]).join(), /is not loaded \(LoadState="masked"\)/);
     assert.match(units([unit({ needDaemonReload: "yes" })]).join(), /changed on disk since the service manager loaded it/);
     const file = { path: "/usr/local/libexec/clearseal-cage/node", isLink: false, uid: 0, mode: 0o100755 };
     assert.deepEqual(judgeUnits([unit()], (n) => `/etc/systemd/system/${n}`, "node", DROP_IN, [file]), []);
     for (const bad of [{ ...file, isLink: true }, { ...file, uid: NODE_UID }, { ...file, mode: 0o100775 }, { ...file, mode: 0o100757 }]) assert.match(judgeUnits([unit()], (n) => `/etc/systemd/system/${n}`, "node", DROP_IN, [bad]).join(), /is not root's alone/);
-    assert.match(units([unit({ fragmentPath: "/run/systemd/system/clearseal-cage.service" })]).join(), /is loaded from \/run\/systemd\/system\/clearseal-cage\.service, not/);
-    assert.match(units([unit({ dropInPaths: "/run/systemd/system/clearseal-cage.service.d/x.conf" })]).join(), /has a drop-in, \/run\/systemd\/system\/clearseal-cage\.service\.d\/x\.conf/);
+    assert.match(units([unit({ fragmentPath: "/run/systemd/system/clearseal-cage.service" })]).join(), /is loaded from "\/run\/systemd\/system\/clearseal-cage\.service", not/);
+    assert.match(units([unit({ dropInPaths: "/run/systemd/system/clearseal-cage.service.d/x.conf" })]).join(), /has a drop-in, "\/run\/systemd\/system\/clearseal-cage\.service\.d\/x\.conf"/);
     const socket = unit({ name: "clearseal-cage.socket", fragmentPath: "/etc/systemd/system/clearseal-cage.socket", dropInPaths: "/etc/systemd/system/clearseal-cage.socket.d/user.conf" });
     assert.deepEqual(units([socket]), [], "the socket's one drop-in, the install's SocketUser, is allowed");
     assert.match(units([{ ...socket, dropInPaths: `${socket.dropInPaths} /etc/systemd/system/clearseal-cage.socket.d/z.conf` }]).join(), /has a drop-in, .*z\.conf/);
@@ -149,13 +149,79 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
 
   void it("CAGE-6: a read-back with a host namespace, privileges left, no filter, a capability or the node's uid is refused by name", () => {
     assert.deepEqual(judgeReadBack(CAGED, NODE_UID), []);
-    for (const k of ["net", "mnt", "pid", "user", "ipc"] as const) assert.match(judgeReadBack({ ...CAGED, namespaces: { ...CAGED.namespaces, [k]: "host" } }, NODE_UID).join(), new RegExp(`the host's ${k} namespace`));
+    for (const k of NAMESPACES) assert.match(judgeReadBack({ ...CAGED, namespaces: { ...CAGED.namespaces, [k]: "host" } }, NODE_UID).join(), new RegExp(`the host's ${k} namespace`));
     assert.match(judgeReadBack({ ...CAGED, noNewPrivs: "0" }, NODE_UID).join(), /NoNewPrivs 0/);
     assert.match(judgeReadBack({ ...CAGED, seccomp: "0" }, NODE_UID).join(), /no seccomp filter/);
     assert.match(judgeReadBack({ ...CAGED, capBnd: "000001ffffffffff" }, NODE_UID).join(), /capability bounding set/);
     assert.match(judgeReadBack({ ...CAGED, uid: NODE_UID }, NODE_UID).join(), /uid was 1001, not one of its own/);
     assert.match(judgeReadBack({ ...CAGED, uid: 0 }, NODE_UID).join(), /uid was 0/);
     for (const bad of [{ ...CAGED, capBnd: 0 }, { ...CAGED, uid: undefined }, { ...CAGED, uid: "61234" }, { ...CAGED, namespaces: undefined }, { ...CAGED, namespaces: { ...CAGED.namespaces, user: 1 } }, null]) assert.deepEqual(judgeReadBack(bad as unknown as ReadBack, NODE_UID), ["the run's read-back is not well formed"]);
+  });
+
+  void it("CAGE-6: a read-back field that does not match its strict pattern is refused without being echoed", () => {
+    const hostile = "x".repeat(10_000);
+    for (const bad of [{ ...CAGED, noNewPrivs: "2" }, { ...CAGED, noNewPrivs: hostile }, { ...CAGED, seccomp: "3" }, { ...CAGED, capBnd: "0".repeat(17) }, { ...CAGED, capBnd: "00000000000000G0" }, { ...CAGED, uid: 1.5 }, { ...CAGED, uid: 2 ** 60 }, { ...CAGED, namespaces: { ...CAGED.namespaces, uts: hostile } }, { ...CAGED, namespaces: { ...CAGED.namespaces, cgroup: "mine" } }]) {
+      const wrong = judgeReadBack(bad as unknown as ReadBack, NODE_UID);
+      assert.deepEqual(wrong, ["the run's read-back is not well formed"], JSON.stringify(bad).slice(0, 200));
+    }
+    assert.match(judgeReadBack({ ...CAGED, namespaces: { ...CAGED.namespaces, uts: "unreadable" } }, NODE_UID).join(), /the host's uts namespace \(unreadable\)/);
+  });
+
+  void it("every refusal is at most REFUSAL_MAX characters, and text from the host is quoted and cut short", () => {
+    assert.equal(new CageRefusal("y".repeat(REFUSAL_MAX * 3)).message.length, REFUSAL_MAX);
+    assert.equal(new CageRefusal("short").message, "short");
+    const long = units([unit({ dropInPaths: `/etc/systemd/system/clearseal-cage.service.d/${"z".repeat(500)}.conf` })]).join();
+    assert.ok(long.length < 250, long);
+    assert.match(long, /has a drop-in, "\/etc\/systemd\/system\/clearseal-cage\.service\.d\/z+\.\.\."/);
+    const escape = units([unit({ loadState: "x\u001b[2Jy" })]).join();
+    assert.ok(!escape.includes("\u001b") && escape.includes('"x\\u001b[2Jy"'), escape);
+  });
+
+  void it("CAGE-7: a host without the memory, pids or cpu controller is refused by name", () => {
+    assert.deepEqual(judgeControllers("cpuset cpu io memory hugetlb pids rdma misc\n"), []);
+    for (const c of ["memory", "pids", "cpu"]) assert.match(judgeControllers(`cpuset ${["cpu", "io", "memory", "pids"].filter((x) => x !== c).join(" ")}\n`).join(), new RegExp(`has no ${c} controller`));
+    assert.match(judgeControllers("absent").join(), /has no memory, pids, cpu controller/);
+    assert.match(judgeControllers("").join(), /has no memory, pids, cpu controller/);
+  });
+
+  void it("CAGE-8: a socket unit that is not active and listening, listens elsewhere or does not accept each connection is refused", () => {
+    const good = { activeState: "active", subState: "listening", listen: "/run/clearseal-cage.sock (Stream)", accept: "yes" };
+    assert.deepEqual(judgeSocketUnit(good), []);
+    assert.match(judgeSocketUnit({ ...good, activeState: "inactive", subState: "dead" }).join(), /is not active and listening \("inactive", "dead"\)/);
+    assert.match(judgeSocketUnit({ ...good, subState: "running" }).join(), /is not active and listening/);
+    assert.match(judgeSocketUnit({ ...good, listen: "/run/clearseal-cage.sock (Stream) /run/other.sock (Stream)" }).join(), /does not listen on exactly \/run\/clearseal-cage\.sock/);
+    assert.match(judgeSocketUnit({ ...good, listen: "" }).join(), /does not listen on exactly/);
+    assert.match(judgeSocketUnit({ ...good, accept: "no" }).join(), /does not start one run a connection \(Accept="no"\)/);
+  });
+
+  void it("CAGE-9: a path the cage depends on that is absent, not root's, or under a directory others may write is refused", () => {
+    const dir = (path: string, over: Partial<{ uid: number; mode: number; isLink: boolean }> = {}): { path: string; isLink: boolean; uid: number; mode: number } => ({ path, isLink: false, uid: 0, mode: 0o40755, ...over });
+    assert.deepEqual(judgeTrust([dir("/"), dir("/usr"), dir("/usr/bin/env", { isLink: true, mode: 0o120777 }), dir("/usr/lib/env", { mode: 0o100755 })]), [], "a root-owned link is followed, its own mode is meaningless");
+    assert.match(judgeTrust([dir("/"), dir("/usr", { mode: 0o40775 })]).join(), /"\/usr" is not root's alone/);
+    assert.match(judgeTrust([dir("/"), dir("/usr", { mode: 0o40757 })]).join(), /"\/usr" is not root's alone/);
+    assert.match(judgeTrust([dir("/"), dir("/opt", { uid: NODE_UID })]).join(), /"\/opt" is not root's alone/);
+    assert.match(judgeTrust([dir("/"), dir("/usr/bin/env", { isLink: true, uid: NODE_UID, mode: 0o120777 })]).join(), /"\/usr\/bin\/env" is not root's alone/);
+    assert.match(judgeTrust([dir("/"), dir("/run/x", { uid: -1 })]).join(), /"\/run\/x" is absent/);
+  });
+
+  void it("visited: the walk follows links as the kernel does, and records every directory, link and file", () => {
+    const tree: Record<string, { uid: number; mode: number; link?: string }> = {
+      "/": { uid: 0, mode: 0o40755 }, "/usr": { uid: 0, mode: 0o40755 }, "/usr/bin": { uid: 0, mode: 0o40755 }, "/usr/lib": { uid: 0, mode: 0o40755 },
+      "/usr/bin/env": { uid: 0, mode: 0o120777, link: "../lib/cu/env" }, "/usr/lib/cu": { uid: 0, mode: 0o40755 }, "/usr/lib/cu/env": { uid: 0, mode: 0o120777, link: "/opt/real" },
+      "/opt": { uid: NODE_UID, mode: 0o40755 }, "/opt/real": { uid: 0, mode: 0o100755 }, "/loop": { uid: 0, mode: 0o120777, link: "/loop" },
+    };
+    const stat = (p: string): { uid: number; mode: number; isSymbolicLink: () => boolean } => { const e = tree[p]; if (e === undefined) throw Object.assign(new Error("absent"), { code: "ENOENT" }); return { uid: e.uid, mode: e.mode, isSymbolicLink: () => e.link !== undefined }; };
+    const readlink = (p: string): string => tree[p]?.link ?? "";
+    assert.deepEqual(visited("/usr/bin/env", stat, readlink).map((f) => f.path), ["/", "/usr", "/usr/bin", "/usr/bin/env", "/usr/lib", "/usr/lib/cu", "/usr/lib/cu/env", "/opt", "/opt/real"]);
+    assert.match(judgeTrust(visited("/usr/bin/env", stat, readlink)).join(), /"\/opt" is not root's alone/, "a directory reached only through a link is judged");
+    assert.deepEqual(visited("/usr/none/x", stat, readlink).map((f) => [f.path, f.uid]), [["/", 0], ["/usr", 0], ["/usr/none", -1]]);
+    assert.match(visited("/loop", stat, readlink).at(-1)?.path ?? "", /more than 16 links/);
+  });
+
+  void it("CAGE-10: an installed interpreter that is absent or not the running node's bytes is refused", () => {
+    assert.deepEqual(judgeInterpreter("ab12", "ab12"), []);
+    assert.match(judgeInterpreter("ab12", "cd34").join(), /is absent or not the node running this client/);
+    assert.match(judgeInterpreter("", "").join(), /is absent or not the node running this client/);
   });
 
   void describe("the exchange", () => {

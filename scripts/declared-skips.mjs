@@ -161,6 +161,7 @@ export const DECLARED_SKIPS = Object.freeze({
       "each directive that alone holds a limit or the lifetime, deleted from the unit, lets that one go",
       "a run cannot fill the host's disk through its /tmp or /var/tmp: its pages are its own, bounded by its memory",
       "a run's CPU is held to its quota, measured",
+      "a drop-in for the template, one for every service, a runtime property and another unit on the socket's path are each refused",
     ),
   ),
   "packages/host-linux/test/hidepid-real.test.ts": groups(

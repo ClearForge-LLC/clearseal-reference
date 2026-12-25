@@ -21364,7 +21364,7 @@
     {
       "id": "fixture-cage-readback-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3002 part B, CAGE-6 (test/cage/client.ts, judgeReadBack): a run whose own read-back shows a host namespace, NoNewPrivs off, no seccomp filter, a capability or the node's uid is refused (the stub judges nothing)",
+      "control": "CSR-WO-3002 part B, CAGE-6 (test/cage/client.ts, judgeReadBack): a run whose own read-back is not in its strict patterns, or shows a host namespace, NoNewPrivs off, no seccomp filter, a capability or the node's uid, is refused (the stub judges nothing)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21373,7 +21373,99 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "CAGE-6: a read-back with a host namespace, privileges left, no filter, a capability or the node's uid is refused by name"
+        "CAGE-6: a read-back with a host namespace, privileges left, no filter, a capability or the node's uid is refused by name",
+        "CAGE-6: a read-back field that does not match its strict pattern is refused without being echoed"
+      ]
+    },
+    {
+      "id": "fixture-cage-controllers-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-7 (test/cage/client.ts, judgeControllers): a host without the memory, pids or cpu cgroup controller, which the unit's limits need, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-controllers-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-7: a host without the memory, pids or cpu controller is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-socket-unit-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-8 (test/cage/client.ts, judgeSocketUnit): the socket on the cage's path is clearseal-cage.socket's, active, listening on exactly that path, one run a connection (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-socket-unit-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-8: a socket unit that is not active and listening, listens elsewhere or does not accept each connection is refused"
+      ]
+    },
+    {
+      "id": "fixture-cage-trust-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-9 (test/cage/client.ts, judgeTrust): every path the kernel visits to the socket, the units, env, the interpreter, the program and the probe is root's, and no directory on the way is writable by others (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-trust-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-9: a path the cage depends on that is absent, not root's, or under a directory others may write is refused",
+        "visited: the walk follows links as the kernel does, and records every directory, link and file"
+      ]
+    },
+    {
+      "id": "fixture-cage-links-followed",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-9 (test/cage/client.ts, visited): the walk follows each link where the kernel would, so a directory reached only through a link is judged (the stub stops at the link)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-links-followed.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "visited: the walk follows links as the kernel does, and records every directory, link and file"
+      ]
+    },
+    {
+      "id": "fixture-cage-interpreter-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-10 (test/cage/client.ts, judgeInterpreter): the installed interpreter is byte for byte the node running the client (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-interpreter-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-10: an installed interpreter that is absent or not the running node's bytes is refused"
+      ]
+    },
+    {
+      "id": "fixture-cage-refusal-capped",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B (test/cage/client.ts, CageRefusal): a refusal's message is at most REFUSAL_MAX characters, whatever the host's text (the stub keeps it whole)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-refusal-capped.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "every refusal is at most REFUSAL_MAX characters, and text from the host is quoted and cut short"
       ]
     }
   ]

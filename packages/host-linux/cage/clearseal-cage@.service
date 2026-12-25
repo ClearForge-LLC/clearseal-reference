@@ -1,7 +1,7 @@
 # CSR-WO-3002 part B: one caged run per connection to clearseal-cage.socket. Installed as root, verbatim, in
 # /etc/systemd/system; no drop-in may change it (the fixture refuses one). Every setting is fixed here and none comes
-# from a caller: the program's argument vector is fixed, its environment is the service manager's minimal one, and
-# its only input is the connection. The set is FEEDBACK §0.2's "full" set, measured on systemd 259, with DynamicUser
+# from a caller: the program's argument vector is fixed, its environment is empty (env -i: nothing the service manager
+# holds, set-environment and generators among it, reaches the run), and its only input is the connection. The set is FEEDBACK §0.2's "full" set, measured on systemd 259, with DynamicUser
 # and PrivatePIDs (§0.5, the gate's ruling). systemd 257 or later is required: an older one ignores PrivatePIDs with a
 # warning, and the fixture's read-back then refuses the run.
 
@@ -11,7 +11,7 @@ Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)
 CollectMode=inactive-or-failed
 
 [Service]
-ExecStart=/usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts
+ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts
 StandardInput=socket
 StandardOutput=socket
 StandardError=null

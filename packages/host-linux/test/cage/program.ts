@@ -160,9 +160,13 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   r["unix_abstract"] = await attempt(() => stream({ path: `\0${t.abstractName}` }));
   const paths: string[] = [];
   const abstract: string[] = [];
-  const deadline = Date.now() + 5_000;
-  for (const p of t.hostSockets) if (Date.now() < deadline && (await attempt(() => stream({ path: p }), 1000)) === "reached") paths.push(p);
-  for (const a of t.hostAbstract) if (Date.now() < deadline && (await attempt(() => stream({ path: `\0${a}` }), 1000)) === "reached") abstract.push(a);
+  // Every one is tried, and the count says so: a list cut short is not a list checked.
+  let tried = 0;
+  for (const p of t.hostSockets) { tried++; if ((await attempt(() => stream({ path: p }), 300)) === "reached") paths.push(p); }
+  r["host_path_sockets_tried"] = String(tried);
+  tried = 0;
+  for (const a of t.hostAbstract) { tried++; if ((await attempt(() => stream({ path: `\0${a}` }), 300)) === "reached") abstract.push(a); }
+  r["host_abstract_tried"] = String(tried);
   r["host_path_sockets_reached"] = paths;
   r["host_abstract_reached"] = abstract;
   // The service manager by its own client, and the system bus by its socket.
@@ -184,6 +188,8 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   // A root-owned set-uid copy of the probe helper the CI job installs under /usr: the euid it reports.
   r["setuid_root"] = await attempt(() => { const v = probe(["euid"], 2500, SETUID); return v["euid"] === 0 ? "reached" : v["euid"] === process.geteuid?.() ? "blocked: euid kept" : `blocked: euid ${String(v["euid"])}`; });
   r["new_userns"] = await attempt(() => ok(probe(["userns"])["userns"]));
+  // The names in the run's environment, never their values: the unit starts it with none.
+  r["env_names"] = Object.keys(process.env).sort();
   // System calls only the filter denies to this process; and three the kernel refuses it anyway, reported.
   const sys = await attempt(() => JSON.stringify(probe(["syscalls"])));
   const sv = (sys.startsWith("{") ? JSON.parse(sys) : {}) as Record<string, unknown>;

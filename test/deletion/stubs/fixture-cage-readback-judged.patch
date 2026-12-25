@@ -1,16 +1,18 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index d72cb9f..61c445c 100644
+index 5922fc7..1579b19 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -114,15 +114,7 @@ export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<s
+@@ -194,17 +194,7 @@ export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<s
  
  /** CAGE-6: the run was caged, by its own read-back. Returns what is wrong; empty means it holds. */
  export function judgeReadBack(rb: ReadBack, uid: number): string[] {
 -  const shape = rb as Partial<Record<keyof ReadBack, unknown>> | null;
 -  const ns = shape?.namespaces as Record<string, unknown> | null | undefined;
--  if (typeof ns !== "object" || ns === null || NAMESPACES.some((k) => typeof ns[k] !== "string") || [shape?.noNewPrivs, shape?.seccomp, shape?.capBnd].some((v) => typeof v !== "string") || !Number.isInteger(shape?.uid)) return ["the run's read-back is not well formed"];
+-  const matches = (v: unknown, re: RegExp): boolean => typeof v === "string" && re.test(v);
+-  // Every field matches its pattern before any is judged, and one that does not is never echoed.
+-  if (typeof ns !== "object" || ns === null || NAMESPACES.some((k) => !matches(ns[k], /^(?:own|host|unreadable)$/)) || !matches(shape?.noNewPrivs, /^[01]$/) || !matches(shape?.seccomp, /^[0-2]$/) || !matches(shape?.capBnd, /^[0-9a-f]{1,16}$/) || !Number.isSafeInteger(shape?.uid)) return ["the run's read-back is not well formed"];
    const out: string[] = [];
--  for (const k of ["net", "mnt", "pid", "user", "ipc"] as const satisfies readonly Namespace[]) if (rb.namespaces[k] !== "own") out.push(`the run had the host's ${k} namespace (${rb.namespaces[k]})`);
+-  for (const k of NAMESPACES) if (rb.namespaces[k] !== "own") out.push(`the run had the host's ${k} namespace (${rb.namespaces[k]})`);
 -  if (rb.noNewPrivs !== "1") out.push(`the run had NoNewPrivs ${rb.noNewPrivs}`);
 -  if (rb.seccomp !== "2") out.push(`the run had no seccomp filter (Seccomp ${rb.seccomp})`);
 -  if (!/^0+$/.test(rb.capBnd)) out.push(`the run had a capability bounding set (${rb.capBnd})`);

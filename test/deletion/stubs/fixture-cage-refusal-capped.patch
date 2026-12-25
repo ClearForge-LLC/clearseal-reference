@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 5922fc7..32c600c 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -50,7 +50,7 @@ export const REFUSAL_MAX = 4096;
+ export class CageRefusal extends Error {
+   override readonly name = "CageRefusal";
+   constructor(message: string) {
+-    super(message.length > REFUSAL_MAX ? `${message.slice(0, REFUSAL_MAX - 12)} (cut short)` : message);
++    super(message);
+   }
+ }
+ /** Text read from the host, quoted (control characters escaped) and at most 120 characters. */
