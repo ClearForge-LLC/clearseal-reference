@@ -27,6 +27,6 @@
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "fast-check": "4.11.0",
-    "oidc-provider": "9.16.0"
+    "oidc-provider": "9.16.1"
   }
 }
