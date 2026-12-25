@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index fde8962..880ac8f 100644
+index 6e5321d..4024737 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -195,7 +195,7 @@ export function judgeSysFs(mountPoints: string[]): string[] {
+@@ -199,7 +199,7 @@ export function judgeSysFs(mountPoints: string[], bpf: Pick<Stats, "uid" | "mode
  
  /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
  export function judgeInterpreter(installed: string, running: string): string[] {

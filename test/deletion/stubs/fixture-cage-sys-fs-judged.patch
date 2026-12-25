@@ -1,13 +1,15 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index fde8962..966fc72 100644
+index 6e5321d..2433b0b 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -189,8 +189,7 @@ export function judgeCiOnly(present: string[]): string[] {
- export const SYS_FS_COVERED = ["/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/fuse", "/sys/fs/bpf"] as const;
- /** CAGE-18: each of the host's mount points under /sys/fs is at or under a path in SYS_FS_COVERED. */
- export function judgeSysFs(mountPoints: string[]): string[] {
+@@ -191,10 +191,7 @@ export const SYS_FS_COVERED = ["/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/fuse
+  *  which a run sees, is root's alone (`bpf`: its root as lstat gives it, or "absent"), so a run cannot list or read
+  *  its pins. */
+ export function judgeSysFs(mountPoints: string[], bpf: Pick<Stats, "uid" | "mode"> | "absent"): string[] {
 -  const other = mountPoints.filter((m) => m.startsWith("/sys/fs/") && !SYS_FS_COVERED.some((c) => m === c || m.startsWith(`${c}/`)));
--  return other.length === 0 ? [] : [`the host mounts ${other.slice(0, 4).map(shown).join(", ")} under /sys/fs, which the unit does not empty: a run would see it`];
+-  const out = other.length === 0 ? [] : [`the host mounts ${other.slice(0, 4).map(shown).join(", ")} under /sys/fs, which the unit does not empty: a run would see it`];
+-  if (bpf !== "absent" && (bpf.uid !== 0 || (bpf.mode & 0o077) !== 0)) out.push(`the host's /sys/fs/bpf is not root's alone (uid ${String(bpf.uid)}, mode ${(bpf.mode & 0o7777).toString(8)}): a run would see its pins`);
+-  return out;
 +  return [];
  }
  

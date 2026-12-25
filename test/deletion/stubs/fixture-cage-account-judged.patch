@@ -1,5 +1,5 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index fde8962..bc0e2bd 100644
+index 6e5321d..50014dd 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
 @@ -173,11 +173,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;

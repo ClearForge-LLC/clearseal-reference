@@ -168,7 +168,7 @@ jobs:
           for d in /sys/kernel/mm/hugepages/*; do printf '%s: nr %s overcommit %s\n' "$d" "$(cat "$d/nr_hugepages")" "$(cat "$d/nr_overcommit_hugepages")"; done
           printf 'tipc: %s\n' "$(test -e /sys/module/tipc && echo loaded || echo absent)"; modinfo -n tipc 2>&1 | head -1
           awk '$5 ~ "^/sys(/|$)" { print $5, $9, $NF }' /proc/self/mountinfo
-          ls -la /sys/fs/bpf
+          sudo -n ls -la /sys/fs/bpf || true
           getent passwd clearseal-cage || echo "no clearseal-cage account"
           systemd-analyze syscall-filter @system-service | grep -E '^\s+(io_uring_setup|io_uring_enter|add_key|keyctl|userfaultfd|ptrace|bpf|perf_event_open|mount)$' || true
       - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/probe" packages/host-linux/test/cage/probe.c

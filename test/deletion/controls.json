@@ -21561,7 +21561,7 @@
     {
       "id": "fixture-cage-sys-fs-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3002 part B, CAGE-18 (test/cage/client.ts, judgeSysFs): a host with a mount under /sys/fs the unit does not account for is refused (the stub judges nothing)",
+      "control": "CSR-WO-3002 part B, CAGE-18 (test/cage/client.ts, judgeSysFs): a host with a mount under /sys/fs the unit does not account for, or a bpffs not root's alone, is refused (the stub judges nothing)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21570,7 +21570,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "CAGE-18: a host with a mount under /sys/fs the unit does not account for is refused by name"
+        "CAGE-18: a host with a mount under /sys/fs the unit does not account for, or a bpffs not root's alone, is refused by name"
       ]
     },
     {

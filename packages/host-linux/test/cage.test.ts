@@ -303,10 +303,13 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeCiOnly([SETUID]).join(), /has "\/usr\/libexec\/clearseal-cage-suid", a file of the fixture's CI measurement only/);
   });
 
-  void it("CAGE-18: a host with a mount under /sys/fs the unit does not account for is refused by name", () => {
-    assert.deepEqual(judgeSysFs(["/", "/sys", "/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/bpf", "/sys/fs/fuse/connections", "/sys/kernel/debug"]), []);
-    assert.match(judgeSysFs(["/sys/fs/cgroup", "/sys/fs/selinux"]).join(), /mounts "\/sys\/fs\/selinux" under \/sys\/fs/);
-    assert.match(judgeSysFs(["/sys/fs/bpfx"]).join(), /"\/sys\/fs\/bpfx"/, "a prefix is not a path");
+  void it("CAGE-18: a host with a mount under /sys/fs the unit does not account for, or a bpffs not root's alone, is refused by name", () => {
+    const bpf = { uid: 0, mode: 0o40700 };
+    assert.deepEqual(judgeSysFs(["/", "/sys", "/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/bpf", "/sys/fs/fuse/connections", "/sys/kernel/debug"], bpf), []);
+    assert.deepEqual(judgeSysFs(["/sys/fs/cgroup"], "absent"), []);
+    assert.match(judgeSysFs(["/sys/fs/cgroup", "/sys/fs/selinux"], bpf).join(), /mounts "\/sys\/fs\/selinux" under \/sys\/fs/);
+    assert.match(judgeSysFs(["/sys/fs/bpfx"], bpf).join(), /"\/sys\/fs\/bpfx"/, "a prefix is not a path");
+    for (const b of [{ uid: 0, mode: 0o41777 }, { uid: 0, mode: 0o40750 }, { uid: 1000, mode: 0o40700 }]) assert.match(judgeSysFs(["/sys/fs/bpf"], b).join(), /\/sys\/fs\/bpf is not root's alone/, JSON.stringify(b));
   });
 
   void it("CAGE-14: a service manager older than the measured systemd, or one whose version cannot be read, is refused", () => {

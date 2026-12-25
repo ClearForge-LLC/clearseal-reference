@@ -187,10 +187,14 @@ export function judgeCiOnly(present: string[]): string[] {
 
 /** The /sys/fs paths the unit accounts for: its own cgroup view, the two it empties, and bpffs (FEEDBACK §0.15). */
 export const SYS_FS_COVERED = ["/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/fuse", "/sys/fs/bpf"] as const;
-/** CAGE-18: each of the host's mount points under /sys/fs is at or under a path in SYS_FS_COVERED. */
-export function judgeSysFs(mountPoints: string[]): string[] {
+/** CAGE-18: each of the host's mount points under /sys/fs is at or under a path in SYS_FS_COVERED, and the host's bpffs,
+ *  which a run sees, is root's alone (`bpf`: its root as lstat gives it, or "absent"), so a run cannot list or read
+ *  its pins. */
+export function judgeSysFs(mountPoints: string[], bpf: Pick<Stats, "uid" | "mode"> | "absent"): string[] {
   const other = mountPoints.filter((m) => m.startsWith("/sys/fs/") && !SYS_FS_COVERED.some((c) => m === c || m.startsWith(`${c}/`)));
-  return other.length === 0 ? [] : [`the host mounts ${other.slice(0, 4).map(shown).join(", ")} under /sys/fs, which the unit does not empty: a run would see it`];
+  const out = other.length === 0 ? [] : [`the host mounts ${other.slice(0, 4).map(shown).join(", ")} under /sys/fs, which the unit does not empty: a run would see it`];
+  if (bpf !== "absent" && (bpf.uid !== 0 || (bpf.mode & 0o077) !== 0)) out.push(`the host's /sys/fs/bpf is not root's alone (uid ${String(bpf.uid)}, mode ${(bpf.mode & 0o7777).toString(8)}): a run would see its pins`);
+  return out;
 }
 
 /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
@@ -449,7 +453,7 @@ function checkHost(): void {
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account(DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
-  problems.push(...judgeSysFs(readFileSync("/proc/self/mountinfo", "utf8").split("\n").map((l) => l.split(" ")[4] ?? "")));
+  problems.push(...judgeSysFs(readFileSync("/proc/self/mountinfo", "utf8").split("\n").map((l) => l.split(" ")[4] ?? ""), lstatOr("/sys/fs/bpf")));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
   if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
 }
