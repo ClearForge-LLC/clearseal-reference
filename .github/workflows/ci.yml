@@ -133,6 +133,23 @@ jobs:
         run: |
           "$CLEARSEAL_PYTHON" -I packages/core/test/oracle/generate.py && git diff --exit-code -- packages/core/test/vectors/canonical-v3.json packages/core/test/vectors/canonical-v2.json packages/core/test/vectors/canonical-v1.json
 
+  # TEMPORARY (CSR-WO-3002 part A, FEEDBACK §0 measurements; reverted before the PR is parked). On this runner only:
+  # it never runs on a build host, and it starts only transient units of its own (wo3002-*).
+  wo3002-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node scripts/wo3002-probe.mjs
+        timeout-minutes: 20
+        env:
+          CLEARSEAL_WO3002_PROBE: "1"
+
   # CSR-WO-2019a (the architect's ruling on PR #139, item 4): the release recipe digests the same on ubuntu and
   # Windows. Each test leg runs the recipe and uploads its digest and listing; this job fails unless the two
   # digests are equal, and prints the listings' difference when they are not.
