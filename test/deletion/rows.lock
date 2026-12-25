@@ -1375,7 +1375,6 @@ fixture-cage-systemd-judged
 fixture-cage-hugepages-judged
 fixture-cage-account-judged
 fixture-cage-ci-only-judged
-fixture-cage-sys-fs-judged
 fixture-cage-root-listed
 fixture-cage-errors-bounded
 fixture-cage-refusal-capped

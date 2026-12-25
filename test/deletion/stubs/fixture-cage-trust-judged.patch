@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 6e5321d..aa14414 100644
+index d88008a..2fd49eb 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -151,9 +151,7 @@ export function judgeSocketUnit(f: SocketUnitFacts): string[] {
+@@ -150,9 +150,7 @@ export function judgeSocketUnit(f: SocketUnitFacts): string[] {
  /** CAGE-9: every path the kernel visits on the way to a file the cage depends on is root's, and none but a link is
   *  writable by group or others (a link's own mode is meaningless). Returns what is wrong; empty means it holds. */
  export function judgeTrust(visited: readonly InstalledFile[]): string[] {

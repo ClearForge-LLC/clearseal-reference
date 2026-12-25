@@ -50,6 +50,8 @@ MountAPIVFS=yes
 BindLogSockets=no
 BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64
 TemporaryFileSystem=/usr/local:ro
+# A second layer: the API file systems RootDirectory= brings already make /run an empty tmpfs (measured, a file in
+# the root's run/ stays hidden without this line). It holds if that ever changes.
 TemporaryFileSystem=/run
 TemporaryFileSystem=/var
 TemporaryFileSystem=/dev/shm
@@ -68,9 +70,10 @@ DeviceAllow=/dev/full rw
 DeviceAllow=/dev/random r
 DeviceAllow=/dev/urandom r
 TemporaryFileSystem=/sys/firmware:ro /sys/kernel:ro /sys/devices:ro /sys/bus:ro /sys/class:ro /sys/block:ro /sys/module:ro /sys/power:ro /sys/dev:ro /sys/hypervisor:ro
-# The host's file systems under /sys/fs. A path the host lacks stops the unit, and a "-" before one makes systemd
-# ignore the whole line (both measured): the client refuses a host with a mount there this line does not cover.
-TemporaryFileSystem=/sys/fs/pstore:ro /sys/fs/fuse:ro
+# /sys/fs, empty: the host's file systems' entries and mounts there (bpffs, pstore, the FUSE control file system) are
+# gone, and ProtectControlGroups= mounts the cgroup view back, read-only (measured). One empty file system per host
+# mount did not hold for bpffs, and a path the host lacks would stop the unit.
+TemporaryFileSystem=/sys/fs:ro
 
 # Privilege.
 NoNewPrivileges=yes

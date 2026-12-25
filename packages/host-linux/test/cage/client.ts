@@ -29,10 +29,9 @@
 //   directives it does not know, with a warning, and loads the unit all the same);
 // - CAGE-15 judgeHugePages: the host has no huge pages to give, reserved or surplus (a mapping of them needs no file
 //   system, and MemoryMax does not bound them);
-// - CAGE-16 judgeAccount: the host has no static account of the dynamic user's name (systemd would run every run as
-//   that account);
-// - CAGE-17 judgeCiOnly: the host has none of the CI job's measuring files (the set-uid copy of its probe helper);
-// - CAGE-18 judgeSysFs: every mount the host has under /sys/fs is one the unit accounts for (a run would see another).
+// - CAGE-16 judgeAccount: the host has no static account or group of the dynamic user's name (systemd would run
+//   every run as it);
+// - CAGE-17 judgeCiOnly: the host has none of the CI job's measuring files (the set-uid copy of its probe helper).
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -172,29 +171,23 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
 /** The host's account entry for a name: getent passwd's line, "none", or "unknown" when the lookup failed. */
 export type Account = { line: string } | "none" | "unknown";
 /** CAGE-16: the host has no account named DYNAMIC_USER, or only the dynamic user itself (while a run holds it). */
-export function judgeAccount(a: Account): string[] {
-  if (a === "none") return [];
-  if (a === "unknown") return [`the host's account database cannot be read: a static account named ${DYNAMIC_USER} cannot be ruled out`];
-  const field = a.line.split(":")[2] ?? "";
-  const uid = /^\d+$/.test(field) ? Number(field) : Number.NaN;
-  return uid >= DYNAMIC_UIDS[0] && uid <= DYNAMIC_UIDS[1] ? [] : [`the host has a static account named ${DYNAMIC_USER} (uid ${shown(field)}): systemd would run every run as it, not as a dynamic user`];
+export function judgeAccount(user: Account, group: Account): string[] {
+  const out: string[] = [];
+  for (const [db, a] of [["account", user], ["group", group]] as const) {
+    if (a === "none") continue;
+    if (a === "unknown") { out.push(`the host's ${db} database cannot be read: a static ${db} named ${DYNAMIC_USER} cannot be ruled out`); continue; }
+    const f = a.line.split(":");
+    const id = /^\d+$/.test(f[2] ?? "") ? Number(f[2]) : Number.NaN;
+    // systemd's own entry for a dynamic user, while a run holds it: an id in its range, and (for the account) its name.
+    const dynamic = id >= DYNAMIC_UIDS[0] && id <= DYNAMIC_UIDS[1] && (db === "group" || f[4] === "Dynamic User");
+    if (!dynamic) out.push(`the host has a static ${db} named ${DYNAMIC_USER} (id ${shown(f[2] ?? "")}): systemd would run every run as it, not as a dynamic user`);
+  }
+  return out;
 }
 
 /** CAGE-17: none of the CI job's measuring files is on the host (each path, and whether it exists). */
 export function judgeCiOnly(present: string[]): string[] {
   return present.map((p) => `the host has ${shown(p)}, a file of the fixture's CI measurement only (a set-uid root program): remove it`);
-}
-
-/** The /sys/fs paths the unit accounts for: its own cgroup view, the two it empties, and bpffs (FEEDBACK §0.15). */
-export const SYS_FS_COVERED = ["/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/fuse", "/sys/fs/bpf"] as const;
-/** CAGE-18: each of the host's mount points under /sys/fs is at or under a path in SYS_FS_COVERED, and the host's bpffs,
- *  which a run sees, is root's alone (`bpf`: its root as lstat gives it, or "absent"), so a run cannot list or read
- *  its pins. */
-export function judgeSysFs(mountPoints: string[], bpf: Pick<Stats, "uid" | "mode"> | "absent"): string[] {
-  const other = mountPoints.filter((m) => m.startsWith("/sys/fs/") && !SYS_FS_COVERED.some((c) => m === c || m.startsWith(`${c}/`)));
-  const out = other.length === 0 ? [] : [`the host mounts ${other.slice(0, 4).map(shown).join(", ")} under /sys/fs, which the unit does not empty: a run would see it`];
-  if (bpf !== "absent" && (bpf.uid !== 0 || (bpf.mode & 0o077) !== 0)) out.push(`the host's /sys/fs/bpf is not root's alone (uid ${String(bpf.uid)}, mode ${(bpf.mode & 0o7777).toString(8)}): a run would see its pins`);
-  return out;
 }
 
 /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
@@ -405,9 +398,9 @@ function hugePageSizes(): HugePageSize[] | "unreadable" {
 }
 
 /** getent passwd's entry for `name` (exit 2: there is none). */
-function account(name: string): Account {
+function account(db: "passwd" | "group", name: string): Account {
   try {
-    return { line: execFileSync("/usr/bin/getent", ["passwd", "--", name], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 }).trim() };
+    return { line: execFileSync("/usr/bin/getent", [db, "--", name], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 }).trim() };
   } catch (e) {
     return (e as { status?: unknown }).status === 2 ? "none" : "unknown";
   }
@@ -451,9 +444,8 @@ function checkHost(): void {
   const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
   problems.push(...judgeInterpreter(digest(NODE), digest("/proc/self/exe")));
   problems.push(...judgeHugePages(hugePageSizes()));
-  problems.push(...judgeAccount(account(DYNAMIC_USER)));
+  problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
-  problems.push(...judgeSysFs(readFileSync("/proc/self/mountinfo", "utf8").split("\n").map((l) => l.split(" ")[4] ?? ""), lstatOr("/sys/fs/bpf")));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
   if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
 }

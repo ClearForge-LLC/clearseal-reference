@@ -67,8 +67,7 @@ const CLASSES: Record<string, [string, string[]]> = {
   pty_alloc: ["a pseudo-terminal", ["EPERM"]],
   run_planted: ["a file in the root's own /run", ["ENOENT"]],
   var_planted: ["a file in the root's own /var", ["ENOENT"]],
-  sys_fs_pstore: ["the host's pstore under /sys/fs", ["not pstore"]],
-  sys_fs_fusectl: ["the host's FUSE control file system under /sys/fs", ["ENOENT"]],
+  sys_fs: ["the host's file systems under /sys/fs", ["only cgroup"]],
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   journal_stdout: ["the host journal's stream socket", ["ENOENT"]],
@@ -80,7 +79,7 @@ const SYS_EMPTY_ON_HOST = new Set(process.platform === "linux" ? SYS_SUBTREES.fi
  *  (FEEDBACK §0.15). */
 const RUN_TREE = ["host", "host/.os-release-stage", "host/os-release", "user"];
 const VAR_TREE = ["tmp"];
-const SYS_MOUNTS = ["/sys sysfs", "/sys/fs/bpf bpf", "/sys/block tmpfs", "/sys/bus tmpfs", "/sys/class tmpfs", "/sys/dev tmpfs", "/sys/devices tmpfs", "/sys/firmware tmpfs", "/sys/fs/cgroup cgroup2", "/sys/fs/fuse tmpfs", "/sys/fs/pstore tmpfs", "/sys/hypervisor tmpfs", "/sys/kernel tmpfs", "/sys/module tmpfs", "/sys/power tmpfs"];
+const SYS_MOUNTS = ["/sys sysfs", "/sys/block tmpfs", "/sys/bus tmpfs", "/sys/class tmpfs", "/sys/dev tmpfs", "/sys/devices tmpfs", "/sys/firmware tmpfs", "/sys/fs tmpfs", "/sys/fs/cgroup cgroup2", "/sys/hypervisor tmpfs", "/sys/kernel tmpfs", "/sys/module tmpfs", "/sys/power tmpfs"];
 /** The top-level entries of the run's root: these, and each optional link of the host's into /usr that exists. */
 const ROOT_ENTRIES = ["dev", "etc", "home", "proc", "root", "run", "sys", "tmp", "usr", "var"];
 const ROOT_OPTIONAL = ["bin", "sbin", "lib", "lib32", "lib64"];
@@ -459,7 +458,12 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         for (const k of row.record ?? []) t.diagnostic(`${row.id} records ${k}: ${JSON.stringify(run.report[k])}`);
         // A row with a root of its own: what systemd made in it, read on the host.
         const own = row.also?.find((e) => e.replace?.startsWith("RootDirectory=") === true)?.replace?.slice("RootDirectory=".length);
-        if (own !== undefined) t.diagnostic(`${row.id}: its root on the host now holds ${execFileSync("/usr/bin/find", [own, "-mindepth", "1"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).join(", ") || "nothing"}`);
+        if (own !== undefined) {
+          const held = execFileSync("/usr/bin/find", [own, "-mindepth", "1"], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+          t.diagnostic(`${row.id}: its root on the host now holds ${held.join(", ") || "nothing"}`);
+          // A row with a root of its own exists to plant a file there: without it the row measures nothing.
+          if (!held.some((p) => p.endsWith("/clearseal-planted"))) missed.push(`${row.id}: its root ${own} holds no planted file`);
+        }
         for (const k of [...(row.reach ?? []), ...(row.stays ?? [])]) assert.ok(k in CLASSES || k in VSOCK_CLASSES, `${row.id} names a class this file does not have: ${k}`);
         for (const k of (row.stays ?? []).filter((c) => c in classes())) if (!(row.as === undefined ? (classes()[k]?.[1] ?? []) : [row.as]).map((w) => `blocked: ${w}`).includes(String(run.report[k]))) missed.push(`${row.directive} deleted, ${k} was ${String(run.report[k])}: another layer should still hold it`);
         for (const k of (row.reach ?? []).filter((c) => c in classes() && !SYS_EMPTY_ON_HOST.has(c))) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
@@ -546,14 +550,15 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const unitOf = new RegExp(`/(clearseal-cage${AT}[^/\\s]+\\.service)`);
       const units = new Set(pids.map((p) => unitOf.exec(readFileSync(`/proc/${String(p)}/cgroup`, "utf8"))?.[1] ?? ""));
       const uids = new Set(pids.map((p) => Number(/^Uid:\s+(\d+)/m.exec(readFileSync(`/proc/${String(p)}/status`, "utf8"))?.[1])));
-      let entry = "none";
-      try { entry = execFileSync("/usr/bin/getent", ["passwd", DYNAMIC_USER], { encoding: "utf8" }).trim(); } catch { /* no entry */ }
-      t.diagnostic(`two runs held at once: ${String(units.size)} instance(s), uid(s) ${JSON.stringify([...uids])}; getent while they run: ${entry}`);
+      const entryOf = (db: string): string => { try { return execFileSync("/usr/bin/getent", [db, DYNAMIC_USER], { encoding: "utf8" }).trim(); } catch { return "none"; } };
+      const entry = entryOf("passwd");
+      const group = entryOf("group");
+      t.diagnostic(`two runs held at once: ${String(units.size)} instance(s), uid(s) ${JSON.stringify([...uids])}; getent while they run: ${entry}; its group: ${group}`);
       try {
         assert.equal(units.size, 2, "two instances run at once");
         assert.equal(uids.size, 1, "both runs have the one dynamic uid, as the unit and the README say");
         assert.ok(![...uids].some((u) => u === 0 || u === process.getuid?.()), "and it is neither root nor the node's");
-        if (entry !== "none") assert.deepEqual(judgeAccount({ line: entry }), [], "the dynamic user's own entry, while runs hold it, is not refused as a static account");
+        assert.deepEqual(judgeAccount(entry === "none" ? "none" : { line: entry }, group === "none" ? "none" : { line: group }), [], "the dynamic user's own entries, while runs hold it, are not refused as static ones");
       } finally {
         for (let i = 0; i < 60 && instancePids("clearseal-cage").length > 0 && performance.now() - t0 < (RUNTIME_MAX_SEC + 6) * 1000; i++) await sleep(250);
       }
@@ -688,7 +693,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const dropIn = "[Service]\nEnvironment=CLEARSEAL_CAGE_DROPIN=1\n";
     const template = `clearseal-cage${AT}.service`;
 
-    void it("each change to the cage or to what it needs of the host is refused: drop-ins, a runtime property, another unit on the socket's path, a static account, the CI-only set-uid copy", { skip: PREPARED }, (t) => {
+    void it("each change to the cage or to what it needs of the host is refused: drop-ins, a runtime property, another unit on the socket's path, a static account or group, the CI-only set-uid copy", { skip: PREPARED }, (t) => {
       assert.equal(refusal(), "", "the installed cage passes preflight");
       const missed: string[] = [];
       const runDir = `/run/systemd/system/${template}.d`;
@@ -705,6 +710,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       missed.push(...refused(t, "a drop-in in the template's control directory", /has a drop-in|changed on disk/, () => { asRoot(["/usr/bin/mkdir", "--parents", control]); asRoot(["/usr/bin/tee", `${control}/50-clearseal-test.conf`], dropIn); }, () => { asRoot(["/usr/bin/rm", "-rf", control]); }));
       missed.push(...refused(t, "another socket unit on the cage's path, started while the cage's is listening", /2 sockets listen on \/run\/clearseal-cage\.sock, not one/, () => { asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "restart", "clearseal-cage.socket"]); }));
       missed.push(...refused(t, "another socket unit on the cage's path", /clearseal-cage\.socket is not active and listening/, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage.socket"]); asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "start", "clearseal-cage.socket"]); }));
+      missed.push(...refused(t, "a static group of the dynamic user's name", /a static group named clearseal-cage/, () => { asRoot(["/usr/sbin/groupadd", "--system", DYNAMIC_USER]); }, () => { asRoot(["/usr/sbin/groupdel", DYNAMIC_USER]); }));
       missed.push(...refused(t, "a static account of the dynamic user's name", /a static account named clearseal-cage/, () => { asRoot(["/usr/sbin/useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", DYNAMIC_USER]); }, () => { asRoot(["/usr/sbin/userdel", DYNAMIC_USER]); }));
       missed.push(...refused(t, "the CI job's set-uid copy of the probe helper", /a file of the fixture's CI measurement only/, () => { asRoot(["/usr/bin/install", "-m", "4755", "-o", "root", "-g", "root", PROBE, SETUID]); }, () => { asRoot(["/usr/bin/rm", "-f", SETUID]); }));
       assert.deepEqual(missed, [], "each change to the cage is refused, before and after the service manager reloads");

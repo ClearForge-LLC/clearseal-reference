@@ -10,7 +10,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeSysFs, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -71,7 +71,7 @@ const PINNED: Record<string, string[]> = {
     "[Service] DeviceAllow=/dev/random r",
     "[Service] DeviceAllow=/dev/urandom r",
     "[Service] TemporaryFileSystem=/sys/firmware:ro /sys/kernel:ro /sys/devices:ro /sys/bus:ro /sys/class:ro /sys/block:ro /sys/module:ro /sys/power:ro /sys/dev:ro /sys/hypervisor:ro",
-    "[Service] TemporaryFileSystem=/sys/fs/pstore:ro /sys/fs/fuse:ro",
+    "[Service] TemporaryFileSystem=/sys/fs:ro",
     "[Service] NoNewPrivileges=yes",
     "[Service] CapabilityBoundingSet=",
     "[Service] AmbientCapabilities=",
@@ -290,26 +290,20 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeHugePages("unreadable").join(), /huge-page sizes cannot be read/);
   });
 
-  void it("CAGE-16: a static account of the dynamic user's name, or an account database that cannot be read, is refused; the dynamic user itself is not", () => {
+  void it("CAGE-16: a static account or group of the dynamic user's name, or a database that cannot be read, is refused; the dynamic user itself is not", () => {
     assert.equal(DYNAMIC_USER, (UNITS[1]?.name ?? "").split(String.fromCharCode(64))[0], "the dynamic user is named for the service unit");
-    assert.deepEqual(judgeAccount("none"), []);
-    assert.deepEqual(judgeAccount({ line: "clearseal-cage:x:61875:61875:Dynamic User:/:/usr/sbin/nologin" }), [], "a dynamic user while a run holds it");
-    for (const uid of ["998", "0", "1001", "61183", "65520", "x", ""]) assert.match(judgeAccount({ line: `clearseal-cage:x:${uid}:998::/:/usr/sbin/nologin` }).join(), /a static account named clearseal-cage/, uid);
-    assert.match(judgeAccount("unknown").join(), /account database cannot be read/);
+    assert.deepEqual(judgeAccount("none", "none"), []);
+    assert.deepEqual(judgeAccount({ line: "clearseal-cage:x:61875:61875:Dynamic User:/:/usr/sbin/nologin" }, { line: "clearseal-cage:x:61875:" }), [], "a dynamic user while a run holds it");
+    for (const uid of ["998", "0", "1001", "61183", "65520", "x", ""]) assert.match(judgeAccount({ line: `clearseal-cage:x:${uid}:998:Dynamic User:/:/usr/sbin/nologin` }, "none").join(), /a static account named clearseal-cage/, uid);
+    assert.match(judgeAccount({ line: "clearseal-cage:x:61875:61875::/:/usr/sbin/nologin" }, "none").join(), /a static account named clearseal-cage/, "an id in the range is not enough");
+    for (const gid of ["998", "65520", ""]) assert.match(judgeAccount("none", { line: `clearseal-cage:x:${gid}:` }).join(), /a static group named clearseal-cage/, gid);
+    assert.match(judgeAccount("unknown", "none").join(), /account database cannot be read/);
+    assert.match(judgeAccount("none", "unknown").join(), /group database cannot be read/);
   });
 
   void it("CAGE-17: a host with the CI job's set-uid copy of the probe helper is refused by name", () => {
     assert.deepEqual(judgeCiOnly([]), []);
     assert.match(judgeCiOnly([SETUID]).join(), /has "\/usr\/libexec\/clearseal-cage-suid", a file of the fixture's CI measurement only/);
-  });
-
-  void it("CAGE-18: a host with a mount under /sys/fs the unit does not account for, or a bpffs not root's alone, is refused by name", () => {
-    const bpf = { uid: 0, mode: 0o40700 };
-    assert.deepEqual(judgeSysFs(["/", "/sys", "/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/bpf", "/sys/fs/fuse/connections", "/sys/kernel/debug"], bpf), []);
-    assert.deepEqual(judgeSysFs(["/sys/fs/cgroup"], "absent"), []);
-    assert.match(judgeSysFs(["/sys/fs/cgroup", "/sys/fs/selinux"], bpf).join(), /mounts "\/sys\/fs\/selinux" under \/sys\/fs/);
-    assert.match(judgeSysFs(["/sys/fs/bpfx"], bpf).join(), /"\/sys\/fs\/bpfx"/, "a prefix is not a path");
-    for (const b of [{ uid: 0, mode: 0o41777 }, { uid: 0, mode: 0o40750 }, { uid: 1000, mode: 0o40700 }]) assert.match(judgeSysFs(["/sys/fs/bpf"], b).join(), /\/sys\/fs\/bpf is not root's alone/, JSON.stringify(b));
   });
 
   void it("CAGE-14: a service manager older than the measured systemd, or one whose version cannot be read, is refused", () => {

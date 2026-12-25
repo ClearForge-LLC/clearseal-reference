@@ -21540,7 +21540,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "CAGE-16: a static account of the dynamic user's name, or an account database that cannot be read, is refused; the dynamic user itself is not"
+        "CAGE-16: a static account or group of the dynamic user's name, or a database that cannot be read, is refused; the dynamic user itself is not"
       ]
     },
     {
@@ -21556,21 +21556,6 @@
       ],
       "mustFail": [
         "CAGE-17: a host with the CI job's set-uid copy of the probe helper is refused by name"
-      ]
-    },
-    {
-      "id": "fixture-cage-sys-fs-judged",
-      "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3002 part B, CAGE-18 (test/cage/client.ts, judgeSysFs): a host with a mount under /sys/fs the unit does not account for, or a bpffs not root's alone, is refused (the stub judges nothing)",
-      "touches": [
-        "packages/host-linux/test/cage/client.ts"
-      ],
-      "stub": "stubs/fixture-cage-sys-fs-judged.patch",
-      "tests": [
-        "packages/host-linux/test/cage.test.ts"
-      ],
-      "mustFail": [
-        "CAGE-18: a host with a mount under /sys/fs the unit does not account for, or a bpffs not root's alone, is refused by name"
       ]
     },
     {

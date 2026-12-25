@@ -168,7 +168,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   checks stays empty), with the kernel's API file systems and only the system's programs bound in read-only (`/usr`
   and the links into it). `/usr/local`, `/run`, `/var`, the shared memory, the message queues, the huge pages, the
   pseudo-terminals and every `/sys` subtree but its file systems' view are empty again over that, and the fixture's
-  own directory is bound back read-only. The device policy opens only the null and random devices. Nothing else of the host's tree exists inside. Every setting is in
+  own directory is bound back read-only. The device policy opens only the null, zero, full and random devices (and the clock device for reading, which
+  `ProtectClock` adds and the private `/dev` does not have). Nothing else of the host's tree exists inside. Every setting is in
   the unit; none comes from a caller. Deploying the units is `-3001`'s, not this edition's.
 - **The node holds no grant.** It has no polkit rule and no service-manager right: it only connects
   (`test/cage/client.ts`). The client refuses, naming what is wrong, when:
@@ -177,8 +178,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     there too;
   - the host is not x86-64, its service manager is older than systemd 259, it lacks the memory, pids or cpu
     controller, it does not account swap, its `kernel.core_pattern` hands core dumps to a program or a socket, it has
-    huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), it has a static account named
-    `clearseal-cage`, or it mounts something under `/sys/fs` the unit does not account for;
+    huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), or it has a static account or group named
+    `clearseal-cage`;
   - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
     the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
@@ -211,14 +212,18 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     (`nr_hugepages`) or surplus (`nr_overcommit_hugepages`), lets it take them outside the run's memory accounting at
     the time of the mapping. Measured on CI's runner (cgroup v2): an untouched 512 MiB mapping under the run's 256 MiB
     limit succeeded, the host's surplus pages went from 0 to 256 and its available memory fell by about 516 MiB,
-    while the run was charged 34 MB. Touched, the pages were charged to the run and it got SIGBUS. The client refuses
+    while the run was charged 34 MB. Touched, the pages were charged to the run and it got SIGBUS; that charge needs the
+    cgroup file system's `memory_hugetlb_accounting` option, which the runner mounts with. The client refuses
     a host that gives huge pages, and both counts 0 for every size is an install requirement for `-3001`.
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
-  - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only): it fails for every
-    family but `AF_UNIX`, and reaches nothing, but it reaches the family's code, which may load a protocol module on
-    the host. Node needs `socketpair` to start a child, so the unit cannot deny it. Blocking unused protocol modules
-    at install is `-3001`'s mitigation.
+  - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only). Measured on CI's
+    runner: inet and vsock pairs fail; a TIPC pair fails while the `tipc` module is not loaded (the run did not load
+    it), and once it is loaded a run gets a working pair of TIPC sockets. They live in the run's own network
+    namespace, with no bearer (adding one needs a capability the run lacks), so by TIPC's design they reach nothing
+    outside it (not measured); they do put the TIPC code within a run's reach. Node
+    needs `socketpair` to start a child, so the unit cannot deny it. Blocking unused protocol modules at install
+    (`install tipc /bin/false`, and the like) is `-3001`'s mitigation.
   - The unit sets no total across runs and no I/O limit: eight runs at once may use eight times its memory and CPU.
     A slice with its own limits is a sizing question for `-3001` and `-3005`.
   - A run's completion frame does not mean it ended: a run may close its write side and hold its slot until
@@ -228,10 +233,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     against a hostile program.
   - What the run can read is the system's programs: `/usr`, read-only, with what the host keeps there (its libraries,
     its kernel modules' list, its shared data). A host that puts secrets under `/usr` shows them to every run. `/sys`
-    keeps only its file-system view: the cgroup tree read-only, pstore and the FUSE control file system emptied, and
-    the host's bpffs (whose pinned objects the system-call filter keeps out of reach). Its other subtrees are empty.
-    A host with another mount under `/sys/fs` (selinuxfs, say) is refused: the unit cannot name a path a host may
-    lack, since a missing path stops the unit. The private `/tmp`
+    keeps only the cgroup tree, read-only: `/sys/fs` is empty but for it (the host's bpffs, pstore and FUSE control
+    file system, and its file systems' entries, are gone), and its other subtrees are empty. The private `/tmp`
     has no size cap of its own: its pages are the run's memory, bounded by `MemoryMax`.
   - The cage is measured on one runner image and kernel (FEEDBACK §0); another kernel or AppArmor policy is
     another measurement.

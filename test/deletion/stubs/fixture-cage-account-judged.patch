@@ -1,16 +1,22 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 6e5321d..50014dd 100644
+index d88008a..e4e6572 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -173,11 +173,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
+@@ -172,17 +172,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
  export type Account = { line: string } | "none" | "unknown";
  /** CAGE-16: the host has no account named DYNAMIC_USER, or only the dynamic user itself (while a run holds it). */
- export function judgeAccount(a: Account): string[] {
--  if (a === "none") return [];
--  if (a === "unknown") return [`the host's account database cannot be read: a static account named ${DYNAMIC_USER} cannot be ruled out`];
--  const field = a.line.split(":")[2] ?? "";
--  const uid = /^\d+$/.test(field) ? Number(field) : Number.NaN;
--  return uid >= DYNAMIC_UIDS[0] && uid <= DYNAMIC_UIDS[1] ? [] : [`the host has a static account named ${DYNAMIC_USER} (uid ${shown(field)}): systemd would run every run as it, not as a dynamic user`];
+ export function judgeAccount(user: Account, group: Account): string[] {
+-  const out: string[] = [];
+-  for (const [db, a] of [["account", user], ["group", group]] as const) {
+-    if (a === "none") continue;
+-    if (a === "unknown") { out.push(`the host's ${db} database cannot be read: a static ${db} named ${DYNAMIC_USER} cannot be ruled out`); continue; }
+-    const f = a.line.split(":");
+-    const id = /^\d+$/.test(f[2] ?? "") ? Number(f[2]) : Number.NaN;
+-    // systemd's own entry for a dynamic user, while a run holds it: an id in its range, and (for the account) its name.
+-    const dynamic = id >= DYNAMIC_UIDS[0] && id <= DYNAMIC_UIDS[1] && (db === "group" || f[4] === "Dynamic User");
+-    if (!dynamic) out.push(`the host has a static ${db} named ${DYNAMIC_USER} (id ${shown(f[2] ?? "")}): systemd would run every run as it, not as a dynamic user`);
+-  }
+-  return out;
 +  return [];
  }
  

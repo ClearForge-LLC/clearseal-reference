@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 6e5321d..d3ad152 100644
+index d88008a..0a6053a 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -182,7 +182,7 @@ export function judgeAccount(a: Account): string[] {
+@@ -187,7 +187,7 @@ export function judgeAccount(user: Account, group: Account): string[] {
  
  /** CAGE-17: none of the CI job's measuring files is on the host (each path, and whether it exists). */
  export function judgeCiOnly(present: string[]): string[] {
@@ -10,4 +10,4 @@ index 6e5321d..d3ad152 100644
 +  return [];
  }
  
- /** The /sys/fs paths the unit accounts for: its own cgroup view, the two it empties, and bpffs (FEEDBACK §0.15). */
+ /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */

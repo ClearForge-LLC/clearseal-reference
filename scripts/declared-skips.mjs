@@ -161,7 +161,7 @@ export const DECLARED_SKIPS = Object.freeze({
       "each directive that alone holds a limit or the lifetime, deleted from the unit, lets that one go",
       "a run cannot fill the host's disk through its /tmp or /var/tmp: its pages are its own, bounded by its memory",
       "a run's CPU is held to its quota, measured",
-      "each change to the cage or to what it needs of the host is refused: drop-ins, a runtime property, another unit on the socket's path, a static account, the CI-only set-uid copy",
+      "each change to the cage or to what it needs of the host is refused: drop-ins, a runtime property, another unit on the socket's path, a static account or group, the CI-only set-uid copy",
       "a host that gives huge pages is refused; straight to the socket, a run's huge-page mapping is measured on the host",
       "concurrent runs share one dynamic uid, not the node's, measured",
       "a piped core_pattern is refused before any run; under one a caged crash does reach a helper on the host; then the pattern is set to one that is not a pipe",

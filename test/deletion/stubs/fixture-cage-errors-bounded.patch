@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 6e5321d..dee06bf 100644
+index d88008a..4d067aa 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -387,13 +387,7 @@ export function preflight(): void {
+@@ -380,13 +380,7 @@ export function preflight(): void {
  /** Runs `check`; an error it throws that is not a refusal, a program that failed or a file that vanished, becomes a
   *  refusal too: bounded, naming the error's code only, never its text. */
  export function asRefusal(check: () => void): void {
