@@ -1372,6 +1372,9 @@ fixture-cage-root-judged
 fixture-cage-core-pattern-judged
 fixture-cage-arch-judged
 fixture-cage-systemd-judged
+fixture-cage-hugepages-judged
+fixture-cage-account-judged
+fixture-cage-ci-only-judged
 fixture-cage-root-listed
 fixture-cage-errors-bounded
 fixture-cage-refusal-capped

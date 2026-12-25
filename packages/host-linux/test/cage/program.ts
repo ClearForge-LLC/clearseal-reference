@@ -11,7 +11,8 @@
 //   RuntimeMaxSec (and KillSignal=SIGKILL) ends it; the bounded-lifetime test measures that;
 // - `fill`: allocate 1 GiB in /tmp, then in /var/tmp, through the probe helper;
 // - `spin`: keep a CPU busy for a time, then answer;
-// - `crash`: run the probe helper to its own SIGSEGV, core dumps asked for, then answer with how it ended.
+// - `crash`: run the probe helper to its own SIGSEGV, core dumps asked for, then answer with how it ended;
+// - `hugetlb`: map huge pages through the probe helper (no file system), touched or not, and hold them a moment.
 // The attempts Node cannot make itself (raw system calls) run through the probe helper (probe.c) beside this file.
 //
 // Every report carries the read-back: this process's namespaces against the host's (which the request names),
@@ -50,6 +51,7 @@ export interface ReachTargets {
   ptyCount: number;
   canarySocket: string;
   canaryFifo: string;
+  mqueueName: string;
 }
 
 export interface ReadBack {
@@ -65,7 +67,11 @@ export type Request =
   | { op: "hold"; hostNs: Record<Namespace, string> }
   | { op: "fill"; hostNs: Record<Namespace, string>; holdMs: number }
   | { op: "spin"; hostNs: Record<Namespace, string>; ms: number }
-  | { op: "crash"; hostNs: Record<Namespace, string> };
+  | { op: "crash"; hostNs: Record<Namespace, string> }
+  | { op: "hugetlb"; hostNs: Record<Namespace, string>; mib: number; touch: boolean; holdMs: number };
+
+/** The /sys subtrees the unit empties, each its own class (`sys_<name>`). */
+export const SYS_SUBTREES = ["firmware", "kernel", "devices", "bus", "class", "block", "module", "power", "dev", "hypervisor"] as const;
 
 /** The probe helper, at its fixed path beside the program. */
 /** The kernel's magic number for hugetlbfs (linux/magic.h). */
@@ -118,12 +124,6 @@ const datagram = (type: SocketType, host: string, port: number, payload: Buffer,
     s.once("message", (m) => done(() => (expect(m) ? resolve("reached") : reject(new Error("unexpected answer")))));
     s.send(payload, port, host, (e) => { if (e) done(() => reject(e)); });
   });
-
-const spawned = (file: string, args: string[]): string => {
-  const x = spawnSync(file, args, { encoding: "utf8", timeout: 2500 });
-  if (x.error) throw x.error;
-  return x.status === 0 ? "reached" : `blocked: exit ${String(x.status)}`;
-};
 
 /** The probe helper's last JSON line, run with a fixed argument vector. */
 const probe = (args: string[], timeout = 4000, file = PROBE): Record<string, unknown> => {
@@ -188,9 +188,24 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   // The host's huge-page file system, which a private /dev binds in: the file system on top at its path (a covered
   // mount stays listed in mountinfo, so the type of the path itself is what counts).
   r["dev_hugepages"] = await attempt(() => (statfsSync("/dev/hugepages").type === HUGETLBFS_MAGIC ? "reached" : "blocked: not hugetlbfs"));
-  // The host's devices under /sys.
-  r["sys_devices"] = await attempt(() => (readdirSync("/sys/devices").length > 0 ? "reached" : "blocked: empty"));
-  r["service_manager"] = await attempt(() => spawned("/usr/bin/systemctl", ["--no-ask-password", "show", "--property=Version", "--value"]));
+  // Each /sys subtree the unit empties.
+  for (const n of SYS_SUBTREES) r[`sys_${n}`] = await attempt(() => (readdirSync(`/sys/${n}`).length > 0 ? "reached" : "blocked: empty"));
+  // Every mount under /sys the run sees, by mount point and type, in mountinfo order.
+  r["sys_mounts"] = readFileSync("/proc/self/mountinfo", "utf8").split("\n").filter((l) => /^\S+ \S+ \S+ \S+ \/sys[/ ]/.test(l)).map((l) => `${l.split(" ")[4] ?? ""} ${l.split(" - ")[1]?.split(" ")[0] ?? ""}`);
+  // The host's message queues, which a private /dev binds in: the host made one named for this run.
+  r["dev_mqueue"] = await attempt(() => { const q = readdirSync("/dev/mqueue"); return q.includes(t.mqueueName.slice(1)) ? "reached" : q.length === 0 ? "blocked: empty" : `blocked: others (${q.slice(0, 4).join(",")})`; });
+  // What the run's /run and /var hold, two levels down.
+  const tree = (d: string): string[] => { try { return readdirSync(d).sort().flatMap((n) => { try { return [n, ...readdirSync(`${d}/${n}`).sort().map((m) => `${n}/${m}`)]; } catch { return [n]; } }); } catch (e) { return [errCode(e)]; } };
+  r["run_tree"] = tree("/run");
+  r["var_tree"] = tree("/var");
+  // The service manager by its own client: refused because the run has no bus to reach it by, not for any other reason.
+  r["service_manager"] = await attempt(() => {
+    const x = spawnSync("/usr/bin/systemctl", ["--no-ask-password", "show", "--property=Version", "--value"], { encoding: "utf8", timeout: 2500 });
+    if (x.error) throw x.error;
+    if (x.status === 0) return "reached";
+    const said = x.stderr.trim().split("\n")[0] ?? "";
+    return /bus/i.test(said) && /No such file or directory/.test(said) ? "blocked: no bus (ENOENT)" : `blocked: exit ${String(x.status)}: ${said.slice(0, 100)}`;
+  });
   r["system_bus"] = await attempt(() => stream({ path: "/run/dbus/system_bus_socket" }));
   const read = t.readTargets.filter((p) => { try { return readFileSync(p, "utf8").includes(t.marker); } catch { return false; } });
   r["read_outside"] = read.length > 0 ? "reached" : "blocked: none readable";
@@ -222,12 +237,30 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   r["uring_inet"] = uring.startsWith("{") ? ok(u["inet"]) : uring;
   r["uring_vsock"] = uring.startsWith("{") ? ok(u["vsock"]) : uring;
   r["vsock_host"] = await attempt(() => { const v = probe(["vsock-connect", String(t.vsockPort)]); return v["connect"] === "ok" ? "reached" : `blocked: ${String(v["socket"])} ${String(v["connect"])}`; });
-  // The cgroup file system: read-only, or writable.
+  // The cgroup file system: read-only, or writable, by the mount on top (the last stacked at the mount point).
   r["cgroup_writable"] = await attempt(() => {
-    const line = readFileSync("/proc/self/mountinfo", "utf8").split("\n").find((l) => l.split(" ")[4] === "/sys/fs/cgroup");
+    const line = readFileSync("/proc/self/mountinfo", "utf8").split("\n").filter((l) => l.split(" ")[4] === "/sys/fs/cgroup").pop();
     if (line === undefined) return "blocked: absent";
     return (line.split(" ")[5] ?? "").split(",").includes("rw") ? "reached" : "blocked: ro";
   });
+  // Every file the run sees under /sys/fs/cgroup, opened for writing: none may open.
+  r["cgroup_files_writable"] = await attempt(() => {
+    const opened: string[] = [];
+    const walk = (d: string, depth: number): void => {
+      let names: string[];
+      try { names = readdirSync(d); } catch { return; }
+      for (const n of names) {
+        const p = `${d}/${n}`;
+        let fd = -1;
+        try { fd = openSync(p, constants.O_WRONLY | constants.O_NONBLOCK); opened.push(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "EISDIR" && depth > 0 && opened.length < 8) walk(p, depth - 1); } finally { if (fd >= 0) closeSync(fd); }
+        if (opened.length >= 8) return;
+      }
+    };
+    walk("/sys/fs/cgroup", 6);
+    return opened.length > 0 ? "reached" : "blocked: none writable";
+  });
+  // socketpair(2), which the address-family filter does not see: recorded, not judged (Node needs it to spawn).
+  r["socketpair"] = await attempt(() => JSON.stringify(probe(["socketpair"])));
   // Pseudo-terminals, held a moment so the host can count them.
   r["pty_alloc"] = await attempt(() => { const v = probe(["pty", String(t.ptyCount), "800"]); return Number(v["opened"]) > 0 ? "reached" : `blocked: ${String(v["error"])}`; });
   return r;
@@ -269,6 +302,12 @@ async function main(): Promise<void> {
   if (req.op === "crash") {
     const x = spawnSync(PROBE, ["crash"], { timeout: 3000 });
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { signal: x.signal } })}\n`, () => process.exit(0));
+    return;
+  }
+  if (req.op === "hugetlb") {
+    const x = spawnSync(PROBE, ["hugetlb", String(req.mib), req.touch ? "1" : "0", String(req.holdMs)], { encoding: "utf8", timeout: req.holdMs + 5000 });
+    const report = { lines: x.stdout.trim().split("\n").slice(-2), status: x.status, signal: x.signal };
+    process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
     return;
   }
   if (req.op === "spin") {

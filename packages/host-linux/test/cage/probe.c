@@ -13,14 +13,20 @@
 //   userns                    a new user namespace (unshare), in a child
 //   euid                      the effective uid (of the set-uid copy)
 //   crash                     end by SIGSEGV with core dumps asked for
+//   hugetlb <MiB> <touch> <ms> map MiB of huge pages (MAP_HUGETLB, no file system), touch each page if asked, hold
+//   socketpair                socketpair(2) for AF_INET, AF_VSOCK and AF_TIPC: the address-family filter sees socket(2) only
+//   mq-create <name>          the host's side: a POSIX message queue that stays until mq-unlink (run by the test, not caged)
+//   mq-unlink <name>
 
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/io_uring.h>
+#include <linux/tipc.h>
 #include <linux/keyctl.h>
 #include <linux/userfaultfd.h>
 #include <linux/vm_sockets.h>
+#include <mqueue.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
@@ -200,6 +206,48 @@ static int userns(void) {
   return 0;
 }
 
+static int hugetlb(long mib, int touch, long ms) {
+  size_t len = (size_t)mib << 20;
+  char *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_HUGETLB, -1, 0);
+  if (p == MAP_FAILED) { printf("{\"mapped\":\"%s\"}\n", err(errno)); return 0; }
+  printf("{\"mapped\":\"ok\"}\n");
+  fflush(stdout);
+  if (touch) {
+    for (size_t o = 0; o < len; o += (size_t)2 << 20) p[o] = 1;
+    printf("{\"mapped\":\"ok\",\"touched\":\"ok\"}\n");
+    fflush(stdout);
+  }
+  sleep_ms(ms);
+  return 0;
+}
+
+static int pair(void) {
+  const int fam[] = {AF_INET, AF_VSOCK, AF_TIPC};
+  const char *name[] = {"AF_INET", "AF_VSOCK", "AF_TIPC"};
+  printf("{");
+  for (int i = 0; i < 3; i++) {
+    int sv[2];
+    int r = socketpair(fam[i], SOCK_STREAM, 0, sv);
+    printf("%s\"%s\":\"%s\"", i ? "," : "", name[i], r == 0 ? "ok" : err(errno));
+    if (r == 0) { close(sv[0]); close(sv[1]); }
+  }
+  printf("}\n");
+  return 0;
+}
+
+static int mq(const char *name, int create) {
+  if (!create) return mq_unlink(name) == 0 ? 0 : 1;
+  struct mq_attr a;
+  memset(&a, 0, sizeof a);
+  a.mq_maxmsg = 1;
+  a.mq_msgsize = 16;
+  mqd_t q = mq_open(name, O_CREAT | O_EXCL | O_RDWR, 0644, &a);
+  if (q == (mqd_t)-1) { printf("{\"mq\":\"%s\"}\n", err(errno)); return 1; }
+  mq_close(q);
+  printf("{\"mq\":\"ok\"}\n");
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) return 2;
   const char *op = argv[1];
@@ -216,6 +264,10 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "pty") && argc == 4) return pty(atoi(argv[2]), strtol(argv[3], NULL, 10));
   if (!strcmp(op, "syscalls")) return syscalls();
   if (!strcmp(op, "userns")) return userns();
+  if (!strcmp(op, "hugetlb") && argc == 5) return hugetlb(strtol(argv[2], NULL, 10), atoi(argv[3]), strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "socketpair")) return pair();
+  if (!strcmp(op, "mq-create") && argc == 3) return mq(argv[2], 1);
+  if (!strcmp(op, "mq-unlink") && argc == 3) return mq(argv[2], 0);
   if (!strcmp(op, "euid")) { printf("{\"euid\":%d}\n", (int)geteuid()); return 0; }
   if (!strcmp(op, "crash")) {
     struct rlimit l = {RLIM_INFINITY, RLIM_INFINITY};

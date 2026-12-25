@@ -17,15 +17,21 @@
 // - CAGE-7 judgeControllers: the host enforces the unit's limits (the memory, pids and cpu controllers);
 // - CAGE-8 judgeSocketUnit: the socket on the path is clearseal-cage.socket's, active, listening, one run a connection;
 // - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, env, the interpreter, the program
-//   and the probe is root's, and no directory on the way is writable by others;
-// - CAGE-10 judgeInterpreter: the installed interpreter is the node running this client, byte for byte;
+//   and systemctl is root's, and no directory on the way is writable by others;
+// - CAGE-10 judgeInterpreter: the installed interpreter is byte for byte the executable running this client (its
+//   /proc/self/exe, the file the kernel runs, not a path name);
 // - CAGE-11 judgeSkeleton: the run's root (the unit's RootDirectory) holds only empty directories only root writes;
 // - CAGE-12 judgeCorePattern: the host's core_pattern is a file template, not a pipe or a socket (a crash in a run
 //   would otherwise reach a program on the host, outside the run's limits and lifetime, fed the run's memory:
 //   LimitCORE=0 does not stop it);
 // - CAGE-13 judgeArch: the host is x86-64, the one architecture the cage is measured on;
 // - CAGE-14 judgeSystemd: the service manager is systemd 259 or later, the release measured (an older one ignores
-//   directives it does not know, with a warning, and loads the unit all the same).
+//   directives it does not know, with a warning, and loads the unit all the same);
+// - CAGE-15 judgeHugePages: the host has no huge pages to give, reserved or surplus (a mapping of them needs no file
+//   system, and MemoryMax does not bound them);
+// - CAGE-16 judgeAccount: the host has no static account of the dynamic user's name (systemd would run every run as
+//   that account);
+// - CAGE-17 judgeCiOnly: the host has none of the CI job's measuring files (the set-uid copy of its probe helper).
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -37,7 +43,7 @@ import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 
-import { NAMESPACES, PROBE, type Namespace, type ReadBack, type Request } from "./program.ts";
+import { NAMESPACES, SETUID, type Namespace, type ReadBack, type Request } from "./program.ts";
 
 /** Where systemd listens for the cage (clearseal-cage.socket's ListenStream). */
 export const CAGE_SOCKET = "/run/clearseal-cage.sock";
@@ -147,6 +153,35 @@ export function judgeTrust(visited: readonly InstalledFile[]): string[] {
   const out: string[] = [];
   for (const f of visited) if (f.uid !== 0 || (!f.isLink && (f.mode & 0o022) !== 0)) out.push(`${shown(f.path)} is ${f.uid < 0 ? "absent" : "not root's alone (another owner, or writable by others)"}: the cage depends on it`);
   return out;
+}
+
+/** One huge-page size of the host's (a directory of /sys/kernel/mm/hugepages) and its two counts as read. */
+export interface HugePageSize { name: string; nr: string; overcommit: string }
+/** CAGE-15: every huge-page size has nr_hugepages and nr_overcommit_hugepages 0; "unreadable" when the sizes cannot be
+ *  listed (a host with no huge-page support has no such directory: no sizes, nothing to refuse). */
+export function judgeHugePages(sizes: HugePageSize[] | "unreadable"): string[] {
+  if (sizes === "unreadable") return ["the host's huge-page sizes cannot be read: huge pages a run could take outside its memory limit cannot be ruled out"];
+  return sizes.flatMap((z) => (["nr", "overcommit"] as const).filter((k) => !/^0\n?$/.test(z[k])).map((k) => `the host gives huge pages of ${shown(z.name)} (${k === "nr" ? "nr_hugepages" : "nr_overcommit_hugepages"} ${shown(z[k].trim())}): a run could take them outside its memory limit; set it to 0`));
+}
+
+/** The dynamic user's name: the unit's name before the "@" (systemd's rule without User=). */
+export const DYNAMIC_USER = "clearseal-cage";
+/** systemd's range for dynamic users. */
+const DYNAMIC_UIDS = [61184, 65519] as const;
+/** The host's account entry for a name: getent passwd's line, "none", or "unknown" when the lookup failed. */
+export type Account = { line: string } | "none" | "unknown";
+/** CAGE-16: the host has no account named DYNAMIC_USER, or only the dynamic user itself (while a run holds it). */
+export function judgeAccount(a: Account): string[] {
+  if (a === "none") return [];
+  if (a === "unknown") return [`the host's account database cannot be read: a static account named ${DYNAMIC_USER} cannot be ruled out`];
+  const field = a.line.split(":")[2] ?? "";
+  const uid = /^\d+$/.test(field) ? Number(field) : Number.NaN;
+  return uid >= DYNAMIC_UIDS[0] && uid <= DYNAMIC_UIDS[1] ? [] : [`the host has a static account named ${DYNAMIC_USER} (uid ${shown(field)}): systemd would run every run as it, not as a dynamic user`];
+}
+
+/** CAGE-17: none of the CI job's measuring files is on the host (each path, and whether it exists). */
+export function judgeCiOnly(present: string[]): string[] {
+  return present.map((p) => `the host has ${shown(p)}, a file of the fixture's CI measurement only (a set-uid root program): remove it`);
 }
 
 /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
@@ -348,6 +383,23 @@ export function asRefusal(check: () => void): void {
   }
 }
 
+/** The host's huge-page sizes and their counts, or "unreadable". */
+function hugePageSizes(): HugePageSize[] | "unreadable" {
+  const dir = "/sys/kernel/mm/hugepages";
+  let names: string[];
+  try { names = readdirSync(dir); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : "unreadable"; }
+  return names.map((name) => ({ name, nr: readOr(`${dir}/${name}/nr_hugepages`), overcommit: readOr(`${dir}/${name}/nr_overcommit_hugepages`) }));
+}
+
+/** getent passwd's entry for `name` (exit 2: there is none). */
+function account(name: string): Account {
+  try {
+    return { line: execFileSync("/usr/bin/getent", ["passwd", "--", name], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 }).trim() };
+  } catch (e) {
+    return (e as { status?: unknown }).status === 2 ? "none" : "unknown";
+  }
+}
+
 /** The listening Unix sockets bound to `path`, from /proc/net/unix (state 01, flags __SO_ACCEPTCON). */
 const listenersOn = (path: string): number => readFileSync("/proc/net/unix", "utf8").split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c.length >= 8 && c[3] === "00010000" && c[7] === path).length;
 
@@ -373,18 +425,21 @@ function checkHost(): void {
     const s = show(u.name.replace("@.service", "@preflight.service"));
     return { name: u.name, installedText: readOr(u.installed), shippedText: readFileSync(u.shipped, "utf8"), fragmentPath: s["FragmentPath"] ?? "", dropInPaths: s["DropInPaths"] ?? "", loadState: s["LoadState"] ?? "", needDaemonReload: s["NeedDaemonReload"] ?? "" };
   });
-  const files = ["/usr/local/libexec/clearseal-cage", "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed, PROBE].map((path): InstalledFile => {
+  const files = ["/usr/local/libexec/clearseal-cage", "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
     const st = lstatOr(path);
     return st === "absent" ? { path, isLink: true, uid: -1, mode: 0o777 } : { path, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode };
   });
   problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
   const NODE = "/usr/local/libexec/clearseal-cage/node";
-  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, PROBE, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
+  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
   problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
   // An absent root is refused by the walk above.
   problems.push(...judgeSkeleton(skeleton(ROOT_SKELETON)));
   const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
-  problems.push(...judgeInterpreter(digest(NODE), digest(process.execPath)));
+  problems.push(...judgeInterpreter(digest(NODE), digest("/proc/self/exe")));
+  problems.push(...judgeHugePages(hugePageSizes()));
+  problems.push(...judgeAccount(account(DYNAMIC_USER)));
+  problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
   if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
 }

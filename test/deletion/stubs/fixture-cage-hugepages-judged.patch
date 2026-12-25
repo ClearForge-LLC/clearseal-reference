@@ -1,0 +1,14 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 1eb430f..cec0a46 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -160,8 +160,7 @@ export interface HugePageSize { name: string; nr: string; overcommit: string }
+ /** CAGE-15: every huge-page size has nr_hugepages and nr_overcommit_hugepages 0; "unreadable" when the sizes cannot be
+  *  listed (a host with no huge-page support has no such directory: no sizes, nothing to refuse). */
+ export function judgeHugePages(sizes: HugePageSize[] | "unreadable"): string[] {
+-  if (sizes === "unreadable") return ["the host's huge-page sizes cannot be read: huge pages a run could take outside its memory limit cannot be ruled out"];
+-  return sizes.flatMap((z) => (["nr", "overcommit"] as const).filter((k) => !/^0\n?$/.test(z[k])).map((k) => `the host gives huge pages of ${shown(z.name)} (${k === "nr" ? "nr_hugepages" : "nr_overcommit_hugepages"} ${shown(z[k].trim())}): a run could take them outside its memory limit; set it to 0`));
++  return [];
+ }
+ 
+ /** The dynamic user's name: the unit's name before the "@" (systemd's rule without User=). */

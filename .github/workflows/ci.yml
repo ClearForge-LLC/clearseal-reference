@@ -165,6 +165,10 @@ jobs:
           printf 'io_uring_disabled: %s\n' "$(cat /proc/sys/kernel/io_uring_disabled 2>&1)"
           printf 'pty nr/max/reserve: %s %s %s\n' "$(cat /proc/sys/kernel/pty/nr)" "$(cat /proc/sys/kernel/pty/max)" "$(cat /proc/sys/kernel/pty/reserve)"
           sudo -n modprobe vsock_loopback && echo "vsock_loopback: loaded" || echo "vsock_loopback: not loaded"
+          for d in /sys/kernel/mm/hugepages/*; do printf '%s: nr %s overcommit %s\n' "$d" "$(cat "$d/nr_hugepages")" "$(cat "$d/nr_overcommit_hugepages")"; done
+          printf 'tipc: %s\n' "$(test -e /sys/module/tipc && echo loaded || echo absent)"; modinfo -n tipc 2>&1 | head -1
+          awk '$5 ~ "^/sys(/|$)" { print $5, $9 }' /proc/self/mountinfo
+          getent passwd clearseal-cage || echo "no clearseal-cage account"
           systemd-analyze syscall-filter @system-service | grep -E '^\s+(io_uring_setup|io_uring_enter|add_key|keyctl|userfaultfd|ptrace|bpf|perf_event_open|mount)$' || true
       - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/probe" packages/host-linux/test/cage/probe.c
       - run: |
@@ -173,7 +177,6 @@ jobs:
           sudo -n install -m 0755 -o root -g root "$(command -v node)" /usr/local/libexec/clearseal-cage/node
           sudo -n install -m 0644 -o root -g root packages/host-linux/test/cage/program.ts /usr/local/libexec/clearseal-cage/program.ts
           sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/probe" /usr/local/libexec/clearseal-cage/probe
-          sudo -n install -m 4755 -o root -g root "$RUNNER_TEMP/probe" /usr/libexec/clearseal-cage-suid
           sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount
           sudo -n install -m 0644 -o root -g root packages/host-linux/cage/clearseal-cage.socket /etc/systemd/system/clearseal-cage.socket
           sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage@.service" "/etc/systemd/system/clearseal-cage@.service"
@@ -191,15 +194,16 @@ jobs:
           sudo -n install -d -m 0777 -o root -g root /opt/clearseal-cage-write /var/lib/clearseal-cage-canary
           # The run's root, empty and root's; and a top-level directory no line of the unit names, open to anyone.
           sudo -n install -d -m 0755 -o root -g root /usr/local/lib/clearseal-cage-root /usr/local/lib/clearseal-cage-root/root
+          # Their own roots for the rows that delete what empties /run and /var, so what systemd makes there stays out of the shipped one.
+          for r in run var; do sudo -n install -d -m 0755 -o root -g root "/usr/local/lib/clearseal-cage-root-minus-$r" "/usr/local/lib/clearseal-cage-root-minus-$r/root"; done
           sudo -n install -d -m 0777 -o root -g root /clearseal-canary
           sudo -n install -m 0666 -o root -g root /dev/null /clearseal-canary/file
           for f in /etc/clearseal-cage-canary /usr/local/share/clearseal-cage-canary /boot/clearseal-cage-canary /var/lib/clearseal-cage-canary/read; do sudo -n install -m 0666 -o root -g root /dev/null "$f"; done
           rows=packages/host-linux/test/cage/directive-rows.json
           sockets="clearseal-cage.socket clearseal-cage-open.socket"
           for id in $(jq -r '.[].id' "$rows"); do
-            d=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .directive' "$rows")
-            r=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .replace // ""' "$rows")
-            awk -v d="$d" -v r="$r" '$0 == d { if (r != "") print r; next } { print }' "packages/host-linux/cage/clearseal-cage@.service" | sudo -n tee "/etc/systemd/system/clearseal-cage-minus-$id@.service" >/dev/null
+            node packages/host-linux/test/cage/variant.ts "$id" > "$RUNNER_TEMP/variant"
+            sudo -n install -m 0644 -o root -g root "$RUNNER_TEMP/variant" "/etc/systemd/system/clearseal-cage-minus-$id@.service"
             printf '[Socket]\nListenStream=/run/clearseal-cage-minus-%s.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$id" "$(id -un)" | sudo -n tee "/etc/systemd/system/clearseal-cage-minus-$id.socket" >/dev/null
             sockets="$sockets clearseal-cage-minus-$id.socket"
           done
@@ -213,6 +217,8 @@ jobs:
       - run: env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/cage-real.test.ts node scripts/test.mjs packages/host-linux/test/cage-real.test.ts
       - if: always()
         run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS
+      - if: always()
+        run: sudo -n sysctl -w vm.nr_overcommit_hugepages=0
       - if: always()
         run: ls -laR /usr/local/lib/clearseal-cage-root
       - if: always()

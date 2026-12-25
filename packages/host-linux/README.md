@@ -163,12 +163,12 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
 - **Shape.** `cage/` ships two unit files: a socket (`/run/clearseal-cage.sock`, `Accept=yes`, mode 0600, owned by the
   node's user through one install drop-in) and a template service. Each connection is one run of one fixed program
   (`test/cage/program.ts`) under the template's sandbox: §0.2's full set, with a dynamic user and a private PID
-  namespace, memory, swap, task and CPU limits, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
+  namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task and CPU limits, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
   an allow-list: the root is an empty root-owned directory (`/usr/local/lib/clearseal-cage-root`, which the client
   checks stays empty), with the kernel's API file systems and only the system's programs bound in read-only (`/usr`
-  and the links into it). `/usr/local`, `/run`, `/var`, the shared memory, the huge pages and every `/sys` subtree but
-  its file systems' view are empty again over that, and the fixture's own directory is bound back read-only. The
-  device policy opens only the null and random devices. Nothing else of the host's tree exists inside. Every setting is in
+  and the links into it). `/usr/local`, `/run`, `/var`, the shared memory, the message queues, the huge pages, the
+  pseudo-terminals and every `/sys` subtree but its file systems' view are empty again over that, and the fixture's
+  own directory is bound back read-only. The device policy opens only the null and random devices. Nothing else of the host's tree exists inside. Every setting is in
   the unit; none comes from a caller. Deploying the units is `-3001`'s, not this edition's.
 - **The node holds no grant.** It has no polkit rule and no service-manager right: it only connects
   (`test/cage/client.ts`). The client refuses, naming what is wrong, when:
@@ -176,7 +176,11 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - the socket unit is not active and listening on that path with one run a connection, or another socket listens
     there too;
   - the host is not x86-64, its service manager is older than systemd 259, it lacks the memory, pids or cpu
-    controller, it does not account swap, or its `kernel.core_pattern` hands core dumps to a program or a socket;
+    controller, it does not account swap, its `kernel.core_pattern` hands core dumps to a program or a socket, it has
+    huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), or it has a static account named
+    `clearseal-cage`;
+  - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
+    the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
     not loaded them as they are on disk, or the interpreter is not the installed one;
   - a path the kernel walks to any of them (each directory and link, followed) is not root's alone, or the run's root
@@ -203,8 +207,18 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     documentation, not measured) is refused. A crash in a run would reach that program on the host, outside the
     run's limits and lifetime, and `LimitCORE=0` does not stop it. A pattern that is a file template is an install
     requirement for `-3001`.
-  - Huge pages are not bounded by `MemoryMax`: a host that reserves them lets runs draw on the pool. No reserved huge
-    pages is an install requirement for `-3001`, not checked by the client.
+  - Huge pages need no file system: a run can map them directly, and a host that gives them, reserved
+    (`nr_hugepages`) or surplus (`nr_overcommit_hugepages`), lets it take them outside the run's memory accounting at
+    the time of the mapping. The client refuses such a host. Both counts 0 for every size is an install requirement
+    for `-3001`. What a mapping did on CI's runner, touched and untouched, is in FEEDBACK §0.15.
+  - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
+    namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
+  - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only): it fails for every
+    family but `AF_UNIX`, and reaches nothing, but it reaches the family's code, which may load a protocol module on
+    the host. Node needs `socketpair` to start a child, so the unit cannot deny it. Blocking unused protocol modules
+    at install is `-3001`'s mitigation.
+  - The unit sets no total across runs and no I/O limit: eight runs at once may use eight times its memory and CPU.
+    A slice with its own limits is a sizing question for `-3001` and `-3005`.
   - A run's completion frame does not mean it ended: a run may close its write side and hold its slot until
     `RuntimeMaxSec`.
   - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its

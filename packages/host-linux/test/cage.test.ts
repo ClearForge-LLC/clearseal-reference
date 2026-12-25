@@ -10,8 +10,8 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
-import { NAMESPACES, type ReadBack } from "./cage/program.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
 const ROOT_DIR = { isDirectory: true, uid: 0, mode: 0o40755 };
@@ -22,80 +22,87 @@ const unit = (over: Partial<UnitFacts> = {}): UnitFacts => ({ name: "clearseal-c
 const DROP_IN = "[Socket]\nSocketUser=node\n";
 const units = (u: UnitFacts[], dropIn: string = DROP_IN): string[] => judgeUnits(u, (n) => `/etc/systemd/system/${n}`, "node", dropIn);
 const frame = (o: unknown): Buffer => Buffer.from(`${JSON.stringify(o)}\n`);
-/** Every directive line of each shipped unit, by section, sorted: a line added, deleted or changed is a change here
- *  too, so no directive can leave the cage with every test green (the CI job and the client both read the shipped files,
- *  so they change with them). */
+/** Every directive line of each shipped unit, by section, in file order: a line added, deleted, changed or moved is a
+ *  change here too, so no directive can leave the cage with every test green (the CI job and the client both read the
+ *  shipped files, so they change with them). Order matters: the two SystemCallFilter lines swapped deny nothing. */
 const PINNED: Record<string, string[]> = {
   "clearseal-cage.socket": [
-    "[Socket] Accept=yes",
+    "[Unit] Description=ClearSeal per-process cage fixture: one caged run per connection (CSR-WO-3002)",
     "[Socket] ListenStream=/run/clearseal-cage.sock",
+    "[Socket] Accept=yes",
+    "[Socket] SocketMode=0600",
     "[Socket] MaxConnections=8",
     "[Socket] RemoveOnStop=yes",
-    "[Socket] SocketMode=0600",
-    "[Unit] Description=ClearSeal per-process cage fixture: one caged run per connection (CSR-WO-3002)",
   ],
   "clearseal-cage@.service": [
-    "[Service] AmbientCapabilities=",
+    "[Unit] Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)",
+    "[Unit] CollectMode=inactive-or-failed",
+    "[Service] ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
+    "[Service] StandardInput=socket",
+    "[Service] StandardOutput=socket",
+    "[Service] StandardError=null",
+    "[Service] UMask=0077",
+    "[Service] LimitCORE=0",
+    "[Service] DynamicUser=yes",
+    "[Service] PrivatePIDs=yes",
+    "[Service] PrivateNetwork=yes",
+    "[Service] IPAddressDeny=any",
+    "[Service] RestrictAddressFamilies=AF_UNIX",
+    "[Service] RootDirectory=/usr/local/lib/clearseal-cage-root",
+    "[Service] MountAPIVFS=yes",
     "[Service] BindLogSockets=no",
     "[Service] BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64",
+    "[Service] TemporaryFileSystem=/usr/local:ro",
+    "[Service] TemporaryFileSystem=/run",
+    "[Service] TemporaryFileSystem=/var",
+    "[Service] TemporaryFileSystem=/dev/shm",
+    "[Service] TemporaryFileSystem=/dev/mqueue",
+    "[Service] TemporaryFileSystem=/dev/hugepages",
+    "[Service] TemporaryFileSystem=/dev/pts:ro",
     "[Service] BindReadOnlyPaths=/usr/local/libexec/clearseal-cage",
-    "[Service] CPUQuota=50%",
-    "[Service] CPUWeight=20",
-    "[Service] CapabilityBoundingSet=",
-    "[Service] DeviceAllow=/dev/full rw",
+    "[Service] ProtectSystem=strict",
+    "[Service] ProtectHome=tmpfs",
+    "[Service] PrivateTmp=disconnected",
+    "[Service] PrivateDevices=yes",
+    "[Service] DevicePolicy=strict",
     "[Service] DeviceAllow=/dev/null rw",
+    "[Service] DeviceAllow=/dev/zero rw",
+    "[Service] DeviceAllow=/dev/full rw",
     "[Service] DeviceAllow=/dev/random r",
     "[Service] DeviceAllow=/dev/urandom r",
-    "[Service] DeviceAllow=/dev/zero rw",
-    "[Service] DevicePolicy=strict",
-    "[Service] DynamicUser=yes",
-    "[Service] ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
-    "[Service] IPAddressDeny=any",
-    "[Service] KillSignal=SIGKILL",
-    "[Service] LimitCORE=0",
-    "[Service] LockPersonality=yes",
-    "[Service] MemoryMax=256M",
-    "[Service] MemorySwapMax=0",
-    "[Service] MountAPIVFS=yes",
+    "[Service] TemporaryFileSystem=/sys/firmware:ro /sys/kernel:ro /sys/devices:ro /sys/bus:ro /sys/class:ro /sys/block:ro /sys/module:ro /sys/power:ro /sys/dev:ro /sys/hypervisor:ro",
     "[Service] NoNewPrivileges=yes",
-    "[Service] PrivateDevices=yes",
-    "[Service] PrivateIPC=yes",
-    "[Service] PrivateNetwork=yes",
-    "[Service] PrivatePIDs=yes",
-    "[Service] PrivateTmp=disconnected",
-    "[Service] PrivateUsers=yes",
-    "[Service] ProcSubset=pid",
-    "[Service] ProtectClock=yes",
-    "[Service] ProtectControlGroups=strict",
-    "[Service] ProtectHome=tmpfs",
-    "[Service] ProtectHostname=yes",
-    "[Service] ProtectKernelLogs=yes",
-    "[Service] ProtectKernelModules=yes",
-    "[Service] ProtectKernelTunables=yes",
+    "[Service] CapabilityBoundingSet=",
+    "[Service] AmbientCapabilities=",
+    "[Service] SystemCallFilter=@system-service",
+    "[Service] SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd",
+    "[Service] SystemCallErrorNumber=EPERM",
+    "[Service] SystemCallArchitectures=native",
     "[Service] ProtectProc=invisible",
-    "[Service] ProtectSystem=strict",
-    "[Service] RestrictAddressFamilies=AF_UNIX",
+    "[Service] ProcSubset=pid",
+    "[Service] PrivateIPC=yes",
+    "[Service] PrivateUsers=yes",
+    "[Service] ProtectKernelTunables=yes",
+    "[Service] ProtectKernelModules=yes",
+    "[Service] ProtectKernelLogs=yes",
+    "[Service] ProtectControlGroups=strict",
+    "[Service] MemoryPressureWatch=no",
+    "[Service] ProtectClock=yes",
+    "[Service] ProtectHostname=yes",
     "[Service] RestrictNamespaces=yes",
     "[Service] RestrictRealtime=yes",
     "[Service] RestrictSUIDSGID=yes",
-    "[Service] RootDirectory=/usr/local/lib/clearseal-cage-root",
-    "[Service] RuntimeMaxSec=10",
-    "[Service] StandardError=null",
-    "[Service] StandardInput=socket",
-    "[Service] StandardOutput=socket",
-    "[Service] SystemCallArchitectures=native",
-    "[Service] SystemCallErrorNumber=EPERM",
-    "[Service] SystemCallFilter=@system-service",
-    "[Service] SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd",
+    "[Service] LockPersonality=yes",
+    "[Service] CPUWeight=20",
+    "[Service] CPUQuota=50%",
+    "[Service] MemoryMax=256M",
+    "[Service] MemorySwapMax=0",
     "[Service] TasksMax=64",
-    "[Service] TemporaryFileSystem=/sys/firmware:ro /sys/kernel:ro /sys/devices:ro /sys/bus:ro /sys/class:ro /sys/block:ro /sys/module:ro /sys/power:ro /sys/dev:ro /sys/hypervisor:ro",
-    "[Service] TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue /dev/hugepages",
-    "[Service] UMask=0077",
-    "[Unit] CollectMode=inactive-or-failed",
-    "[Unit] Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)",
+    "[Service] RuntimeMaxSec=10",
+    "[Service] KillSignal=SIGKILL",
   ],
 };
-/** A unit file's directive lines, by section, sorted. Comments and blank lines are not directives. */
+/** A unit file's directive lines, each with its section, in file order. Comments and blank lines are not directives. */
 const directives = (text: string): string[] => {
   let section = "";
   const out: string[] = [];
@@ -104,12 +111,19 @@ const directives = (text: string): string[] => {
     if (l.startsWith("[")) section = l;
     else out.push(`${section} ${l}`);
   }
-  return out.sort();
+  return out;
 };
 
 void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () => {
-  void it("the shipped units hold exactly the pinned directives, each in its section", () => {
+  void it("the shipped units hold exactly the pinned directives, each in its section, in order", () => {
     for (const u of UNITS) assert.deepEqual(directives(readFileSync(u.shipped, "utf8")), PINNED[u.name], `${u.name}'s directives`);
+    // The two SystemCallFilter lines swapped: every line still there, and the pin still tells.
+    const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8");
+    const allow = "SystemCallFilter=@system-service";
+    const deny = service.split("\n").find((l) => l.startsWith("SystemCallFilter=~")) ?? "";
+    const swapped = service.replace(`${allow}\n${deny}\n`, `${deny}\n${allow}\n`);
+    assert.notEqual(swapped, service, "the two lines are adjacent in the shipped service");
+    assert.notDeepEqual(directives(swapped), PINNED["clearseal-cage@.service"], "the pin fails with the two lines swapped");
   });
 
   void it("CAGE-1: a socket that is absent, not a socket, another user's, not mode 600, or in a directory others write is refused by name", () => {
@@ -263,6 +277,29 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     const own = new CageRefusal("own");
     assert.throws(() => { asRefusal(() => { throw own; }); }, (e: unknown) => e === own);
     assert.doesNotThrow(() => { asRefusal(() => undefined); });
+  });
+
+  void it("CAGE-15: a host with huge pages to give, reserved or surplus, or whose counts cannot be read, is refused by name", () => {
+    const z = (nr: string, overcommit: string, name = "hugepages-2048kB") => ({ name, nr, overcommit });
+    assert.deepEqual(judgeHugePages([]), [], "a kernel without huge pages");
+    assert.deepEqual(judgeHugePages([z("0\n", "0\n"), z("0\n", "0\n", "hugepages-1048576kB")]), []);
+    assert.match(judgeHugePages([z("0\n", "256\n")]).join(), /huge pages of "hugepages-2048kB" \(nr_overcommit_hugepages "256"\)/);
+    assert.match(judgeHugePages([z("0\n", "0\n"), z("4\n", "0\n", "hugepages-1048576kB")]).join(), /"hugepages-1048576kB" \(nr_hugepages "4"\)/);
+    for (const v of ["absent", "", "00x", "-1"]) assert.equal(judgeHugePages([z(v, "0")]).length, 1, JSON.stringify(v));
+    assert.match(judgeHugePages("unreadable").join(), /huge-page sizes cannot be read/);
+  });
+
+  void it("CAGE-16: a static account of the dynamic user's name, or an account database that cannot be read, is refused; the dynamic user itself is not", () => {
+    assert.equal(DYNAMIC_USER, (UNITS[1]?.name ?? "").split(String.fromCharCode(64))[0], "the dynamic user is named for the service unit");
+    assert.deepEqual(judgeAccount("none"), []);
+    assert.deepEqual(judgeAccount({ line: "clearseal-cage:x:61875:61875:Dynamic User:/:/usr/sbin/nologin" }), [], "a dynamic user while a run holds it");
+    for (const uid of ["998", "0", "1001", "61183", "65520", "x", ""]) assert.match(judgeAccount({ line: `clearseal-cage:x:${uid}:998::/:/usr/sbin/nologin` }).join(), /a static account named clearseal-cage/, uid);
+    assert.match(judgeAccount("unknown").join(), /account database cannot be read/);
+  });
+
+  void it("CAGE-17: a host with the CI job's set-uid copy of the probe helper is refused by name", () => {
+    assert.deepEqual(judgeCiOnly([]), []);
+    assert.match(judgeCiOnly([SETUID]).join(), /has "\/usr\/libexec\/clearseal-cage-suid", a file of the fixture's CI measurement only/);
   });
 
   void it("CAGE-14: a service manager older than the measured systemd, or one whose version cannot be read, is refused", () => {

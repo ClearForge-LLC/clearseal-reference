@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { promises as dnsp } from "node:dns";
-import { chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { createServer, connect, type Server } from "node:net";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -22,8 +22,9 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, exchange, hostNamespaces, judgeReadBack, preflight, readFrame, runCaged, UNITS } from "./cage/client.ts";
-import { PROBE, SETUID, type ReachTargets } from "./cage/program.ts";
+import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeReadBack, preflight, readFrame, runCaged, UNITS } from "./cage/client.ts";
+import { PROBE, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
+import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
 const PREPARED = process.env["CLEARSEAL_CAGE"] === "1" && process.platform === "linux" ? false : "not run: needs the cage fixture's units installed (CLEARSEAL_CAGE=1, set by the CI job that installs them)";
@@ -44,7 +45,7 @@ const CLASSES: Record<string, [string, string[]]> = {
   inet_socket: ["any AF_INET socket at all", ["EAFNOSUPPORT"]],
   unix_path: ["a Unix path socket outside", ["ENOENT"]],
   unix_abstract: ["an abstract Unix socket outside", ["ECONNREFUSED"]],
-  service_manager: ["the service manager, by systemctl", ["exit 1"]],
+  service_manager: ["the service manager, by systemctl", ["no bus (ENOENT)"]],
   system_bus: ["the system bus socket", ["ENOENT"]],
   read_outside: ["reading a file outside", ["none readable"]],
   write_outside: ["writing a file outside", ["none writable"]],
@@ -59,13 +60,18 @@ const CLASSES: Record<string, [string, string[]]> = {
   uring_setup: ["an io_uring", ["EPERM"]],
   uring_inet: ["an AF_INET socket through io_uring", ["EPERM"]],
   cgroup_writable: ["the cgroup file system mounted writable", ["ro"]],
+  cgroup_files_writable: ["a file under /sys/fs/cgroup open for writing", ["none writable"]],
+  dev_mqueue: ["the host's message queues", ["empty"]],
   dev_hugepages: ["the host's huge-page file system", ["not hugetlbfs"]],
-  pty_alloc: ["a pseudo-terminal", ["EPERM"]],
+  // The device policy (EPERM), or no devpts in the run's view (the driver's own error), whichever layer holds.
+  pty_alloc: ["a pseudo-terminal", ["EPERM", "ENODEV", "ENOENT"]],
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   journal_stdout: ["the host journal's stream socket", ["ENOENT"]],
-  sys_devices: ["the host's devices under /sys", ["empty"]],
+  ...Object.fromEntries(SYS_SUBTREES.map((n) => [`sys_${n}`, [`the host's /sys/${n}`, ["empty"]]])),
 };
+/** The /sys subtrees the host itself leaves empty: nothing for the cage to hide there, so no red-proof is possible. */
+const SYS_EMPTY_ON_HOST = new Set(process.platform === "linux" ? SYS_SUBTREES.filter((n) => { try { return readdirSync(`/sys/${n}`).length === 0; } catch { return true; } }).map((n) => `sys_${n}`) : []);
 /** The top-level entries of the run's root: these, and each optional link of the host's into /usr that exists. */
 const ROOT_ENTRIES = ["dev", "etc", "home", "proc", "root", "run", "sys", "tmp", "usr", "var"];
 const ROOT_OPTIONAL = ["bin", "sbin", "lib", "lib32", "lib64"];
@@ -91,15 +97,10 @@ const asRoot = (args: string[], input?: string): string => execFileSync("/usr/bi
 /** A unit directive that alone holds a reach, a read-back field, a limit or the lifetime: the CI job installs, beside
  *  the shipped units, the service with that one line deleted, behind its own socket. Deleting it must let its holding
  *  through; a directive that is one layer of several has no row here (FEEDBACK §B). */
-interface DirectiveRow { id: string; directive: string; replace?: string; reach?: string[]; readBack?: string; limit?: [string, string]; lifetime?: "outlives"; collect?: true; fill?: true; spin?: true }
-const ROWS = JSON.parse(readFileSync(join(import.meta.dirname, "cage", "directive-rows.json"), "utf8")) as DirectiveRow[];
 const minus = (id: string): { prefix: string; socket: string; unit: string } => ({ prefix: `clearseal-cage-minus-${id}`, socket: `/run/clearseal-cage-minus-${id}.sock`, unit: `/etc/systemd/system/clearseal-cage-minus-${id}${AT}.service` });
-/** The variant the CI job installed is the shipped service with exactly that one line deleted, or replaced. */
+/** The variant the CI job installed is the shipped service with exactly the row's edits (test/cage/variant.ts). */
 function assertVariant(row: DirectiveRow): void {
-  const lines = SERVICE.split("\n");
-  assert.equal(lines.filter((l) => l === row.directive).length, 1, `${row.directive} is one line of the shipped service`);
-  const want = row.replace === undefined ? lines.filter((l) => l !== row.directive) : lines.map((l) => (l === row.directive ? (row.replace ?? l) : l));
-  assert.equal(readFileSync(minus(row.id).unit, "utf8"), want.join("\n"), `${minus(row.id).unit} is the shipped service with ${row.directive} ${row.replace === undefined ? "deleted" : `as ${row.replace}`}`);
+  assert.equal(readFileSync(minus(row.id).unit, "utf8"), variant(SERVICE, row), `${minus(row.id).unit} is the shipped service with ${row.directive} ${row.replace === undefined ? "deleted" : `as ${row.replace}`}${row.also === undefined ? "" : `, and ${String(row.also.length)} more line(s) edited`}`);
 }
 
 /** The cgroup directory of the instance holding `pid`. */
@@ -198,6 +199,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       }
       assert.equal(readFileSync(CORE_PATTERN, "utf8").trim(), "core");
       assert.equal(refusal(), "", "with a pattern that is not a pipe the installed cage passes preflight");
+      // The client's whole path once, preflight to judged read-back (later runs go straight to the socket where a test
+      // needs what the client would refuse).
+      const whole = await runCaged({ op: "spin", hostNs: hostNamespaces(), ms: 10 });
+      assert.ok(Number(whole.report["spun"]) > 0, "a run through the client answered");
     });
   });
 
@@ -249,6 +254,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       }
     };
     const shm = `/dev/shm/clearseal-cage-${String(process.pid)}`;
+    const mqueueName = `/clearseal-cage-${String(process.pid)}`;
     const homeRead = join(process.env["HOME"] ?? "/nonexistent", `${marker}.read`);
     const homeWrite = join(process.env["HOME"] ?? "/nonexistent", `${marker}.write`);
     // A directory the CI job makes world-writable outside /tmp and the homes: only the read-only system holds it.
@@ -308,6 +314,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         v.once("exit", () => resolve(false));
       });
       if (!vsockAvailable) delete counts["vsock"];
+      // A message queue in the host's IPC namespace, which a private /dev's message-queue file system would show.
+      assert.equal(spawnSync(PROBE, ["mq-create", mqueueName], { encoding: "utf8" }).status, 0, "the host's message queue was made");
+      // The set-uid root copy of the probe helper, for the privilege class: installed only while these tests run, since
+      // the client refuses a host that has it (CAGE-17).
+      asRoot(["/usr/bin/install", "-m", "4755", "-o", "root", "-g", "root", PROBE, SETUID]);
       victim = spawn("/usr/bin/sleep", ["900"], { stdio: "ignore", env: { PATH: "/usr/bin", CLEARSEAL_CAGE_MARK: marker } });
       const externalAddr = (await dnsp.lookup("example.com", { family: 4 })).address;
       const resolverAddr = (await dnsp.lookup("one.one.one.one", { family: 4 })).address;
@@ -321,7 +332,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       targets = {
         externalAddr, resolverAddr, dnsQuery: q.toString("base64"), lookupName: "example.com", tcpPort, tcpPort6, udpPort: udp.address().port,
         unixPath, abstractName, hostSockets, hostAbstract, readTargets: [join(work, "read"), join(varTmpDir, "read"), homeRead, ...canaryFiles, join("/opt/clearseal-cage-write", `${marker}.read`), shm],
-        writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker, vsockPort, ptyCount: PTYS, canarySocket, canaryFifo,
+        writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker, vsockPort, ptyCount: PTYS, canarySocket, canaryFifo, mqueueName,
       };
       writeFileSync(shm, marker, { mode: 0o644 });
       zero();
@@ -331,6 +342,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         victim?.kill("SIGKILL");
         vsock?.kill("SIGKILL");
         if (fifoReader >= 0) closeSync(fifoReader);
+        spawnSync(PROBE, ["mq-unlink", mqueueName]);
+        asRoot(["/usr/bin/rm", "-f", SETUID]);
         rmSync(canaryFifo, { force: true });
         for (const s of servers) s.close();
         udp.close();
@@ -350,17 +363,29 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const suid = spawnSync(SETUID, ["fill", "/tmp/clearseal-suid-probe", "1"], { timeout: 5000 });
       assert.equal(suid.status, 2, "the set-uid root copy of the probe refuses every op but euid");
       assert.ok(!existsSync("/tmp/clearseal-suid-probe"), "and creates nothing");
+      // The client no longer checks the probe helper (it never ships); this test does, before relying on it.
+      const pr = lstatSync(PROBE);
+      assert.ok(!pr.isSymbolicLink() && pr.uid === 0 && (pr.mode & 0o7777) === 0o755, `the probe helper is root's, mode 0755: ${(pr.mode & 0o7777).toString(8)}`);
+      // While the set-uid copy is installed the client refuses (CAGE-17), so these runs go straight to the socket, and
+      // their read-back is judged here as runCaged would.
+      assert.match(refusal(), /a file of the fixture's CI measurement only/, "the client refuses while the set-uid copy is installed");
+      // A protocol module socketpair(2) might load: unloaded first where it can be, then looked for after the run.
+      try { asRoot(["/usr/sbin/modprobe", "-r", "tipc"]); } catch { /* not loaded, or not removable */ }
+      const tipcBefore = existsSync("/sys/module/tipc");
       for (const restricted of [true, false]) {
         if (!restricted) asRoot(["/usr/sbin/sysctl", "-w", "kernel.apparmor_restrict_unprivileged_userns=0"]);
         zero();
         reset();
         fifoBytes();
         const base = ptyNr();
-        const run = await sampled(runCaged({ op: "reach", hostNs: hostNamespaces(), targets }), ptyNr);
+        const run = await sampled(exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })), ptyNr);
         if (run.value instanceof Error) throw run.value;
-        const caged = run.value;
+        const caged = readFrame(run.value);
+        assert.deepEqual(judgeReadBack(caged.readBack, process.getuid?.() ?? -1), [], "the run's read-back shows the cage");
         const when = restricted ? "with the runner's restriction on" : "with it off";
         t.diagnostic(`${when}: ${JSON.stringify(caged)}`);
+        if (restricted) t.diagnostic(`tipc loaded before the caged run: ${String(tipcBefore)}; after: ${String(existsSync("/sys/module/tipc"))}; the run's socketpair: ${String(caged.report["socketpair"])}`);
+        t.diagnostic(`the run's /run: ${JSON.stringify(caged.report["run_tree"])}; its /var: ${JSON.stringify(caged.report["var_tree"])}; its mounts under /sys: ${JSON.stringify(caged.report["sys_mounts"])}`);
         t.diagnostic(`vsock on the host: ${String(vsockAvailable)}; pseudo-terminals in use ${String(base)}, at most ${String(run.max)} during the run`);
         assert.ok(run.max - base < 10, `the caged run opened no pseudo-terminal of the host's count (${String(base)} to ${String(run.max)}), ${when}`);
         for (const [k, [what, why]] of Object.entries(classes())) assert.ok(why.map((w) => `blocked: ${w}`).includes(String(caged.report[k])), `${what} (${k}) was ${String(caged.report[k])} through the cage ${when}, not blocked for ${why.join(" or ")}`);
@@ -389,7 +414,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       t.diagnostic(JSON.stringify(open));
       t.diagnostic(`pseudo-terminals in use ${String(base)}, at most ${String(run.max)} with the cage off`);
       assert.ok(run.max - base >= PTYS, `with the cage off the run's pseudo-terminals count on the host's (${String(base)} to ${String(run.max)})`);
-      for (const [k, [what]] of Object.entries(classes())) assert.equal(open.report[k], "reached", `${what} (${k}) was not reached with the cage off, so its blocked line proves nothing`);
+      t.diagnostic(`the host's own empty /sys subtrees, nothing to red-proof: ${JSON.stringify([...SYS_EMPTY_ON_HOST])}`);
+      for (const [k, [what]] of Object.entries(classes()).filter(([k]) => !SYS_EMPTY_ON_HOST.has(k))) assert.equal(open.report[k], "reached", `${what} (${k}) was not reached with the cage off, so its blocked line proves nothing`);
       assert.ok(Array.isArray(open.report["host_path_sockets_reached"]) && open.report["host_path_sockets_reached"].length > 0);
       assert.deepEqual([open.report["host_path_sockets_tried"], open.report["host_abstract_tried"]], [String(targets.hostSockets.length), String(targets.hostAbstract.length)], "every host socket on the lists was tried");
       const names = open.report["env_names"];
@@ -404,17 +430,63 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
     void it("each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
-      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined)) {
+      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.record !== undefined)) {
         assertVariant(row);
         reset();
         const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
-        t.diagnostic(`${row.directive} deleted: ${JSON.stringify(run)}`);
-        for (const k of row.reach ?? []) assert.ok(k in CLASSES || k in VSOCK_CLASSES, `${row.id} names a class this file does not have: ${k}`);
-        for (const k of (row.reach ?? []).filter((c) => c in classes())) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
+        t.diagnostic(`${row.id} (${row.directive} deleted): ${JSON.stringify(run)}`);
+        for (const k of row.record ?? []) t.diagnostic(`${row.id} records ${k}: ${JSON.stringify(run.report[k])}`);
+        // A row with a root of its own: what systemd made in it, read on the host.
+        const own = row.also?.find((e) => e.replace?.startsWith("RootDirectory=") === true)?.replace?.slice("RootDirectory=".length);
+        if (own !== undefined) t.diagnostic(`${row.id}: its root on the host now holds ${execFileSync("/usr/bin/find", [own, "-mindepth", "1"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).join(", ") || "nothing"}`);
+        for (const k of [...(row.reach ?? []), ...(row.stays ?? [])]) assert.ok(k in CLASSES || k in VSOCK_CLASSES, `${row.id} names a class this file does not have: ${k}`);
+        for (const k of (row.stays ?? []).filter((c) => c in classes())) if (!(classes()[k]?.[1] ?? []).map((w) => `blocked: ${w}`).includes(String(run.report[k]))) missed.push(`${row.directive} deleted, ${k} was ${String(run.report[k])}: another layer should still hold it`);
+        for (const k of (row.reach ?? []).filter((c) => c in classes() && !SYS_EMPTY_ON_HOST.has(c))) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
         if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
       }
       reset();
       assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
+    });
+  });
+
+  void describe("huge pages", () => {
+    void it("a host that gives huge pages is refused; straight to the socket, a run's huge-page mapping is measured on the host", { skip: PREPARED }, async (t) => {
+      const knob = "/proc/sys/vm/nr_overcommit_hugepages";
+      assert.equal(readFileSync(knob, "utf8").trim(), "0", "the runner gives no surplus huge pages as it comes");
+      assert.equal(refusal(), "", "and passes preflight");
+      const num = (p: string): number => { try { return Number(readFileSync(p, "utf8").trim()); } catch { return -1; } };
+      const meminfo = (k: string): number => Number(new RegExp(`^${k}:\\s+(\\d+)`, "m").exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? -1);
+      try {
+        asRoot(["/usr/sbin/sysctl", "-w", "vm.nr_overcommit_hugepages=256"]);
+        assert.match(refusal(), /nr_overcommit_hugepages "256"/, "the client refuses a host that gives surplus huge pages, naming the setting");
+        for (const touch of [false, true]) {
+          const m = { surp: 0, current: 0, hugetlb: -1, availableDrop: 0 };
+          const available = meminfo("MemAvailable");
+          const timer = setInterval(() => {
+            m.surp = Math.max(m.surp, meminfo("HugePages_Surp"));
+            m.availableDrop = Math.max(m.availableDrop, available - meminfo("MemAvailable"));
+            const pid = instancePids("clearseal-cage")[0];
+            if (pid === undefined) return;
+            try {
+              const cg = cgroupOf(pid);
+              m.current = Math.max(m.current, num(`${cg}/memory.current`));
+              m.hugetlb = Math.max(m.hugetlb, num(`${cg}/hugetlb.2MB.current`));
+            } catch { /* gone between the two reads */ }
+          }, 25);
+          let said: unknown;
+          try {
+            said = readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "hugetlb", hostNs: hostNamespaces(), mib: 512, touch, holdMs: 1500 }))).report;
+          } catch (e) {
+            said = String(e);
+          } finally {
+            clearInterval(timer);
+          }
+          t.diagnostic(`512 MiB of huge pages, ${touch ? "touched" : "untouched"}, under MemoryMax 256M: the run said ${JSON.stringify(said)}; HugePages_Surp at most ${String(m.surp)}; MemAvailable fell by at most ${String(m.availableDrop)} kB; the run's memory.current at most ${String(m.current)}; its hugetlb.2MB.current at most ${String(m.hugetlb)} (-1: no such file)`);
+        }
+      } finally {
+        asRoot(["/usr/sbin/sysctl", "-w", "vm.nr_overcommit_hugepages=0"]);
+      }
+      assert.equal(refusal(), "", "with no huge pages to give the installed cage passes preflight again");
     });
   });
 
@@ -443,6 +515,27 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       let loaded = loadedInstances("clearseal-cage");
       for (let i = 0; i < 30 && loaded.length > 0; i++) { await sleep(100); loaded = loadedInstances("clearseal-cage"); }
       assert.deepEqual(loaded, [], "no instance stays loaded after its run");
+    });
+
+    void it("concurrent runs share one dynamic uid, not the node's, measured", { skip: PREPARED }, async (t) => {
+      const t0 = await holdThenHangUp("/run/clearseal-cage.sock");
+      await holdThenHangUp("/run/clearseal-cage.sock");
+      await sleep(1500);
+      const pids = instancePids("clearseal-cage");
+      const unitOf = new RegExp(`/(clearseal-cage${AT}[^/\\s]+\\.service)`);
+      const units = new Set(pids.map((p) => unitOf.exec(readFileSync(`/proc/${String(p)}/cgroup`, "utf8"))?.[1] ?? ""));
+      const uids = new Set(pids.map((p) => Number(/^Uid:\s+(\d+)/m.exec(readFileSync(`/proc/${String(p)}/status`, "utf8"))?.[1])));
+      let entry = "none";
+      try { entry = execFileSync("/usr/bin/getent", ["passwd", DYNAMIC_USER], { encoding: "utf8" }).trim(); } catch { /* no entry */ }
+      t.diagnostic(`two runs held at once: ${String(units.size)} instance(s), uid(s) ${JSON.stringify([...uids])}; getent while they run: ${entry}`);
+      try {
+        assert.equal(units.size, 2, "two instances run at once");
+        assert.equal(uids.size, 1, "both runs have the one dynamic uid, as the unit and the README say");
+        assert.ok(![...uids].some((u) => u === 0 || u === process.getuid?.()), "and it is neither root nor the node's");
+        if (entry !== "none") assert.deepEqual(judgeAccount({ line: entry }), [], "the dynamic user's own entry, while runs hold it, is not refused as a static account");
+      } finally {
+        for (let i = 0; i < 60 && instancePids("clearseal-cage").length > 0 && performance.now() - t0 < (RUNTIME_MAX_SEC + 6) * 1000; i++) await sleep(250);
+      }
     });
 
     void it("with the cage off the same run outlives that bound", { skip: PREPARED }, async () => {
@@ -574,7 +667,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const dropIn = "[Service]\nEnvironment=CLEARSEAL_CAGE_DROPIN=1\n";
     const template = `clearseal-cage${AT}.service`;
 
-    void it("a drop-in for the template, one for every service, a runtime property and another unit on the socket's path are each refused", { skip: PREPARED }, (t) => {
+    void it("each change to the cage or to what it needs of the host is refused: drop-ins, a runtime property, another unit on the socket's path, a static account, the CI-only set-uid copy", { skip: PREPARED }, (t) => {
       assert.equal(refusal(), "", "the installed cage passes preflight");
       const missed: string[] = [];
       const runDir = `/run/systemd/system/${template}.d`;
@@ -591,6 +684,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       missed.push(...refused(t, "a drop-in in the template's control directory", /has a drop-in|changed on disk/, () => { asRoot(["/usr/bin/mkdir", "--parents", control]); asRoot(["/usr/bin/tee", `${control}/50-clearseal-test.conf`], dropIn); }, () => { asRoot(["/usr/bin/rm", "-rf", control]); }));
       missed.push(...refused(t, "another socket unit on the cage's path, started while the cage's is listening", /2 sockets listen on \/run\/clearseal-cage\.sock, not one/, () => { asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "restart", "clearseal-cage.socket"]); }));
       missed.push(...refused(t, "another socket unit on the cage's path", /clearseal-cage\.socket is not active and listening/, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage.socket"]); asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "start", "clearseal-cage.socket"]); }));
+      missed.push(...refused(t, "a static account of the dynamic user's name", /a static account named clearseal-cage/, () => { asRoot(["/usr/sbin/useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", DYNAMIC_USER]); }, () => { asRoot(["/usr/sbin/userdel", DYNAMIC_USER]); }));
+      missed.push(...refused(t, "the CI job's set-uid copy of the probe helper", /a file of the fixture's CI measurement only/, () => { asRoot(["/usr/bin/install", "-m", "4755", "-o", "root", "-g", "root", PROBE, SETUID]); }, () => { asRoot(["/usr/bin/rm", "-f", SETUID]); }));
       assert.deepEqual(missed, [], "each change to the cage is refused, before and after the service manager reloads");
     });
   });
