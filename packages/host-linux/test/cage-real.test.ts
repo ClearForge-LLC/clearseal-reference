@@ -180,11 +180,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     void it("a piped core_pattern is refused before any run; under one a caged crash does reach a helper on the host; then the pattern is set to one that is not a pipe", { skip: PREPARED }, async (t) => {
       const found = readFileSync(CORE_PATTERN, "utf8").trim();
       t.diagnostic(`the runner's core_pattern as it comes: ${found}`);
-      if (found.startsWith("|")) assert.match(refusal(), /core_pattern pipes core dumps/, "the runner's own piped pattern is refused");
+      if (found.startsWith("|")) assert.match(refusal(), /core_pattern hands core dumps to a program or a socket/, "the runner's own piped pattern is refused");
       const cores = (): number => { try { return readFileSync(CORES, "utf8").split("\n").filter((l) => l !== "").length; } catch { return 0; } };
       try {
         asRoot(["/usr/sbin/sysctl", "-w", `kernel.core_pattern=|${CORE_COUNTER} %P`]);
-        assert.match(refusal(), /core_pattern pipes core dumps/, "the client refuses under a piped pattern, before any run");
+        assert.match(refusal(), /core_pattern hands core dumps to a program or a socket/, "the client refuses under a piped pattern, before any run");
         const before = cores();
         // Past the client, straight to the cage's socket: what the refusal stops.
         const crash = readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "crash", hostNs: hostNamespaces() })));

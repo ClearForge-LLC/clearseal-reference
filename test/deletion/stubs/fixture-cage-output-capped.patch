@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index bd09aef..c6b2c63 100644
+index d5bd945..af18e9c 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -271,7 +271,6 @@ export function exchange(socketPath: string, line: string, limits: { capBytes: n
+@@ -288,7 +288,6 @@ export function exchange(socketPath: string, line: string, limits: { capBytes: n
      const timer = setTimeout(() => finish(() => reject(new CageRefusal(`the run did not finish within ${String(limits.timeoutMs)} ms`))), limits.timeoutMs);
      s.on("data", (d: Buffer) => {
        size += d.length;

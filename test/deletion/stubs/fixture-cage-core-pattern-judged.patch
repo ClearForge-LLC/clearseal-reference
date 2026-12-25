@@ -1,14 +1,14 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index bd09aef..bd441d7 100644
+index d5bd945..4f1ada2 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -149,8 +149,7 @@ export function judgeInterpreter(installed: string, running: string): string[] {
- 
- /** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is not a pipe. Returns what is wrong. */
+@@ -153,8 +153,7 @@ export function judgeInterpreter(installed: string, running: string): string[] {
+ /** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is a file template: the kernel hands a dump
+  *  to a program for a pattern that starts with |, and to a socket for one that starts with @. Returns what is wrong. */
  export function judgeCorePattern(pattern: string | null): string[] {
--  if (pattern === null) return ["the host's kernel.core_pattern cannot be read: a pattern that pipes core dumps cannot be ruled out"];
--  return pattern.startsWith("|") ? ["the host's kernel.core_pattern pipes core dumps to a program: a crash in a run would start it on the host, as root, outside the cage; set a pattern that is not a pipe"] : [];
+-  if (pattern === null) return ["the host's kernel.core_pattern cannot be read: a pattern that hands core dumps to a program or a socket cannot be ruled out"];
+-  return pattern.startsWith("|") || pattern.startsWith("@") ? ["the host's kernel.core_pattern hands core dumps to a program or a socket: a crash in a run would reach it on the host, outside the cage; set a pattern that is a file template"] : [];
 +  return [];
  }
  
- /** CAGE-13: the host is x86-64 (process.arch x64): the unit's restrictions are measured there only, and some are
+ /** The systemd release the cage is measured on, and the oldest it accepts. */

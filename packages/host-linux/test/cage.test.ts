@@ -10,7 +10,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeControllers, judgeArch, judgeCorePattern, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, judgeArch, judgeCorePattern, judgeSystemd, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -238,14 +238,19 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeSkeleton([{ ...d, uid: NODE_UID }]).join(), /holds "usr"/);
     assert.match(judgeSkeleton([{ ...d, mode: 0o40777 }]).join(), /holds "usr"/);
     assert.match(judgeSkeleton([{ ...d, mode: 0o40775 }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ name: ".", isDirectory: true, uid: -1, mode: 0, readable: false }]).join(), /holds "\."/, "a root the node cannot list");
   });
 
-  void it("CAGE-12: a host whose core_pattern pipes core dumps, or cannot be read, is refused by name", () => {
+  void it("CAGE-12: a host whose core_pattern hands core dumps to a program or a socket, or cannot be read, is refused by name", () => {
     assert.deepEqual(judgeCorePattern("core\n"), []);
     assert.deepEqual(judgeCorePattern("/var/crash/core.%p\n"), []);
-    assert.match(judgeCorePattern("|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F\n").join(), /core_pattern pipes core dumps to a program/);
-    assert.match(judgeCorePattern("|x").join(), /pipes/);
+    for (const p of ["|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F\n", "|x", "@/run/coredump.socket", "@@/run/coredump.socket"]) assert.match(judgeCorePattern(p).join(), /core_pattern hands core dumps to a program or a socket/, p);
     assert.match(judgeCorePattern(null).join(), /core_pattern cannot be read/);
+  });
+
+  void it("CAGE-14: a service manager older than the measured systemd, or one whose version cannot be read, is refused", () => {
+    for (const v of ["259", "259.9", "259.9-1ubuntu1", "260~rc1", "261"]) assert.deepEqual(judgeSystemd(v), [], v);
+    for (const v of ["258.4", "257", "255.4-1ubuntu8", "", "abc", "2590x"]) assert.match(judgeSystemd(v).join(), /not 259 or later/, v);
   });
 
   void it("CAGE-13: a host that is not x86-64 is refused by name", () => {

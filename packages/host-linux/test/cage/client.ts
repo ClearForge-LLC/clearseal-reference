@@ -20,9 +20,12 @@
 //   and the probe is root's, and no directory on the way is writable by others;
 // - CAGE-10 judgeInterpreter: the installed interpreter is the node running this client, byte for byte;
 // - CAGE-11 judgeSkeleton: the run's root (the unit's RootDirectory) holds only empty directories only root writes;
-// - CAGE-12 judgeCorePattern: the host's core_pattern is not a pipe (a crash in a run would start a helper on the host,
-//   as root, outside the run's limits and lifetime, fed the run's memory: LimitCORE=0 does not stop it);
-// - CAGE-13 judgeArch: the host is x86-64, the one architecture the cage is measured on.
+// - CAGE-12 judgeCorePattern: the host's core_pattern is a file template, not a pipe or a socket (a crash in a run
+//   would otherwise reach a program on the host, outside the run's limits and lifetime, fed the run's memory:
+//   LimitCORE=0 does not stop it);
+// - CAGE-13 judgeArch: the host is x86-64, the one architecture the cage is measured on;
+// - CAGE-14 judgeSystemd: the service manager is systemd 259 or later, the release measured (an older one ignores
+//   directives it does not know, with a warning, and loads the unit all the same).
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -147,10 +150,19 @@ export function judgeInterpreter(installed: string, running: string): string[] {
   return installed !== "" && installed === running ? [] : ["the installed interpreter /usr/local/libexec/clearseal-cage/node is absent or not the node running this client"];
 }
 
-/** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is not a pipe. Returns what is wrong. */
+/** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is a file template: the kernel hands a dump
+ *  to a program for a pattern that starts with |, and to a socket for one that starts with @. Returns what is wrong. */
 export function judgeCorePattern(pattern: string | null): string[] {
-  if (pattern === null) return ["the host's kernel.core_pattern cannot be read: a pattern that pipes core dumps cannot be ruled out"];
-  return pattern.startsWith("|") ? ["the host's kernel.core_pattern pipes core dumps to a program: a crash in a run would start it on the host, as root, outside the cage; set a pattern that is not a pipe"] : [];
+  if (pattern === null) return ["the host's kernel.core_pattern cannot be read: a pattern that hands core dumps to a program or a socket cannot be ruled out"];
+  return pattern.startsWith("|") || pattern.startsWith("@") ? ["the host's kernel.core_pattern hands core dumps to a program or a socket: a crash in a run would reach it on the host, outside the cage; set a pattern that is a file template"] : [];
+}
+
+/** The systemd release the cage is measured on, and the oldest it accepts. */
+export const SYSTEMD_MEASURED = 259;
+/** CAGE-14: the service manager's Version (systemctl show --property=Version) is SYSTEMD_MEASURED or later. */
+export function judgeSystemd(version: string): string[] {
+  const major = /^(\d+)(?:[.~-]|$)/.exec(version)?.[1];
+  return major !== undefined && Number(major) >= SYSTEMD_MEASURED ? [] : [`the service manager is systemd ${shown(version)}, not ${String(SYSTEMD_MEASURED)} or later: an older one ignores directives of the unit's it does not know`];
 }
 
 /** CAGE-13: the host is x86-64 (process.arch x64): the unit's restrictions are measured there only, and some are
@@ -176,7 +188,12 @@ export function judgeSkeleton(entries: readonly SkeletonEntry[]): string[] {
 /** Every entry under `dir`, at most `depth` levels down, as lstat gives it. */
 function skeleton(dir: string, depth = 4, prefix = ""): SkeletonEntry[] {
   let names: string[];
-  try { names = readdirSync(dir); } catch { return []; }
+  try {
+    names = readdirSync(dir);
+  } catch (e) {
+    // An absent root is refused by the path walk; one the node cannot list is refused here.
+    return prefix === "" && (e as NodeJS.ErrnoException).code !== "ENOENT" ? [{ name: ".", isDirectory: true, uid: -1, mode: 0, readable: false }] : [];
+  }
   return names.flatMap((n): SkeletonEntry[] => {
     const name = `${prefix}${n}`;
     const st = lstatSync(`${dir}/${n}`);
@@ -305,7 +322,8 @@ const readOr = (p: string): string => {
 };
 /** The one program the client runs, at its fixed path, with a fixed vector: systemctl's view of a unit. */
 const show = (unit: string, properties = "FragmentPath,DropInPaths,LoadState,NeedDaemonReload"): Record<string, string> => {
-  const text = execFileSync("/usr/bin/systemctl", ["show", `--property=${properties}`, "--", unit], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 });
+  // An empty unit is the service manager itself.
+  const text = execFileSync("/usr/bin/systemctl", ["show", `--property=${properties}`, ...(unit === "" ? [] : ["--", unit])], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 });
   return Object.fromEntries(text.split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 };
 
@@ -320,6 +338,7 @@ export function preflight(): void {
   const dir = lstatSync("/run");
   const problems = judgeSocket({ socket: { isSocket: sock.isSocket(), uid: sock.uid, mode: sock.mode }, dir: { isDirectory: dir.isDirectory(), uid: dir.uid, mode: dir.mode } }, uid);
   problems.push(...judgeArch(process.arch));
+  problems.push(...judgeSystemd(show("", "Version")["Version"] ?? ""));
   let corePattern: string | null = null;
   try { corePattern = readFileSync("/proc/sys/kernel/core_pattern", "utf8"); } catch { /* unreadable: refused below */ }
   problems.push(...judgeCorePattern(corePattern));
