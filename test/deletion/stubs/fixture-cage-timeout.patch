@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 482cb5b..638121f 100644
+index f53edc5..4cc8e60 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -236,7 +236,7 @@ export function exchange(socketPath: string, line: string, limits: { capBytes: n
+@@ -251,7 +251,7 @@ export function exchange(socketPath: string, line: string, limits: { capBytes: n
        s.destroy();
        f();
      };

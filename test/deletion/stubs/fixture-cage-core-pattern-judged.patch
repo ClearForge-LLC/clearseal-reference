@@ -1,0 +1,14 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index f53edc5..af30b45 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -149,8 +149,7 @@ export function judgeInterpreter(installed: string, running: string): string[] {
+ 
+ /** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is not a pipe. Returns what is wrong. */
+ export function judgeCorePattern(pattern: string | null): string[] {
+-  if (pattern === null) return ["the host's kernel.core_pattern cannot be read: a pattern that pipes core dumps cannot be ruled out"];
+-  return pattern.startsWith("|") ? ["the host's kernel.core_pattern pipes core dumps to a program: a crash in a run would start it on the host, as root, outside the cage; set a pattern that is not a pipe"] : [];
++  return [];
+ }
+ 
+ /** CAGE-13: the host is x86-64 (process.arch x64): the unit's restrictions are measured there only, and some are

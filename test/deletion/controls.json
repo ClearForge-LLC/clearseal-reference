@@ -21469,6 +21469,36 @@
       ]
     },
     {
+      "id": "fixture-cage-core-pattern-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-12 (test/cage/client.ts, judgeCorePattern): a host whose core_pattern pipes core dumps, or cannot be read, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-core-pattern-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-12: a host whose core_pattern pipes core dumps, or cannot be read, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-arch-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-13 (test/cage/client.ts, judgeArch): a host that is not x86-64, the one architecture measured, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-arch-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-13: a host that is not x86-64 is refused by name"
+      ]
+    },
+    {
       "id": "fixture-cage-refusal-capped",
       "section8": "Linux per-process cage (fixture)",
       "control": "CSR-WO-3002 part B (test/cage/client.ts, CageRefusal): a refusal's message is at most REFUSAL_MAX characters, whatever the host's text (the stub keeps it whole)",

@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 482cb5b..29f46fd 100644
+index f53edc5..1d01b51 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -151,9 +151,7 @@ export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number
+@@ -166,9 +166,7 @@ export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number
  /** CAGE-11: the run's root holds only empty directories only root may write (the mount points systemd makes), so
   *  nothing of the host's is inside but what the unit binds there. Returns what is wrong; empty means it holds. */
  export function judgeSkeleton(entries: readonly SkeletonEntry[]): string[] {

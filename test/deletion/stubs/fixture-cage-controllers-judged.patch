@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 482cb5b..9ee6917 100644
+index f53edc5..357d3b9 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -114,9 +114,7 @@ export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: st
+@@ -117,9 +117,7 @@ export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: st
  export const CONTROLLERS = Object.freeze(["memory", "pids", "cpu"]);
  /** CAGE-7: the host's cgroup.controllers holds every controller the unit's limits need. Returns what is wrong. */
  export function judgeControllers(text: string): string[] {

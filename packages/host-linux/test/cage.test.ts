@@ -10,7 +10,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeControllers, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, judgeArch, judgeCorePattern, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -231,6 +231,19 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeSkeleton([{ ...d, entries: -1 }]).join(), /holds "usr"/);
     assert.match(judgeSkeleton([{ ...d, uid: NODE_UID }]).join(), /holds "usr"/);
     assert.match(judgeSkeleton([{ ...d, mode: 0o40777 }]).join(), /holds "usr"/);
+  });
+
+  void it("CAGE-12: a host whose core_pattern pipes core dumps, or cannot be read, is refused by name", () => {
+    assert.deepEqual(judgeCorePattern("core\n"), []);
+    assert.deepEqual(judgeCorePattern("/var/crash/core.%p\n"), []);
+    assert.match(judgeCorePattern("|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F\n").join(), /core_pattern pipes core dumps to a program/);
+    assert.match(judgeCorePattern("|x").join(), /pipes/);
+    assert.match(judgeCorePattern(null).join(), /core_pattern cannot be read/);
+  });
+
+  void it("CAGE-13: a host that is not x86-64 is refused by name", () => {
+    assert.deepEqual(judgeArch("x64"), []);
+    for (const a of ["arm64", "ia32", "riscv64", "s390x", "ppc64", ""]) assert.match(judgeArch(a).join(), new RegExp(`architecture is "${a}", not x86-64`));
   });
 
   void it("CAGE-10: an installed interpreter that is absent or not the running node's bytes is refused", () => {

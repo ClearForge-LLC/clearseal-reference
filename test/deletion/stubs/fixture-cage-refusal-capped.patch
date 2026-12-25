@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 482cb5b..7f6c39c 100644
+index f53edc5..a4b9abe 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -51,7 +51,7 @@ export const REFUSAL_MAX = 4096;
+@@ -54,7 +54,7 @@ export const REFUSAL_MAX = 4096;
  export class CageRefusal extends Error {
    override readonly name = "CageRefusal";
    constructor(message: string) {

@@ -19,7 +19,10 @@
 // - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, env, the interpreter, the program
 //   and the probe is root's, and no directory on the way is writable by others;
 // - CAGE-10 judgeInterpreter: the installed interpreter is the node running this client, byte for byte;
-// - CAGE-11 judgeSkeleton: the run's root (the unit's RootDirectory) holds only empty directories only root writes.
+// - CAGE-11 judgeSkeleton: the run's root (the unit's RootDirectory) holds only empty directories only root writes;
+// - CAGE-12 judgeCorePattern: the host's core_pattern is not a pipe (a crash in a run would start a helper on the host,
+//   as root, outside the run's limits and lifetime, fed the run's memory: LimitCORE=0 does not stop it);
+// - CAGE-13 judgeArch: the host is x86-64, the one architecture the cage is measured on.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -142,6 +145,18 @@ export function judgeTrust(visited: readonly InstalledFile[]): string[] {
 /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
 export function judgeInterpreter(installed: string, running: string): string[] {
   return installed !== "" && installed === running ? [] : ["the installed interpreter /usr/local/libexec/clearseal-cage/node is absent or not the node running this client"];
+}
+
+/** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is not a pipe. Returns what is wrong. */
+export function judgeCorePattern(pattern: string | null): string[] {
+  if (pattern === null) return ["the host's kernel.core_pattern cannot be read: a pattern that pipes core dumps cannot be ruled out"];
+  return pattern.startsWith("|") ? ["the host's kernel.core_pattern pipes core dumps to a program: a crash in a run would start it on the host, as root, outside the cage; set a pattern that is not a pipe"] : [];
+}
+
+/** CAGE-13: the host is x86-64 (process.arch x64): the unit's restrictions are measured there only, and some are
+ *  partial on other architectures. Returns what is wrong. */
+export function judgeArch(arch: string): string[] {
+  return arch === "x64" ? [] : [`the host's architecture is ${shown(arch)}, not x86-64: the cage is measured on x86-64 only`];
 }
 
 /** The run's root: an empty directory, which the unit's RootDirectory names. */
@@ -287,6 +302,10 @@ export function preflight(): void {
   if (sock === "absent") throw new CageRefusal(`the cage is not available: ${judgeSocket({ socket: "absent", dir: { isDirectory: true, uid: 0, mode: 0o755 } }, uid).join("; ")}`);
   const dir = lstatSync("/run");
   const problems = judgeSocket({ socket: { isSocket: sock.isSocket(), uid: sock.uid, mode: sock.mode }, dir: { isDirectory: dir.isDirectory(), uid: dir.uid, mode: dir.mode } }, uid);
+  problems.push(...judgeArch(process.arch));
+  let corePattern: string | null = null;
+  try { corePattern = readFileSync("/proc/sys/kernel/core_pattern", "utf8"); } catch { /* unreadable: refused below */ }
+  problems.push(...judgeCorePattern(corePattern));
   problems.push(...judgeControllers(readOr("/sys/fs/cgroup/cgroup.controllers")));
   const su = show("clearseal-cage.socket", "ActiveState,SubState,Listen,Accept");
   problems.push(...judgeSocketUnit({ activeState: su["ActiveState"] ?? "", subState: su["SubState"] ?? "", listen: su["Listen"] ?? "", accept: su["Accept"] ?? "" }));

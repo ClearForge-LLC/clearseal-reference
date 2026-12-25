@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 482cb5b..5cf00c9 100644
+index f53edc5..db76269 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -95,18 +95,6 @@ const SOCKET_DROP_IN = "/etc/systemd/system/clearseal-cage.socket.d/user.conf";
+@@ -98,18 +98,6 @@ const SOCKET_DROP_IN = "/etc/systemd/system/clearseal-cage.socket.d/user.conf";
   *  them. Returns what is wrong; empty means it holds. */
  export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: string) => string, user: string, socketDropIn: string, files: readonly InstalledFile[] = []): string[] {
    const out: string[] = [];

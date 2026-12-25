@@ -189,6 +189,11 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - It needs systemd 257 or later (`PrivatePIDs`); on an older one the directive is ignored and the read-back
     refuses.
   - It runs only where the units are installed by root: a host without them gets a refusal, not a weaker cage.
+  - It is measured on x86-64 only, and the client refuses any other architecture: some of the unit's restrictions
+    (`RestrictNamespaces`, `RestrictAddressFamilies`) are partial elsewhere.
+  - A host whose `kernel.core_pattern` pipes core dumps to a program is refused: a crash in a run would start that
+    program on the host, as root, outside the run's limits and lifetime, and `LimitCORE=0` does not stop it (measured).
+    A pattern that is not a pipe is an install requirement for `-3001`.
   - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its
     own namespaces and privileges is the program's word: a check for a unit that did not take effect, not proof
     against a hostile program.

@@ -1369,4 +1369,6 @@ fixture-cage-trust-judged
 fixture-cage-links-followed
 fixture-cage-interpreter-judged
 fixture-cage-root-judged
+fixture-cage-core-pattern-judged
+fixture-cage-arch-judged
 fixture-cage-refusal-capped

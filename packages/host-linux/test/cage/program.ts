@@ -10,7 +10,8 @@
 // - `hold`: ignore the hang-up, the broken pipe and the termination signal, and never exit. Only the unit's
 //   RuntimeMaxSec (and KillSignal=SIGKILL) ends it; the bounded-lifetime test measures that;
 // - `fill`: allocate 1 GiB in /tmp, then in /var/tmp, through the probe helper;
-// - `spin`: keep a CPU busy for a time, then answer.
+// - `spin`: keep a CPU busy for a time, then answer;
+// - `crash`: run the probe helper to its own SIGSEGV, core dumps asked for, then answer with how it ended.
 // The attempts Node cannot make itself (raw system calls) run through the probe helper (probe.c) beside this file.
 //
 // Every report carries the read-back: this process's namespaces against the host's (which the request names),
@@ -63,7 +64,8 @@ export type Request =
   | { op: "reach"; hostNs: Record<Namespace, string>; targets: ReachTargets }
   | { op: "hold"; hostNs: Record<Namespace, string> }
   | { op: "fill"; hostNs: Record<Namespace, string>; holdMs: number }
-  | { op: "spin"; hostNs: Record<Namespace, string>; ms: number };
+  | { op: "spin"; hostNs: Record<Namespace, string>; ms: number }
+  | { op: "crash"; hostNs: Record<Namespace, string> };
 
 /** The probe helper, at its fixed path beside the program. */
 export const PROBE = "/usr/local/libexec/clearseal-cage/probe";
@@ -257,6 +259,11 @@ async function main(): Promise<void> {
   if (req.op === "fill") {
     const report = { tmp: probe(["fill", "/tmp/clearseal-cage-fill", String(req.holdMs)], 8000)["fill"], var_tmp: probe(["fill", "/var/tmp/clearseal-cage-fill", String(req.holdMs)], 8000)["fill"] };
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
+    return;
+  }
+  if (req.op === "crash") {
+    const x = spawnSync(PROBE, ["crash"], { timeout: 3000 });
+    process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { signal: x.signal } })}\n`, () => process.exit(0));
     return;
   }
   if (req.op === "spin") {

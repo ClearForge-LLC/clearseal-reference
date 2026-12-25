@@ -73,6 +73,12 @@ const VSOCK_CLASSES: Record<string, [string, string[]]> = { uring_vsock: ["an AF
 const PTYS = 100;
 /** The names the CI job sets in the service manager's environment before this file runs. */
 const CANARY_ENV = ["CLEARSEAL_CAGE_CANARY", "NODE_OPTIONS"];
+/** preflight's refusal, or "" when it passes. */
+const refusal = (): string => { try { preflight(); return ""; } catch (e) { if (e instanceof CageRefusal) return e.message; throw e; } };
+const CORE_PATTERN = "/proc/sys/kernel/core_pattern";
+/** The CI job's counting helper (test/cage/corecount.sh), and the file it counts in. */
+const CORE_COUNTER = "/usr/local/libexec/clearseal-cage-corecount";
+const CORES = "/run/clearseal-cage-cores";
 /** The top-level directory the CI job makes, writable by anyone, which no line of the unit names. */
 const CANARY_DIR = "/clearseal-canary";
 const APPARMOR_USERNS = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
@@ -166,6 +172,32 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     assert.ok(ci.includes("sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings\n"), "the job plants the service manager's environment before the run");
     assert.ok(!ci.includes("apparmor_restrict_unprivileged_userns=0"), "the job leaves AppArmor's restriction on: the caged test measures with it on first");
     assert.ok(RUNTIME_MAX_SEC > 0 && RUNTIME_MAX_SEC <= 30, `the service's RuntimeMaxSec is short: ${String(RUNTIME_MAX_SEC)}`);
+    assert.ok(ci.includes("sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount\n"));
+  });
+
+  // First: every run after this one needs a core_pattern that is not a pipe, which this test leaves set.
+  void describe("core dumps", () => {
+    void it("a piped core_pattern is refused before any run; under one a caged crash does reach a helper on the host; then the pattern is set to one that is not a pipe", { skip: PREPARED }, async (t) => {
+      const found = readFileSync(CORE_PATTERN, "utf8").trim();
+      t.diagnostic(`the runner's core_pattern as it comes: ${found}`);
+      if (found.startsWith("|")) assert.match(refusal(), /core_pattern pipes core dumps/, "the runner's own piped pattern is refused");
+      const cores = (): number => { try { return readFileSync(CORES, "utf8").split("\n").filter((l) => l !== "").length; } catch { return 0; } };
+      try {
+        asRoot(["/usr/sbin/sysctl", "-w", `kernel.core_pattern=|${CORE_COUNTER} %P`]);
+        assert.match(refusal(), /core_pattern pipes core dumps/, "the client refuses under a piped pattern, before any run");
+        const before = cores();
+        // Past the client, straight to the cage's socket: what the refusal stops.
+        const crash = readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "crash", hostNs: hostNamespaces() })));
+        for (let i = 0; i < 50 && cores() === before; i++) await sleep(100);
+        t.diagnostic(`the caged crash: ${JSON.stringify(crash.report)}; the host's helper ran ${String(cores() - before)} time(s)`);
+        assert.equal(crash.report["signal"], "SIGSEGV");
+        assert.ok(cores() > before, "under a piped pattern the caged run's crash started the host's helper, LimitCORE=0 notwithstanding");
+      } finally {
+        asRoot(["/usr/sbin/sysctl", "-w", "kernel.core_pattern=core"]);
+      }
+      assert.equal(readFileSync(CORE_PATTERN, "utf8").trim(), "core");
+      assert.equal(refusal(), "", "with a pattern that is not a pipe the installed cage passes preflight");
+    });
   });
 
   void describe("the reaches", () => {
@@ -511,8 +543,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
   });
 
   void describe("the client's refusals on the real service manager", () => {
-    /** preflight's refusal, or "" when it passes. */
-    const refusal = (): string => { try { preflight(); return ""; } catch (e) { if (e instanceof CageRefusal) return e.message; throw e; } };
     const reload = (): void => { asRoot(["/usr/bin/systemctl", "daemon-reload"]); };
     /** Makes a change as root, requires preflight to refuse it (matching `re`) before and after daemon-reload, then
      *  undoes it and requires preflight to pass again. */

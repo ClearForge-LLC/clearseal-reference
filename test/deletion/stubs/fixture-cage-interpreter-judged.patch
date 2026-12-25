@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 482cb5b..73d74f5 100644
+index f53edc5..b945153 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -141,7 +141,7 @@ export function judgeTrust(visited: readonly InstalledFile[]): string[] {
+@@ -144,7 +144,7 @@ export function judgeTrust(visited: readonly InstalledFile[]): string[] {
  
  /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
  export function judgeInterpreter(installed: string, running: string): string[] {
@@ -10,4 +10,4 @@ index 482cb5b..73d74f5 100644
 +  return [];
  }
  
- /** The run's root: an empty directory, which the unit's RootDirectory names. */
+ /** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is not a pipe. Returns what is wrong. */

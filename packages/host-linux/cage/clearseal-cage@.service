@@ -16,6 +16,8 @@ StandardInput=socket
 StandardOutput=socket
 StandardError=null
 UMask=0077
+# No core file the kernel writes. A core_pattern that pipes ignores this limit and starts its helper on the host, as
+# root, outside the run: no unit line stops that, so the client refuses a host whose pattern is a pipe (CAGE-12).
 LimitCORE=0
 
 # Identity: a uid of its own for each run, and a pid namespace of its own.

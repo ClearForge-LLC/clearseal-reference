@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 482cb5b..c67eb88 100644
+index f53edc5..a2a5140 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -191,18 +191,14 @@ export function visited(path: string, stat: (p: string) => Pick<Stats, "uid" | "
+@@ -206,18 +206,14 @@ export function visited(path: string, stat: (p: string) => Pick<Stats, "uid" | "
  /** CAGE-3: the result of a run is its completion frame: one JSON line, `done: true`, and nothing after it. */
  export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<string, unknown> } {
    const text = bytes.toString("utf8");

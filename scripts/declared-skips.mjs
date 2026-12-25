@@ -162,6 +162,7 @@ export const DECLARED_SKIPS = Object.freeze({
       "a run cannot fill the host's disk through its /tmp or /var/tmp: its pages are its own, bounded by its memory",
       "a run's CPU is held to its quota, measured",
       "a drop-in for the template, one for every service, a runtime property and another unit on the socket's path are each refused",
+      "a piped core_pattern is refused before any run; under one a caged crash does reach a helper on the host; then the pattern is set to one that is not a pipe",
     ),
   ),
   "packages/host-linux/test/hidepid-real.test.ts": groups(
