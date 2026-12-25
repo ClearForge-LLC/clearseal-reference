@@ -190,7 +190,7 @@ jobs:
           # the homes that any user may write, which only the read-only system keeps the run from.
           sudo -n install -d -m 0777 -o root -g root /opt/clearseal-cage-write /var/lib/clearseal-cage-canary
           # The run's root, empty and root's; and a top-level directory no line of the unit names, open to anyone.
-          sudo -n install -d -m 0755 -o root -g root /usr/local/lib/clearseal-cage-root
+          sudo -n install -d -m 0755 -o root -g root /usr/local/lib/clearseal-cage-root /usr/local/lib/clearseal-cage-root/root
           sudo -n install -d -m 0777 -o root -g root /clearseal-canary
           sudo -n install -m 0666 -o root -g root /dev/null /clearseal-canary/file
           for f in /etc/clearseal-cage-canary /usr/local/share/clearseal-cage-canary /boot/clearseal-cage-canary /var/lib/clearseal-cage-canary/read; do sudo -n install -m 0666 -o root -g root /dev/null "$f"; done
@@ -214,7 +214,7 @@ jobs:
       - if: always()
         run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS
       - if: always()
-        run: ls -la /usr/local/lib/clearseal-cage-root
+        run: ls -laR /usr/local/lib/clearseal-cage-root
       - if: always()
         run: sudo -n journalctl --no-pager -o short-monotonic -u 'clearseal-cage*' | tail -n 300
 

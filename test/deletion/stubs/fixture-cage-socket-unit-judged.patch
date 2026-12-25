@@ -1,5 +1,5 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index f53edc5..8dffce4 100644
+index bd09aef..cb72704 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
 @@ -127,11 +127,7 @@ export interface SocketUnitFacts { activeState: string; subState: string; listen

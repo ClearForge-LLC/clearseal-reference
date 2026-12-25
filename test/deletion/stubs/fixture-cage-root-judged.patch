@@ -1,15 +1,15 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index f53edc5..1d01b51 100644
+index bd09aef..32c8a08 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -166,9 +166,7 @@ export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number
- /** CAGE-11: the run's root holds only empty directories only root may write (the mount points systemd makes), so
-  *  nothing of the host's is inside but what the unit binds there. Returns what is wrong; empty means it holds. */
+@@ -168,9 +168,7 @@ export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number
+  *  binds there. A directory the node cannot list is refused, since what it holds cannot be seen. Returns what is wrong;
+  *  empty means it holds. */
  export function judgeSkeleton(entries: readonly SkeletonEntry[]): string[] {
 -  const out: string[] = [];
--  for (const e of entries) if (!e.isDirectory || e.uid !== 0 || (e.mode & 0o022) !== 0 || e.entries !== 0) out.push(`the run's root ${ROOT_SKELETON} holds ${shown(e.name)}, not an empty directory only root may write: what is in the root is in every run`);
+-  for (const e of entries) if (!e.isDirectory || e.uid !== 0 || (e.mode & 0o022) !== 0 || !e.readable) out.push(`the run's root ${ROOT_SKELETON} holds ${shown(e.name)}, not a directory only root may write that the node can list: what is in the root is in every run`);
 -  return out;
 +  return [];
  }
  
- /** Every path the kernel visits resolving an absolute `path`: each directory, each link (followed as the kernel follows
+ /** Every entry under `dir`, at most `depth` levels down, as lstat gives it. */

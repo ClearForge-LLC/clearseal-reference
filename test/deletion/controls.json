@@ -21456,7 +21456,7 @@
     {
       "id": "fixture-cage-root-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3002 part B, CAGE-11 (test/cage/client.ts, judgeSkeleton): the run's root, the unit's RootDirectory, holds only empty directories only root may write (the stub judges nothing)",
+      "control": "CSR-WO-3002 part B, CAGE-11 (test/cage/client.ts, judgeSkeleton): the run's root, the unit's RootDirectory, holds only directories only root may write and the node can list, at any depth (the stub judges nothing)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21465,7 +21465,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "CAGE-11: a root that holds a file, a link, a directory with something in it, or one others may write is refused"
+        "CAGE-11: a root that holds a file, a link, a socket, a directory others may write or one the node cannot list is refused, at any depth"
       ]
     },
     {

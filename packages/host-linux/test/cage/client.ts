@@ -161,14 +161,31 @@ export function judgeArch(arch: string): string[] {
 
 /** The run's root: an empty directory, which the unit's RootDirectory names. */
 export const ROOT_SKELETON = "/usr/local/lib/clearseal-cage-root";
-/** One entry of the root, as lstat gives it, and how many entries it holds itself. */
-export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number; mode: number; entries: number }
-/** CAGE-11: the run's root holds only empty directories only root may write (the mount points systemd makes), so
- *  nothing of the host's is inside but what the unit binds there. Returns what is wrong; empty means it holds. */
+/** One entry under the root, as lstat gives it; `readable` is false for a directory the node cannot list. */
+export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number; mode: number; readable: boolean }
+/** CAGE-11: the run's root holds directories only root may write (the mount points systemd makes there) and nothing
+ *  else, at any depth: no file, link, socket, FIFO or device, so nothing of the host's is inside but what the unit
+ *  binds there. A directory the node cannot list is refused, since what it holds cannot be seen. Returns what is wrong;
+ *  empty means it holds. */
 export function judgeSkeleton(entries: readonly SkeletonEntry[]): string[] {
   const out: string[] = [];
-  for (const e of entries) if (!e.isDirectory || e.uid !== 0 || (e.mode & 0o022) !== 0 || e.entries !== 0) out.push(`the run's root ${ROOT_SKELETON} holds ${shown(e.name)}, not an empty directory only root may write: what is in the root is in every run`);
+  for (const e of entries) if (!e.isDirectory || e.uid !== 0 || (e.mode & 0o022) !== 0 || !e.readable) out.push(`the run's root ${ROOT_SKELETON} holds ${shown(e.name)}, not a directory only root may write that the node can list: what is in the root is in every run`);
   return out;
+}
+
+/** Every entry under `dir`, at most `depth` levels down, as lstat gives it. */
+function skeleton(dir: string, depth = 4, prefix = ""): SkeletonEntry[] {
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return []; }
+  return names.flatMap((n): SkeletonEntry[] => {
+    const name = `${prefix}${n}`;
+    const st = lstatSync(`${dir}/${n}`);
+    if (!st.isDirectory()) return [{ name, isDirectory: false, uid: st.uid, mode: st.mode, readable: false }];
+    let readable = true;
+    try { readdirSync(`${dir}/${n}`); } catch { readable = false; }
+    const here: SkeletonEntry = { name, isDirectory: true, uid: st.uid, mode: st.mode, readable: readable && depth > 0 };
+    return [here, ...(readable && depth > 0 ? skeleton(`${dir}/${n}`, depth - 1, `${name}/`) : [])];
+  });
 }
 
 /** Every path the kernel visits resolving an absolute `path`: each directory, each link (followed as the kernel follows
@@ -322,14 +339,8 @@ export function preflight(): void {
   const NODE = "/usr/local/libexec/clearseal-cage/node";
   const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, PROBE, ROOT_SKELETON].flatMap((p) => visited(p));
   problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
-  let names: string[] = [];
-  try { names = readdirSync(ROOT_SKELETON); } catch { /* absent: the walk above refuses it */ }
-  problems.push(...judgeSkeleton(names.map((name): SkeletonEntry => {
-    const st = lstatSync(`${ROOT_SKELETON}/${name}`);
-    let entries = 0;
-    if (st.isDirectory()) { try { entries = readdirSync(`${ROOT_SKELETON}/${name}`).length; } catch { entries = -1; } }
-    return { name, isDirectory: st.isDirectory(), uid: st.uid, mode: st.mode, entries };
-  })));
+  // An absent root is refused by the walk above.
+  problems.push(...judgeSkeleton(skeleton(ROOT_SKELETON)));
   const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
   problems.push(...judgeInterpreter(digest(NODE), digest(process.execPath)));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);

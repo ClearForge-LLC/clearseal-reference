@@ -59,7 +59,7 @@ const CLASSES: Record<string, [string, string[]]> = {
   uring_setup: ["an io_uring", ["EPERM"]],
   uring_inet: ["an AF_INET socket through io_uring", ["EPERM"]],
   cgroup_writable: ["the cgroup file system writable", ["ro"]],
-  pty_alloc: ["a pseudo-terminal", ["EACCES"]],
+  pty_alloc: ["a pseudo-terminal", ["EPERM"]],
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   journal_stdout: ["the host journal's stream socket", ["ENOENT"]],

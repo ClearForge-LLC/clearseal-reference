@@ -42,11 +42,16 @@ const PINNED: Record<string, string[]> = {
     "[Service] CPUQuota=50%",
     "[Service] CPUWeight=20",
     "[Service] CapabilityBoundingSet=",
+    "[Service] DeviceAllow=/dev/full rw",
+    "[Service] DeviceAllow=/dev/null rw",
+    "[Service] DeviceAllow=/dev/random r",
+    "[Service] DeviceAllow=/dev/urandom r",
+    "[Service] DeviceAllow=/dev/zero rw",
+    "[Service] DevicePolicy=strict",
     "[Service] DynamicUser=yes",
     "[Service] ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
     "[Service] IPAddressDeny=any",
     "[Service] InaccessiblePaths=-/sys/firmware -/sys/kernel -/sys/devices -/sys/bus -/sys/class -/sys/block -/sys/module -/sys/power -/sys/dev -/sys/hypervisor",
-    "[Service] InaccessiblePaths=/dev/ptmx /dev/pts",
     "[Service] KillSignal=SIGKILL",
     "[Service] LimitCORE=0",
     "[Service] LockPersonality=yes",
@@ -222,15 +227,17 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(visited("/loop", stat, readlink).at(-1)?.path ?? "", /more than 16 links/);
   });
 
-  void it("CAGE-11: a root that holds a file, a link, a directory with something in it, or one others may write is refused", () => {
-    const d = { name: "usr", isDirectory: true, uid: 0, mode: 0o40755, entries: 0 };
+  void it("CAGE-11: a root that holds a file, a link, a socket, a directory others may write or one the node cannot list is refused, at any depth", () => {
+    const d = { name: "usr", isDirectory: true, uid: 0, mode: 0o40755, readable: true };
     assert.deepEqual(judgeSkeleton([]), []);
-    assert.deepEqual(judgeSkeleton([d, { ...d, name: "proc" }]), []);
-    assert.match(judgeSkeleton([{ ...d, name: "planted", isDirectory: false, mode: 0o100644 }]).join(), /holds "planted", not an empty directory only root may write/);
-    assert.match(judgeSkeleton([{ ...d, entries: 1 }]).join(), /holds "usr"/);
-    assert.match(judgeSkeleton([{ ...d, entries: -1 }]).join(), /holds "usr"/);
+    assert.deepEqual(judgeSkeleton([d, { ...d, name: "var" }, { ...d, name: "var/tmp" }]), [], "mount points, nested, are directories only root writes");
+    assert.match(judgeSkeleton([{ ...d, name: "planted", isDirectory: false, mode: 0o100644 }]).join(), /holds "planted", not a directory only root may write/);
+    assert.match(judgeSkeleton([d, { ...d, name: "var/tmp/s.sock", isDirectory: false, mode: 0o140777, readable: false }]).join(), /holds "var\/tmp\/s\.sock"/);
+    assert.match(judgeSkeleton([{ ...d, name: "bin", isDirectory: false, mode: 0o120777, readable: false }]).join(), /holds "bin"/);
+    assert.match(judgeSkeleton([{ ...d, readable: false, mode: 0o40750 }]).join(), /holds "usr"/);
     assert.match(judgeSkeleton([{ ...d, uid: NODE_UID }]).join(), /holds "usr"/);
     assert.match(judgeSkeleton([{ ...d, mode: 0o40777 }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ ...d, mode: 0o40775 }]).join(), /holds "usr"/);
   });
 
   void it("CAGE-12: a host whose core_pattern pipes core dumps, or cannot be read, is refused by name", () => {
