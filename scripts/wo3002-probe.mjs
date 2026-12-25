@@ -226,12 +226,15 @@ async function parent() {
   const PRIV = ["NoNewPrivileges=yes", "CapabilityBoundingSet=", "AmbientCapabilities=", "SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM", "SystemCallArchitectures=native", "ProtectProc=invisible", "ProcSubset=pid", "PrivateIPC=yes", "PrivateUsers=yes", "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes", "ProtectClock=yes", "ProtectHostname=yes", "RestrictNamespaces=yes", "RestrictRealtime=yes", "RestrictSUIDSGID=yes", "LockPersonality=yes", "UMask=0077"];
   const RES = ["MemoryMax=256M", "MemorySwapMax=0", "TasksMax=64", "RuntimeMaxSec=30"];
   let seq = 0;
-  const sdRun = (props, { asRoot = true, unitPrefix = "wo3002-probe", extra = [] } = {}) => [...(asRoot ? ["/usr/bin/sudo", "-n"] : []), "/usr/bin/systemd-run", "--system", "--no-ask-password", "--collect", "--wait", "--pipe", `--unit=${unitPrefix}-${process.pid}-${seq++}`, ...(asRoot ? [`--uid=${uid}`, `--gid=${gid}`] : []), ...extra, "-p", "RuntimeMaxSec=120", ...props.flatMap((p) => ["-p", p]), "--"];
+  const sdRun = (props, { asRoot = true, asUser = true, unitPrefix = "wo3002-probe", extra = [] } = {}) => [...(asRoot ? ["/usr/bin/sudo", "-n"] : []), "/usr/bin/systemd-run", "--system", "--no-ask-password", "--collect", "--wait", "--pipe", `--unit=${unitPrefix}-${process.pid}-${seq++}`, ...(asRoot && asUser ? [`--uid=${uid}`, `--gid=${gid}`] : []), ...extra, "-p", "RuntimeMaxSec=120", ...props.flatMap((p) => ["-p", p]), "--"];
   const sets = { none: [], net_private: ["PrivateNetwork=yes"], net_ipdeny: ["IPAddressDeny=any"], net_families: ["RestrictAddressFamilies=AF_UNIX"], net: NET, fs: FS, fs_tight: FS_TIGHT, priv: PRIV, res: RES, full: [...NET, ...FS_TIGHT, ...PRIV, ...RES] };
 
   out.reach = {};
   await cell("reach_uncaged", async () => { out.reach.uncaged = await reach("uncaged", []); return "see reach.uncaged"; });
   for (const [k, props] of Object.entries(sets)) await cell(`reach_a_${k}`, async () => { out.reach[`a_system_${k}`] = await reach(`a_${k}`, sdRun(props)); return `see reach.a_system_${k}`; });
+  // Run 3: other processes of the node's own user are still signalled under "full"; a pid namespace, or another user.
+  await cell("reach_a_full_pidns", async () => { out.reach.a_system_full_pidns = await reach("a_full_pidns", sdRun([...sets.full, "PrivatePIDs=yes"])); return "see reach.a_system_full_pidns"; });
+  await cell("reach_a_full_dynamic", async () => { out.reach.a_system_full_dynamic = await reach("a_full_dynamic", sdRun([...sets.full, "DynamicUser=yes"], { asUser: false })); return "see reach.a_system_full_dynamic"; });
 
   // The node's grant: the system manager as the runner's own user, first with no grant, then with a polkit rule.
   await cell("grant_none", () => { const a = sdRun([], { asRoot: false }); const x = sh(a[0], [...a.slice(1), "/usr/bin/id", "-u"]); return { exit: x.status, said: x.stdout || x.stderr }; });
@@ -251,7 +254,7 @@ async function parent() {
   await cell("grant_any_program", () => g([], ["/usr/bin/sh", "-c", "head -c 0 /etc/shadow && echo read-shadow"]));
   await cell("grant_other_unit_name", () => { const a = ["/usr/bin/systemd-run", "--system", "--no-ask-password", "--quiet", "--collect", "--wait", "--pipe", `--unit=wo3002-notgranted-${process.pid}`, "--", "/usr/bin/id", "-u"]; const x = sh(a[0], a.slice(1)); return { exit: x.status, said: (x.stdout || x.stderr).slice(0, 200) }; });
   await cell("grant_restart_real_unit", () => { const x = sh("/usr/bin/systemctl", ["--no-ask-password", "restart", "--", "wo3002-grant-x.service"]); return { exit: x.status, said: (x.stdout || x.stderr).slice(0, 200), note: "a name that matches the rule but no unit: shows whether the rule is the only gate" }; });
-  await cell("grant_polkit_sees", () => { const x = sudo(["/usr/bin/journalctl", "--no-pager", "-o", "cat", "--since", "-10min", "-g", "wo3002 action="]); return x.stdout.split("\n").slice(-12).map((l) => l.replace(/pid=\d+/g, "pid=N").slice(0, 400)); });
+  await cell("grant_polkit_sees", () => { const x = sudo(["/usr/bin/journalctl", "--no-pager", "-o", "cat", "-u", "polkit.service", "--since", "-10min"]); return x.stdout.split("\n").filter((l) => l.includes("wo3002")).slice(-12).map((l) => l.replace(/pid=\d+/g, "pid=N").slice(0, 400)); });
   sudo(["/usr/bin/rm", "-f", ruleFile]);
 
   // The user manager (no grant needed), with the directives it accepts.
@@ -290,6 +293,9 @@ async function parent() {
     await cell(`reach_b_bwrap_${tag}`, async () => { out.reach[`b_bwrap_${tag}`] = await reach(`b_bwrap_${tag}`, BWRAP); return `see reach.b_bwrap_${tag}`; });
     if (gen.status === 0) await cell(`reach_b_bwrap_seccomp_${tag}`, async () => { out.reach[`b_bwrap_seccomp_${tag}`] = await bwrapSeccomp(`b_bwrap_seccomp_${tag}`); return `see reach.b_bwrap_seccomp_${tag}`; });
     await cell(`reach_b_unshare_${tag}`, async () => { out.reach[`b_unshare_${tag}`] = await reach(`b_unshare_${tag}`, UNSHARE); return `see reach.b_unshare_${tag}`; });
+    // Run 3: the user manager ran PrivateNetwork and ProtectSystem as no-ops in run 2; is AppArmor's restriction why?
+    await cell(`reach_a_user_net_${tag}`, async () => { out.reach[`a_user_net_${tag}`] = await reachUser(`a_user_net_${tag}`, ["PrivateUsers=yes", "PrivateNetwork=yes"]); return "see reach"; });
+    await cell(`reach_a_user_full_${tag}`, async () => { out.reach[`a_user_full_${tag}`] = await reachUser(`a_user_full_${tag}`, USER_FULL); return "see reach"; });
   };
   const restrict = out.machine.apparmor_restrict_unprivileged_userns;
   await nsRound(`restrict${restrict}`);
@@ -311,14 +317,16 @@ async function parent() {
   }
 
   // ---- both: bwrap inside a transient service (the namespace calls bwrap needs stay allowed)
-  const C_PROPS = [...NET, ...FS, ...RES, "NoNewPrivileges=yes", "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectControlGroups=yes"];
-  const C_MIN = [...NET, ...FS, ...RES];
+  // Run 2: bwrap needs a netlink socket to bring its loopback up, which RestrictAddressFamilies=AF_UNIX refuses.
+  const NET_C = ["PrivateNetwork=yes", "IPAddressDeny=any", "RestrictAddressFamilies=AF_UNIX AF_NETLINK"];
+  const C_PROPS = [...NET_C, ...FS, ...RES, "NoNewPrivileges=yes", "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectControlGroups=yes"];
+  const C_MIN = [...NET_C, ...FS, ...RES];
   await cell("reach_c_both", async () => { out.reach.c_both = await reach("c_both", [...sdRun(C_PROPS), ...BWRAP]); return "see reach.c_both"; });
   await cell("reach_c_both_min", async () => { out.reach.c_both_min = await reach("c_both_min", [...sdRun(C_MIN), ...BWRAP]); return "see reach.c_both_min"; });
 
   // ---- cost per invocation, of /usr/bin/true under each
   out.cost = {};
-  await cell("cost", () => {
+  await cell("cost_cell", () => {
     out.cost.uncaged = cost(["/usr/bin/env"]);
     out.cost.a_system_full = cost(() => sdRun(sets.full));
     out.cost.a_system_none = cost(() => sdRun([]));
