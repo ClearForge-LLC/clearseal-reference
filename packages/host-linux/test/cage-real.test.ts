@@ -583,9 +583,12 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     });
 
     void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {
-      t.diagnostic(`net.core.wmem_max: ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}`);
-      // About 0.6 GiB at the runner's default send-buffer ceiling if nothing charges it.
-      const req = { op: "sockbuf", pairs: 30, procs: 24, holdMs: 1500 };
+      // Sized from the host's send-buffer ceiling: a raised buffer holds about twice it, so four processes' pairs
+      // queue about 640 MiB if nothing charges it, which is still more than the run's 256 MiB.
+      const wmemMax = Number(readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim());
+      const perPair = 2 * 2 * wmemMax;
+      const req = { op: "sockbuf", pairs: Math.max(1, Math.ceil(640 * 2 ** 20 / perPair / 4)), procs: 4, holdMs: 1500 };
+      t.diagnostic(`net.core.wmem_max: ${String(wmemMax)}`);
       const r = await kernelSampled(["clearseal-cage"], () => said(shipped, req));
       t.diagnostic(`socket buffers (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run charged at most ${String(r.charged)} B; it said ${JSON.stringify(r.value).slice(0, 1500)}`);
     });

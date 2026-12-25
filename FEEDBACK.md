@@ -852,14 +852,18 @@ run pins that its memory cgroup is not charged for) and some Lows, numbered R3-1
 the Mediums, an argument-checking system-call filter of our own, is the operator's decision and is not in this round.
 Everything was measured in the `cage` job on CI's runner (systemd 259.9, kernel 7.0, x86-64, cgroup v2), straight
 to the socket. Each measurement was sized to about half a GiB of host cost, about 1 GiB at most, if nothing stopped
-it. The round builds on `a862b3c`, which is the re-tested `fde0698` plus a docs-and-comments commit. Runs, by head:
+it. One was not: the first socket-buffer measurement assumed a send-buffer ceiling smaller than the runner's
+(4 MiB), so only the charge stopped it, at about 12 GiB asked. It is now sized from the ceiling it reads. The round builds on `a862b3c`, which is the re-tested `fde0698` plus a docs-and-comments commit. Runs, by head:
 
 | Run | Head | `cage` |
 |---|---|---|
 | 51817256693 | the measurements, the bounds, and the Lows | green; its two-run "charged" figures read one run only (fixed below) |
 | 51821093116 | the adversarial pass's measurements, and the sampling fix | one failure: the fifth connection's refusal came as EPIPE, not the reset the assert pinned; both are now accepted |
+| 51822329201 | the close-out | green, 18 of 18 |
 
-The round's last head and run are in the PR's description. The figures below are from 51821093116. "Charged" is the
+The round's last head and run are in the PR's description. The figures below are from 51821093116. 51822329201
+measured the same within the samplers' spread: for example, the mapped-file locks took 389 MB of host free memory there
+and 492 MB in 51821093116, with the slab +514 MB and +513 MB. "Charged" is the
 sum of the runs' own `memory.current` at its greatest, sampled every 100 ms with the host's `MemFree` and
 `SUnreclaim`.
 
@@ -892,8 +896,8 @@ sum of the runs' own `memory.current` at its greatest, sampled every 100 ms with
     did not use it up. Larger filters, or more, could use it up for every unprivileged process on the host. That is
     not measured.
 - **Socket buffers, measured for completeness (the adversarial pass's lead):** a run that filled raised Unix send
-  buffers unread (24 processes × 30 pairs, the host's `wmem_max` 4 MiB) was charged to its full 256 MiB and ended
-  there, without its frame. That allocation is charged.
+  buffers unread (the host's `wmem_max` 4 MiB) was OOM-killed at its own 256 MiB limit. The journal shows the kill of
+  that instance in 51821093116 and in 51822329201, and the slab rose 10 MB at most. That allocation is charged.
 - **The bounds, in the unit and measured:**
   - `LimitNOFILE=64`, beside `TasksMax=64`. The run's soft and hard limits read 64. Node starts, spawns its child,
     and every class runs under it. Row `nofile-limit`: with the line deleted, the run's limit is not 64.
@@ -904,6 +908,9 @@ sum of the runs' own `memory.current` at its greatest, sampled every 100 ms with
 - **What remains, stated in the README:**
   - `MemoryMax` does not bound byte-range locks or a large part of socket-filter memory, with the numbers above.
   - The compiled-filter budget is shared with the whole host.
+  - The stop rule was weighed for this result too. R3-1's best shape is worse after the bound than R3-1's measured
+    shape was before it: 513 MB uncharged in one run, against 393 MB. Four runs at once, or more locks per run, are
+    not measured; whether that rises above Medium is the operator's call.
   - Closing both needs an argument-checking filter, which denies the lock commands (including the
     open-file-description ones), `flock`, and the socket-filter options. That filter is the operator's decision,
     and a requirement before `-3005` runs a hostile child.

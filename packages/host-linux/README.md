@@ -241,7 +241,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     - The compiled filters count against a budget the whole host shares (`net.core.bpf_jit_limit`, about 504 MiB
       there). A seccomp filter outside the runs still installed at every size measured. More, or larger, filters
       could use the budget up for everyone; that is not measured.
-    - Data queued in Unix socket buffers is charged: a run that filled them was ended at its memory limit.
+    - Data queued in Unix socket buffers is charged: a run that filled them was OOM-killed at its own memory limit.
     - Closing the first two needs an argument-checking system-call filter (the lock commands, `flock`, the
       socket-filter options). That is the operator's decision, and a requirement before `-3005` runs a hostile child.
   - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
