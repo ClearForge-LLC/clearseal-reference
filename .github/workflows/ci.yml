@@ -196,7 +196,11 @@ jobs:
           # The run's root, empty and root's; and a top-level directory no line of the unit names, open to anyone.
           sudo -n install -d -m 0755 -o root -g root /usr/local/lib/clearseal-cage-root /usr/local/lib/clearseal-cage-root/root
           # Their own roots for the rows that delete what empties /run and /var, so what systemd makes there stays out of the shipped one.
-          for r in run var; do sudo -n install -d -m 0755 -o root -g root "/usr/local/lib/clearseal-cage-root-minus-$r" "/usr/local/lib/clearseal-cage-root-minus-$r/root"; done
+          # Each with a file in its own run/ or var/, which the deleted line would otherwise hide.
+          for r in run var; do
+            sudo -n install -d -m 0755 -o root -g root "/usr/local/lib/clearseal-cage-root-minus-$r" "/usr/local/lib/clearseal-cage-root-minus-$r/root" "/usr/local/lib/clearseal-cage-root-minus-$r/root/$r"
+            echo planted | sudo -n install -m 0644 -o root -g root /dev/stdin "/usr/local/lib/clearseal-cage-root-minus-$r/root/$r/clearseal-planted"
+          done
           sudo -n install -d -m 0777 -o root -g root /clearseal-canary
           sudo -n install -m 0666 -o root -g root /dev/null /clearseal-canary/file
           for f in /etc/clearseal-cage-canary /usr/local/share/clearseal-cage-canary /boot/clearseal-cage-canary /var/lib/clearseal-cage-canary/read; do sudo -n install -m 0666 -o root -g root /dev/null "$f"; done
@@ -256,6 +260,8 @@ jobs:
         run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS
       - if: always()
         run: sudo -n sysctl -w vm.nr_overcommit_hugepages=0
+      - if: always()
+        run: sudo -n rm -f /usr/local/libexec/clearseal-cage-suid
       - if: always()
         run: ls -laR /usr/local/lib/clearseal-cage-root
       - if: always()

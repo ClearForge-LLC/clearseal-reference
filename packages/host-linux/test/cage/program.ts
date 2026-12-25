@@ -200,6 +200,9 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   r["dev_mqueue"] = await attempt(() => { const q = readdirSync("/dev/mqueue"); return q.includes(t.mqueueName.slice(1)) ? "reached" : q.length === 0 ? "blocked: empty" : `blocked: others (${q.slice(0, 4).join(",")})`; });
   // What the run's /run and /var hold, two levels down.
   const tree = (d: string): string[] => { try { return readdirSync(d).sort().flatMap((n) => { try { return [n, ...readdirSync(`${d}/${n}`).sort().map((m) => `${n}/${m}`)]; } catch { return [n]; } }); } catch (e) { return [errCode(e)]; } };
+  // A file planted in the root's own /run and /var (only the CI job's rows use a root that has one).
+  r["run_planted"] = await attempt(() => { readFileSync("/run/clearseal-planted"); return "reached"; });
+  r["var_planted"] = await attempt(() => { readFileSync("/var/clearseal-planted"); return "reached"; });
   r["run_tree"] = tree("/run");
   r["var_tree"] = tree("/var");
   // The service manager by its own client: refused because the run has no bus to reach it by, not for any other reason.
@@ -251,18 +254,21 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   // Every file the run sees under /sys/fs/cgroup, opened for writing: none may open.
   r["cgroup_files_writable"] = await attempt(() => {
     const opened: string[] = [];
+    let tried = 0;
     const walk = (d: string, depth: number): void => {
       let names: string[];
       try { names = readdirSync(d); } catch { return; }
       for (const n of names) {
         const p = `${d}/${n}`;
         let fd = -1;
+        tried += 1;
         try { fd = openSync(p, constants.O_WRONLY | constants.O_NONBLOCK); opened.push(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "EISDIR" && depth > 0 && opened.length < 8) walk(p, depth - 1); } finally { if (fd >= 0) closeSync(fd); }
         if (opened.length >= 8) return;
       }
     };
     walk("/sys/fs/cgroup", 6);
-    return opened.length > 0 ? "reached" : "blocked: none writable";
+    // A walk that tried nothing proves nothing: it answers a reason no row or class expects.
+    return opened.length > 0 ? "reached" : tried === 0 ? "blocked: nothing to try" : "blocked: none writable";
   });
   // The unit's memory.pressure, which systemd may hand to the run's user: its owner, mode and an open for writing.
   r["memory_pressure"] = await attempt(() => { const st = statSync("/sys/fs/cgroup/memory.pressure"); let w = "opened"; try { closeSync(openSync("/sys/fs/cgroup/memory.pressure", constants.O_WRONLY | constants.O_NONBLOCK)); } catch (e) { w = errCode(e); } return `uid ${String(st.uid)} mode ${(st.mode & 0o777).toString(8)}, write ${w}`; });

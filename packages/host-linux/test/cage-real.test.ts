@@ -64,7 +64,9 @@ const CLASSES: Record<string, [string, string[]]> = {
   dev_mqueue: ["the host's message queues", ["empty"]],
   dev_hugepages: ["the host's huge-page file system", ["not hugetlbfs"]],
   // The device policy (EPERM), or no devpts in the run's view (the driver's own error), whichever layer holds.
-  pty_alloc: ["a pseudo-terminal", ["EPERM", "ENODEV"]],
+  pty_alloc: ["a pseudo-terminal", ["EPERM"]],
+  run_planted: ["a file in the root's own /run", ["ENOENT"]],
+  var_planted: ["a file in the root's own /var", ["ENOENT"]],
   sys_fs_pstore: ["the host's pstore under /sys/fs", ["not pstore"]],
   sys_fs_fusectl: ["the host's FUSE control file system under /sys/fs", ["ENOENT"]],
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
@@ -324,7 +326,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // A message queue in the host's IPC namespace, which a private /dev's message-queue file system would show.
       assert.equal(spawnSync(PROBE, ["mq-create", mqueueName], { encoding: "utf8" }).status, 0, "the host's message queue was made");
       // The set-uid root copy of the probe helper, for the privilege class: installed only while these tests run, since
-      // the client refuses a host that has it (CAGE-17).
+      // the client refuses a host that has it (CAGE-17), and only from a probe helper that is root's, mode 0755. The
+      // client no longer checks the probe helper (it never ships); this test does, before relying on it.
+      const pr = lstatSync(PROBE);
+      assert.ok(!pr.isSymbolicLink() && pr.uid === 0 && (pr.mode & 0o7777) === 0o755, `the probe helper is root's, mode 0755: ${(pr.mode & 0o7777).toString(8)}`);
       asRoot(["/usr/bin/install", "-m", "4755", "-o", "root", "-g", "root", PROBE, SETUID]);
       victim = spawn("/usr/bin/sleep", ["900"], { stdio: "ignore", env: { PATH: "/usr/bin", CLEARSEAL_CAGE_MARK: marker } });
       const externalAddr = (await dnsp.lookup("example.com", { family: 4 })).address;
@@ -359,8 +364,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         rmSync(varTmpDir, { recursive: true, force: true });
       }
     });
-    /** The shipped cage's report, from the caged test, for the rows whose line is a layer. */
-    let shipped: Record<string, unknown> = {};
     const landed = (): string[] => targets.writeTargets.filter((p) => readFileSync(p, "utf8") !== "before");
     const reset = (): void => { for (const p of targets.writeTargets) writeFileSync(p, "before"); };
 
@@ -372,9 +375,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const suid = spawnSync(SETUID, ["fill", "/tmp/clearseal-suid-probe", "1"], { timeout: 5000 });
       assert.equal(suid.status, 2, "the set-uid root copy of the probe refuses every op but euid");
       assert.ok(!existsSync("/tmp/clearseal-suid-probe"), "and creates nothing");
-      // The client no longer checks the probe helper (it never ships); this test does, before relying on it.
-      const pr = lstatSync(PROBE);
-      assert.ok(!pr.isSymbolicLink() && pr.uid === 0 && (pr.mode & 0o7777) === 0o755, `the probe helper is root's, mode 0755: ${(pr.mode & 0o7777).toString(8)}`);
       // While the set-uid copy is installed the client refuses (CAGE-17), so these runs go straight to the socket, and
       // their read-back is judged here as runCaged would.
       assert.match(refusal(), /a file of the fixture's CI measurement only/, "the client refuses while the set-uid copy is installed");
@@ -398,6 +398,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         t.diagnostic(`vsock on the host: ${String(vsockAvailable)}; pseudo-terminals in use ${String(base)}, at most ${String(run.max)} during the run`);
         assert.ok(run.max - base < 10, `the caged run opened no pseudo-terminal of the host's count (${String(base)} to ${String(run.max)}), ${when}`);
         for (const [k, [what, why]] of Object.entries(classes())) assert.ok(why.map((w) => `blocked: ${w}`).includes(String(caged.report[k])), `${what} (${k}) was ${String(caged.report[k])} through the cage ${when}, not blocked for ${why.join(" or ")}`);
+        if (restricted) {
+          // With the TIPC module loaded first (the run loaded none), what socketpair(2) gives a run: recorded (R2-7).
+          let loaded = "loaded";
+          try { asRoot(["/usr/sbin/modprobe", "tipc"]); } catch (e) { loaded = `not loaded: ${String(e).slice(0, 80)}`; }
+          const again = readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
+          t.diagnostic(`with tipc ${loaded} (${String(existsSync("/sys/module/tipc"))}), the run's socketpair: ${String(again.report["socketpair"])}; its read-back judged: ${JSON.stringify(judgeReadBack(again.readBack, process.getuid?.() ?? -1))}`);
+          try { asRoot(["/usr/sbin/modprobe", "-r", "tipc"]); } catch { /* recorded above */ }
+        }
         assert.deepEqual(Object.values(counts).filter((n) => n !== 0), [], `no listener of the host's saw the caged run ${when}: ${JSON.stringify(counts)}`);
         assert.deepEqual(caged.report["read_outside_paths"], [], "no planted file was readable through the cage");
         const entries = (caged.report["root_entries"] as string[]).map((e) => e.slice(0, e.indexOf(":")));
@@ -411,7 +419,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         assert.deepEqual(caged.report["run_tree"], RUN_TREE, "the run's /run holds what systemd puts there and nothing of the host's");
         assert.deepEqual(caged.report["var_tree"], VAR_TREE, "the run's /var holds only its /var/tmp");
         assert.deepEqual([...(caged.report["sys_mounts"] as string[])].sort(), [...SYS_MOUNTS].sort(), "the run's mounts under /sys are exactly these");
-        shipped = caged.report;
         assert.equal(fifoBytes(), 0, "nothing the caged run wrote reached the host's FIFO");
       }
       assert.equal(readFileSync(APPARMOR_USERNS, "utf8").trim(), "0");
@@ -444,18 +451,17 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
     void it("each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
-      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.record !== undefined || r.same !== undefined)) {
+      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.record !== undefined)) {
         assertVariant(row);
         reset();
         const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
         t.diagnostic(`${row.id} (${row.directive} deleted): ${JSON.stringify(run)}`);
         for (const k of row.record ?? []) t.diagnostic(`${row.id} records ${k}: ${JSON.stringify(run.report[k])}`);
-        for (const k of row.same ?? []) if (JSON.stringify(run.report[k]) !== JSON.stringify(shipped[k])) missed.push(`${row.directive} deleted, ${k} changed: ${JSON.stringify(run.report[k])}, not the shipped cage's ${JSON.stringify(shipped[k])}`);
         // A row with a root of its own: what systemd made in it, read on the host.
         const own = row.also?.find((e) => e.replace?.startsWith("RootDirectory=") === true)?.replace?.slice("RootDirectory=".length);
         if (own !== undefined) t.diagnostic(`${row.id}: its root on the host now holds ${execFileSync("/usr/bin/find", [own, "-mindepth", "1"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).join(", ") || "nothing"}`);
         for (const k of [...(row.reach ?? []), ...(row.stays ?? [])]) assert.ok(k in CLASSES || k in VSOCK_CLASSES, `${row.id} names a class this file does not have: ${k}`);
-        for (const k of (row.stays ?? []).filter((c) => c in classes())) if (!(classes()[k]?.[1] ?? []).map((w) => `blocked: ${w}`).includes(String(run.report[k]))) missed.push(`${row.directive} deleted, ${k} was ${String(run.report[k])}: another layer should still hold it`);
+        for (const k of (row.stays ?? []).filter((c) => c in classes())) if (!(row.as === undefined ? (classes()[k]?.[1] ?? []) : [row.as]).map((w) => `blocked: ${w}`).includes(String(run.report[k]))) missed.push(`${row.directive} deleted, ${k} was ${String(run.report[k])}: another layer should still hold it`);
         for (const k of (row.reach ?? []).filter((c) => c in classes() && !SYS_EMPTY_ON_HOST.has(c))) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
         if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
       }

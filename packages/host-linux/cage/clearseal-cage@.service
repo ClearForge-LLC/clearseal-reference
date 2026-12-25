@@ -90,7 +90,8 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=strict
-# Without this systemd hands the unit's memory.pressure to the run's user, writable inside the read-only cgroup view.
+# Without this systemd hands the unit's memory.pressure to the run's user. The read-only cgroup view above already
+# keeps it from writing there (measured): this is the second layer, and its row deletes both.
 MemoryPressureWatch=no
 ProtectClock=yes
 ProtectHostname=yes

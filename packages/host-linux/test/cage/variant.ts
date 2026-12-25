@@ -22,8 +22,8 @@ export interface DirectiveRow {
   stays?: string[];
   /** Report keys the variant only records (a measurement, not yet a claim). */
   record?: string[];
-  /** Report keys the variant must answer as the shipped cage does (the line is a layer there, measured). */
-  same?: string[];
+  /** The one reason each class in `stays` must be blocked for, when the class allows more than one. */
+  as?: string;
   readBack?: string;
   limit?: [string, string];
   lifetime?: "outlives";
