@@ -1,0 +1,24 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 8f6fd0c..926e1c4 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -176,18 +176,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
+ export type Account = { line: string } | "none" | "unknown";
+ /** CAGE-16: the host has no account named DYNAMIC_USER, or only the dynamic user itself (while a run holds it). */
+ export function judgeAccount(user: Account, group: Account): string[] {
+-  const out: string[] = [];
+-  for (const [db, a] of [["account", user], ["group", group]] as const) {
+-    if (a === "none") continue;
+-    if (a === "unknown") { out.push(`the host's ${db} database cannot be read: a static ${db} named ${DYNAMIC_USER} cannot be ruled out`); continue; }
+-    const f = a.line.split(":");
+-    const id = /^\d+$/.test(f[2] ?? "") ? Number(f[2]) : Number.NaN;
+-    // systemd's own entry for a dynamic user, while a run holds it: an id in its range, and (for the account) its name.
+-    const dynamic = id >= DYNAMIC_UIDS[0] && id <= DYNAMIC_UIDS[1] && (db === "group" || f[4] === "Dynamic User");
+-    // Measured: a static account is what systemd runs every run as; a lone static group makes it start none.
+-    if (!dynamic) out.push(`the host has a static ${db} named ${DYNAMIC_USER} (id ${shown(f[2] ?? "")}): ${db === "account" ? "systemd would run every run as it, not as a dynamic user" : "systemd starts no run while the name exists"}`);
+-  }
+-  return out;
++  return [];
+ }
+ 
+ /** CAGE-19: the TIPC protocol module is not loaded on the host. A check here does not stop a later load: blocking

@@ -1,0 +1,398 @@
+// CSR-WO-3002 part B: the cage fixture's client, without a service manager. Each control of test/cage/client.ts
+// (CAGE-1 to CAGE-6) refuses here, by name, against facts or a local socket the test makes; each has a deletion row.
+// The kernel's side, the cage itself, is cage-real.test.ts, which runs only where the CI job installed the units.
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import { after, describe, it } from "node:test";
+
+import { ROWS, variant } from "./cage/variant.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
+
+const NODE_UID = 1001;
+const ROOT_DIR = { isDirectory: true, uid: 0, mode: 0o40755 };
+const OWN_SOCKET: SocketFacts = { socket: { isSocket: true, uid: NODE_UID, mode: 0o140600 }, dir: ROOT_DIR };
+const CAGED: ReadBack = { namespaces: { net: "own", mnt: "own", pid: "own", user: "own", ipc: "own", uts: "own", cgroup: "own" }, noNewPrivs: "1", seccomp: "2", capBnd: "0000000000000000", uid: 61234 };
+const SHIPPED = "[Service]\nExecStart=/fixed\n";
+const unit = (over: Partial<UnitFacts> = {}): UnitFacts => ({ name: "clearseal-cage.service", installedText: SHIPPED, shippedText: SHIPPED, fragmentPath: "/etc/systemd/system/clearseal-cage.service", dropInPaths: "", loadState: "loaded", needDaemonReload: "no", ...over });
+const DROP_IN = "[Socket]\nSocketUser=node\n";
+const units = (u: UnitFacts[], dropIn: string = DROP_IN): string[] => judgeUnits(u, (n) => `/etc/systemd/system/${n}`, "node", dropIn);
+const frame = (o: unknown): Buffer => Buffer.from(`${JSON.stringify(o)}\n`);
+/** Every directive line of each shipped unit, by section, in file order: a line added, deleted, changed or moved is a
+ *  change here too, so no directive can leave the cage with every test green (the CI job and the client both read the
+ *  shipped files, so they change with them). Order matters: the two SystemCallFilter lines swapped deny nothing. */
+const PINNED: Record<string, string[]> = {
+  "clearseal-cage.socket": [
+    "[Unit] Description=ClearSeal per-process cage fixture: one caged run per connection (CSR-WO-3002)",
+    "[Socket] ListenStream=/run/clearseal-cage.sock",
+    "[Socket] Accept=yes",
+    "[Socket] SocketMode=0600",
+    "[Socket] MaxConnections=4",
+    "[Socket] RemoveOnStop=yes",
+  ],
+  "clearseal-cage@.service": [
+    "[Unit] Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)",
+    "[Unit] CollectMode=inactive-or-failed",
+    "[Service] ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
+    "[Service] StandardInput=socket",
+    "[Service] StandardOutput=socket",
+    "[Service] StandardError=null",
+    "[Service] UMask=0077",
+    "[Service] LimitCORE=0",
+    "[Service] DynamicUser=yes",
+    "[Service] PrivatePIDs=yes",
+    "[Service] PrivateNetwork=yes",
+    "[Service] IPAddressDeny=any",
+    "[Service] RestrictAddressFamilies=AF_UNIX",
+    "[Service] RootDirectory=/usr/local/lib/clearseal-cage-root",
+    "[Service] MountAPIVFS=yes",
+    "[Service] BindLogSockets=no",
+    "[Service] BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64",
+    "[Service] TemporaryFileSystem=/usr/local:ro",
+    "[Service] TemporaryFileSystem=/run",
+    "[Service] TemporaryFileSystem=/var",
+    "[Service] TemporaryFileSystem=/dev/shm",
+    "[Service] TemporaryFileSystem=/dev/mqueue",
+    "[Service] TemporaryFileSystem=/dev/hugepages",
+    "[Service] TemporaryFileSystem=/dev/pts:ro",
+    "[Service] BindReadOnlyPaths=/usr/local/libexec/clearseal-cage",
+    "[Service] ProtectSystem=strict",
+    "[Service] ProtectHome=tmpfs",
+    "[Service] PrivateTmp=disconnected",
+    "[Service] PrivateDevices=yes",
+    "[Service] DevicePolicy=strict",
+    "[Service] DeviceAllow=/dev/null rw",
+    "[Service] DeviceAllow=/dev/zero rw",
+    "[Service] DeviceAllow=/dev/full rw",
+    "[Service] DeviceAllow=/dev/random r",
+    "[Service] DeviceAllow=/dev/urandom r",
+    "[Service] TemporaryFileSystem=/sys/firmware:ro /sys/kernel:ro /sys/devices:ro /sys/bus:ro /sys/class:ro /sys/block:ro /sys/module:ro /sys/power:ro /sys/dev:ro /sys/hypervisor:ro",
+    "[Service] TemporaryFileSystem=/sys/fs:ro",
+    "[Service] NoNewPrivileges=yes",
+    "[Service] CapabilityBoundingSet=",
+    "[Service] AmbientCapabilities=",
+    "[Service] SystemCallFilter=@system-service",
+    "[Service] SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd",
+    "[Service] SystemCallErrorNumber=EPERM",
+    "[Service] SystemCallArchitectures=native",
+    "[Service] ProtectProc=invisible",
+    "[Service] ProcSubset=pid",
+    "[Service] PrivateIPC=yes",
+    "[Service] PrivateUsers=yes",
+    "[Service] ProtectKernelTunables=yes",
+    "[Service] ProtectKernelModules=yes",
+    "[Service] ProtectKernelLogs=yes",
+    "[Service] ProtectControlGroups=strict",
+    "[Service] MemoryPressureWatch=no",
+    "[Service] ProtectClock=yes",
+    "[Service] ProtectHostname=yes",
+    "[Service] RestrictNamespaces=yes",
+    "[Service] RestrictRealtime=yes",
+    "[Service] RestrictSUIDSGID=yes",
+    "[Service] LockPersonality=yes",
+    "[Service] CPUWeight=20",
+    "[Service] CPUQuota=50%",
+    "[Service] MemoryMax=256M",
+    "[Service] MemorySwapMax=0",
+    "[Service] TasksMax=64",
+    "[Service] LimitNOFILE=64",
+    "[Service] RuntimeMaxSec=10",
+    "[Service] KillSignal=SIGKILL",
+  ],
+};
+/** A unit file's directive lines, each with its section, in file order. Comments and blank lines are not directives. */
+const directives = (text: string): string[] => {
+  let section = "";
+  const out: string[] = [];
+  for (const l of text.split(/\r?\n/)) {
+    if (l === "" || l.startsWith("#")) continue;
+    if (l.startsWith("[")) section = l;
+    else out.push(`${section} ${l}`);
+  }
+  return out;
+};
+
+void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () => {
+  void it("the shipped units hold exactly the pinned directives, each in its section, in order", () => {
+    for (const u of UNITS) assert.deepEqual(directives(readFileSync(u.shipped, "utf8")), PINNED[u.name], `${u.name}'s directives`);
+    // The two SystemCallFilter lines swapped: every line still there, and the pin still tells.
+    // A checkout may give the file CRLF line ends (Windows): the swap works on LF.
+    const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8").replace(/\r\n/g, "\n");
+    const allow = "SystemCallFilter=@system-service";
+    const deny = service.split("\n").find((l) => l.startsWith("SystemCallFilter=~")) ?? "";
+    const swapped = service.replace(`${allow}\n${deny}\n`, `${deny}\n${allow}\n`);
+    assert.notEqual(swapped, service, "the two lines are adjacent in the shipped service");
+    assert.notDeepEqual(directives(swapped), PINNED["clearseal-cage@.service"], "the pin fails with the two lines swapped");
+  });
+
+  void it("CAGE-1: a socket that is absent, not a socket, another user's, not mode 600, or in a directory others write is refused by name", () => {
+    assert.deepEqual(judgeSocket(OWN_SOCKET, NODE_UID), []);
+    assert.match(judgeSocket({ socket: "absent", dir: ROOT_DIR }, NODE_UID).join(), /is absent: clearseal-cage\.socket is not installed or not started/);
+    assert.match(judgeSocket({ ...OWN_SOCKET, socket: { isSocket: false, uid: NODE_UID, mode: 0o100600 } }, NODE_UID).join(), /is not a socket/);
+    assert.match(judgeSocket({ ...OWN_SOCKET, socket: { isSocket: true, uid: 0, mode: 0o140600 } }, NODE_UID).join(), /owned by uid 0, not the node's \(1001\)/);
+    assert.match(judgeSocket({ ...OWN_SOCKET, socket: { isSocket: true, uid: NODE_UID, mode: 0o140666 } }, NODE_UID).join(), /has mode 666, not 600/);
+    assert.match(judgeSocket({ ...OWN_SOCKET, dir: { isDirectory: true, uid: 0, mode: 0o41777 } }, NODE_UID).join(), /directory only root may write/);
+    assert.match(judgeSocket({ ...OWN_SOCKET, dir: { isDirectory: true, uid: NODE_UID, mode: 0o40755 } }, NODE_UID).join(), /directory only root may write/);
+  });
+
+  void it("CAGE-1: on a host without the fixture the client refuses before it asks the service manager anything", () => {
+    assert.throws(() => preflight(), (e: unknown) => e instanceof CageRefusal && /the cage is not available: the cage's socket \/run\/clearseal-cage\.sock is absent/.test(e.message));
+  });
+
+  void it("CAGE-2: units that are absent, differ from the shipped files, load from elsewhere or carry a drop-in are refused by name", () => {
+    assert.deepEqual(units([unit()]), []);
+    assert.match(units([unit({ installedText: "absent" })]).join(), /clearseal-cage\.service is not installed/);
+    assert.match(units([unit({ installedText: `${SHIPPED}PrivateNetwork=no\n` })]).join(), /differs from the shipped file/);
+    assert.match(units([unit({ loadState: "masked" })]).join(), /is not loaded \(LoadState="masked"\)/);
+    assert.match(units([unit({ needDaemonReload: "yes" })]).join(), /changed on disk since the service manager loaded it/);
+    const file = { path: "/usr/local/libexec/clearseal-cage/node", isLink: false, uid: 0, mode: 0o100755 };
+    assert.deepEqual(judgeUnits([unit()], (n) => `/etc/systemd/system/${n}`, "node", DROP_IN, [file]), []);
+    for (const bad of [{ ...file, isLink: true }, { ...file, uid: NODE_UID }, { ...file, mode: 0o100775 }, { ...file, mode: 0o100757 }]) assert.match(judgeUnits([unit()], (n) => `/etc/systemd/system/${n}`, "node", DROP_IN, [bad]).join(), /is not root's alone/);
+    assert.match(units([unit({ fragmentPath: "/run/systemd/system/clearseal-cage.service" })]).join(), /is loaded from "\/run\/systemd\/system\/clearseal-cage\.service", not/);
+    assert.match(units([unit({ dropInPaths: "/run/systemd/system/clearseal-cage.service.d/x.conf" })]).join(), /has a drop-in, "\/run\/systemd\/system\/clearseal-cage\.service\.d\/x\.conf"/);
+    const socket = unit({ name: "clearseal-cage.socket", fragmentPath: "/etc/systemd/system/clearseal-cage.socket", dropInPaths: "/etc/systemd/system/clearseal-cage.socket.d/user.conf" });
+    assert.deepEqual(units([socket]), [], "the socket's one drop-in, the install's SocketUser, is allowed");
+    assert.match(units([{ ...socket, dropInPaths: `${socket.dropInPaths} /etc/systemd/system/clearseal-cage.socket.d/z.conf` }]).join(), /has a drop-in, .*z\.conf/);
+    assert.match(units([socket], `${DROP_IN}SocketMode=0666\n`).join(), /is not exactly SocketUser=node/);
+    assert.match(units([socket], "absent").join(), /is not exactly SocketUser=node/);
+  });
+
+  void it("CAGE-3: a close with no completion frame, a frame cut short, a line after it or a line that is not one is a refusal", () => {
+    assert.deepEqual(readFrame(frame({ done: true, readBack: CAGED, report: { a: 1 } })), { readBack: CAGED, report: { a: 1 } });
+    const refused = (b: Buffer, re: RegExp): void => assert.throws(() => readFrame(b), (e: unknown) => e instanceof CageRefusal && re.test(e.message));
+    refused(Buffer.alloc(0), /closed without its completion frame/);
+    refused(Buffer.from('{"done":true'), /cut short/);
+    refused(Buffer.concat([frame({ done: true, readBack: CAGED, report: {} }), Buffer.from("x")]), /something after its completion frame/);
+    refused(Buffer.from("not json\n"), /not JSON/);
+    refused(frame({ held: true }), /not a completion frame/);
+    refused(frame({ done: false, readBack: CAGED, report: {} }), /not a completion frame/);
+    refused(frame({ done: true, report: {} }), /not a completion frame/);
+  });
+
+  void it("CAGE-6: a read-back with a host namespace, privileges left, no filter, a capability or the node's uid is refused by name", () => {
+    assert.deepEqual(judgeReadBack(CAGED, NODE_UID), []);
+    for (const k of NAMESPACES) assert.match(judgeReadBack({ ...CAGED, namespaces: { ...CAGED.namespaces, [k]: "host" } }, NODE_UID).join(), new RegExp(`the host's ${k} namespace`));
+    assert.match(judgeReadBack({ ...CAGED, noNewPrivs: "0" }, NODE_UID).join(), /NoNewPrivs 0/);
+    assert.match(judgeReadBack({ ...CAGED, seccomp: "0" }, NODE_UID).join(), /no seccomp filter/);
+    assert.match(judgeReadBack({ ...CAGED, capBnd: "000001ffffffffff" }, NODE_UID).join(), /capability bounding set/);
+    assert.match(judgeReadBack({ ...CAGED, uid: NODE_UID }, NODE_UID).join(), /uid was 1001, not one of its own/);
+    assert.match(judgeReadBack({ ...CAGED, uid: 0 }, NODE_UID).join(), /uid was 0/);
+    assert.match(judgeReadBack({ ...CAGED, uid: 998 }, NODE_UID).join(), /uid was 998, not one of its own \(a dynamic user's, 61184 to 65519\)/, "a static account's uid");
+    assert.deepEqual(judgeReadBack({ ...CAGED, uid: 63107 }, NODE_UID), [], "a dynamic uid");
+    for (const bad of [{ ...CAGED, capBnd: 0 }, { ...CAGED, uid: undefined }, { ...CAGED, uid: "61234" }, { ...CAGED, namespaces: undefined }, { ...CAGED, namespaces: { ...CAGED.namespaces, user: 1 } }, null]) assert.deepEqual(judgeReadBack(bad as unknown as ReadBack, NODE_UID), ["the run's read-back is not well formed"]);
+  });
+
+  void it("CAGE-6: a read-back field that does not match its strict pattern is refused without being echoed", () => {
+    const hostile = "x".repeat(10_000);
+    for (const bad of [{ ...CAGED, noNewPrivs: "2" }, { ...CAGED, noNewPrivs: hostile }, { ...CAGED, seccomp: "3" }, { ...CAGED, capBnd: "0".repeat(17) }, { ...CAGED, capBnd: "00000000000000G0" }, { ...CAGED, uid: 1.5 }, { ...CAGED, uid: 2 ** 60 }, { ...CAGED, namespaces: { ...CAGED.namespaces, uts: hostile } }, { ...CAGED, namespaces: { ...CAGED.namespaces, cgroup: "mine" } }]) {
+      const wrong = judgeReadBack(bad as unknown as ReadBack, NODE_UID);
+      assert.deepEqual(wrong, ["the run's read-back is not well formed"], JSON.stringify(bad).slice(0, 200));
+    }
+    assert.match(judgeReadBack({ ...CAGED, namespaces: { ...CAGED.namespaces, uts: "unreadable" } }, NODE_UID).join(), /the host's uts namespace \(unreadable\)/);
+  });
+
+  void it("every refusal is at most REFUSAL_MAX characters, and text from the host is quoted and cut short", () => {
+    assert.equal(new CageRefusal("y".repeat(REFUSAL_MAX * 3)).message.length, REFUSAL_MAX);
+    assert.equal(new CageRefusal("short").message, "short");
+    const long = units([unit({ dropInPaths: `/etc/systemd/system/clearseal-cage.service.d/${"z".repeat(500)}.conf` })]).join();
+    assert.ok(long.length < 250, long);
+    assert.match(long, /has a drop-in, "\/etc\/systemd\/system\/clearseal-cage\.service\.d\/z+\.\.\."/);
+    const escape = units([unit({ loadState: "x\u001b[2Jy" })]).join();
+    assert.ok(!escape.includes("\u001b") && escape.includes('"x\\u001b[2Jy"'), escape);
+  });
+
+  void it("CAGE-7: a host without the memory, pids or cpu controller is refused by name", () => {
+    assert.deepEqual(judgeControllers("cpuset cpu io memory hugetlb pids rdma misc\n", true), []);
+    for (const c of ["memory", "pids", "cpu"]) assert.match(judgeControllers(`cpuset ${["cpu", "io", "memory", "pids"].filter((x) => x !== c).join(" ")}\n`, true).join(), new RegExp(`has no ${c} controller`));
+    assert.match(judgeControllers("absent", true).join(), /has no memory, pids, cpu controller/);
+    assert.match(judgeControllers("", true).join(), /has no memory, pids, cpu controller/);
+    assert.match(judgeControllers("cpu memory pids", false).join(), /does not account swap/);
+  });
+
+  void it("CAGE-8: a socket unit that is not active and listening, listens elsewhere or does not accept each connection is refused", () => {
+    const good = { activeState: "active", subState: "listening", listen: "/run/clearseal-cage.sock (Stream)", accept: "yes", listeners: 1 };
+    assert.deepEqual(judgeSocketUnit(good), []);
+    assert.match(judgeSocketUnit({ ...good, activeState: "inactive", subState: "dead" }).join(), /is not active and listening \("inactive", "dead"\)/);
+    assert.match(judgeSocketUnit({ ...good, subState: "running" }).join(), /is not active and listening/);
+    assert.match(judgeSocketUnit({ ...good, listen: "/run/clearseal-cage.sock (Stream) /run/other.sock (Stream)" }).join(), /does not listen on exactly \/run\/clearseal-cage\.sock/);
+    assert.match(judgeSocketUnit({ ...good, listen: "" }).join(), /does not listen on exactly/);
+    assert.match(judgeSocketUnit({ ...good, accept: "no" }).join(), /does not start one run a connection \(Accept="no"\)/);
+    assert.match(judgeSocketUnit({ ...good, listeners: 2 }).join(), /2 sockets listen on \/run\/clearseal-cage\.sock, not one/);
+    assert.match(judgeSocketUnit({ ...good, listeners: 0 }).join(), /0 sockets listen/);
+  });
+
+  void it("CAGE-9: a path the cage depends on that is absent, not root's, or under a directory others may write is refused", () => {
+    const dir = (path: string, over: Partial<{ uid: number; mode: number; isLink: boolean }> = {}): { path: string; isLink: boolean; uid: number; mode: number } => ({ path, isLink: false, uid: 0, mode: 0o40755, ...over });
+    assert.deepEqual(judgeTrust([dir("/"), dir("/usr"), dir("/usr/bin/env", { isLink: true, mode: 0o120777 }), dir("/usr/lib/env", { mode: 0o100755 })]), [], "a root-owned link is followed, its own mode is meaningless");
+    assert.match(judgeTrust([dir("/"), dir("/usr", { mode: 0o40775 })]).join(), /"\/usr" is not root's alone/);
+    assert.match(judgeTrust([dir("/"), dir("/usr", { mode: 0o40757 })]).join(), /"\/usr" is not root's alone/);
+    assert.match(judgeTrust([dir("/"), dir("/opt", { uid: NODE_UID })]).join(), /"\/opt" is not root's alone/);
+    assert.match(judgeTrust([dir("/"), dir("/usr/bin/env", { isLink: true, uid: NODE_UID, mode: 0o120777 })]).join(), /"\/usr\/bin\/env" is not root's alone/);
+    assert.match(judgeTrust([dir("/"), dir("/run/x", { uid: -1 })]).join(), /"\/run\/x" is absent/);
+  });
+
+  void it("visited: the walk follows links as the kernel does, and records every directory, link and file", () => {
+    const tree: Record<string, { uid: number; mode: number; link?: string }> = {
+      "/": { uid: 0, mode: 0o40755 }, "/usr": { uid: 0, mode: 0o40755 }, "/usr/bin": { uid: 0, mode: 0o40755 }, "/usr/lib": { uid: 0, mode: 0o40755 },
+      "/usr/bin/env": { uid: 0, mode: 0o120777, link: "../lib/cu/env" }, "/usr/lib/cu": { uid: 0, mode: 0o40755 }, "/usr/lib/cu/env": { uid: 0, mode: 0o120777, link: "/opt/real" },
+      "/opt": { uid: NODE_UID, mode: 0o40755 }, "/opt/real": { uid: 0, mode: 0o100755 }, "/loop": { uid: 0, mode: 0o120777, link: "/loop" },
+    };
+    const stat = (p: string): { uid: number; mode: number; isSymbolicLink: () => boolean } => { const e = tree[p]; if (e === undefined) throw Object.assign(new Error("absent"), { code: "ENOENT" }); return { uid: e.uid, mode: e.mode, isSymbolicLink: () => e.link !== undefined }; };
+    const readlink = (p: string): string => tree[p]?.link ?? "";
+    assert.deepEqual(visited("/usr/bin/env", stat, readlink).map((f) => f.path), ["/", "/usr", "/usr/bin", "/usr/bin/env", "/usr/lib", "/usr/lib/cu", "/usr/lib/cu/env", "/opt", "/opt/real"]);
+    assert.match(judgeTrust(visited("/usr/bin/env", stat, readlink)).join(), /"\/opt" is not root's alone/, "a directory reached only through a link is judged");
+    assert.deepEqual(visited("/usr/none/x", stat, readlink).map((f) => [f.path, f.uid]), [["/", 0], ["/usr", 0], ["/usr/none", -1]]);
+    assert.match(visited("/loop", stat, readlink).at(-1)?.path ?? "", /more than 16 links/);
+  });
+
+  void it("CAGE-11: a root that holds a file, a link, a socket, a directory others may write or one the node cannot list is refused, at any depth", () => {
+    const d = { name: "usr", isDirectory: true, uid: 0, mode: 0o40755, readable: true };
+    assert.deepEqual(judgeSkeleton([]), []);
+    assert.deepEqual(judgeSkeleton([d, { ...d, name: "var" }, { ...d, name: "var/tmp" }]), [], "mount points, nested, are directories only root writes");
+    assert.match(judgeSkeleton([{ ...d, name: "planted", isDirectory: false, mode: 0o100644 }]).join(), /holds "planted", not a directory only root may write/);
+    assert.match(judgeSkeleton([d, { ...d, name: "var/tmp/s.sock", isDirectory: false, mode: 0o140777, readable: false }]).join(), /holds "var\/tmp\/s\.sock"/);
+    assert.match(judgeSkeleton([{ ...d, name: "bin", isDirectory: false, mode: 0o120777, readable: false }]).join(), /holds "bin"/);
+    assert.match(judgeSkeleton([{ ...d, readable: false, mode: 0o40750 }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ ...d, uid: NODE_UID }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ ...d, mode: 0o40777 }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ ...d, mode: 0o40775 }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ name: ".", isDirectory: true, uid: -1, mode: 0, readable: false }]).join(), /holds "\."/, "a root the node cannot list");
+  });
+
+  void it("CAGE-12: a host whose core_pattern hands core dumps to a program or a socket, or cannot be read, is refused by name", () => {
+    assert.deepEqual(judgeCorePattern("core\n"), []);
+    assert.deepEqual(judgeCorePattern("/var/crash/core.%p\n"), []);
+    for (const p of ["|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F\n", "|x", "@/run/coredump.socket", "@@/run/coredump.socket"]) assert.match(judgeCorePattern(p).join(), /core_pattern hands core dumps to a program or a socket/, p);
+    assert.match(judgeCorePattern(null).join(), /core_pattern cannot be read/);
+  });
+
+  void it("CAGE-11: a run's root the node cannot list is refused, not read as empty", () => {
+    const failing = (code: string) => (p: string): string[] => { throw Object.assign(new Error(p), { code }); };
+    assert.match(judgeSkeleton(skeleton("/r", failing("EACCES"))).join(), /holds "\."/);
+    assert.deepEqual(skeleton("/r", failing("ENOENT")), [], "an absent root is the path walk's to refuse");
+  });
+
+  void it("an error preflight's checks meet that is not a refusal becomes a bounded refusal naming its code only", () => {
+    const raw = Object.assign(new Error(`systemctl: ${"x".repeat(10_000)} host-text`), { code: "EACCES" });
+    assert.throws(() => { asRefusal(() => { throw raw; }); }, (e: unknown) => e instanceof CageRefusal && /could not read the host's state \("EACCES"\)$/.test(e.message) && !e.message.includes("host-text"));
+    const own = new CageRefusal("own");
+    assert.throws(() => { asRefusal(() => { throw own; }); }, (e: unknown) => e === own);
+    assert.doesNotThrow(() => { asRefusal(() => undefined); });
+  });
+
+  void it("CAGE-15: a host with huge pages to give, reserved or surplus, or whose counts cannot be read, is refused by name", () => {
+    const z = (nr: string, overcommit: string, name = "hugepages-2048kB") => ({ name, nr, overcommit });
+    assert.deepEqual(judgeHugePages([]), [], "a kernel without huge pages");
+    assert.deepEqual(judgeHugePages([z("0\n", "0\n"), z("0\n", "0\n", "hugepages-1048576kB")]), []);
+    assert.match(judgeHugePages([z("0\n", "256\n")]).join(), /huge pages of "hugepages-2048kB" \(nr_overcommit_hugepages "256"\)/);
+    assert.match(judgeHugePages([z("0\n", "0\n"), z("4\n", "0\n", "hugepages-1048576kB")]).join(), /"hugepages-1048576kB" \(nr_hugepages "4"\)/);
+    for (const v of ["absent", "", "00x", "-1"]) assert.equal(judgeHugePages([z(v, "0")]).length, 1, JSON.stringify(v));
+    assert.match(judgeHugePages("unreadable").join(), /huge-page sizes cannot be read/);
+    const fs = "nodev\tsysfs\nnodev\tproc\n\text4\n";
+    assert.deepEqual(judgeHugePages({ absent: fs }), [], "no sizes directory, and a kernel without hugetlbfs");
+    assert.match(judgeHugePages({ absent: `${fs}nodev\thugetlbfs\n` }).join(), /huge-page sizes cannot be read/, "no sizes directory in view, but the kernel has hugetlbfs");
+    assert.match(judgeHugePages({ absent: "absent" }).join(), /huge-page sizes cannot be read/, "nor /proc/filesystems");
+  });
+
+  void it("CAGE-16: a static account or group of the dynamic user's name, or a database that cannot be read, is refused; the dynamic user itself is not", () => {
+    assert.equal(DYNAMIC_USER, (UNITS[1]?.name ?? "").split(String.fromCharCode(64))[0], "the dynamic user is named for the service unit");
+    assert.deepEqual(judgeAccount("none", "none"), []);
+    assert.deepEqual(judgeAccount({ line: "clearseal-cage:x:61875:61875:Dynamic User:/:/usr/sbin/nologin" }, { line: "clearseal-cage:x:61875:" }), [], "a dynamic user while a run holds it");
+    for (const uid of ["998", "0", "1001", "61183", "65520", "x", ""]) assert.match(judgeAccount({ line: `clearseal-cage:x:${uid}:998:Dynamic User:/:/usr/sbin/nologin` }, "none").join(), /a static account named clearseal-cage/, uid);
+    assert.match(judgeAccount({ line: "clearseal-cage:x:61875:61875::/:/usr/sbin/nologin" }, "none").join(), /a static account named clearseal-cage/, "an id in the range is not enough");
+    for (const gid of ["998", "65520", ""]) assert.match(judgeAccount("none", { line: `clearseal-cage:x:${gid}:` }).join(), /a static group named clearseal-cage/, gid);
+    assert.match(judgeAccount("unknown", "none").join(), /account database cannot be read/);
+    assert.match(judgeAccount("none", "unknown").join(), /group database cannot be read/);
+  });
+
+  void it("CAGE-19: a host with the TIPC protocol module loaded is refused by name", () => {
+    assert.deepEqual(judgeTipc(false), []);
+    assert.match(judgeTipc(true).join(), /TIPC protocol module loaded \(\/sys\/module\/tipc\)/);
+    assert.match(judgeTipc("unreadable").join(), /protocol list .* cannot be read/);
+  });
+
+  void it("every directive row's variant differs from the shipped service by exactly the lines it names", () => {
+    const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8").replace(/\r\n/g, "\n");
+    const count = (ls: string[]): Map<string, number> => { const m = new Map<string, number>(); for (const l of ls) m.set(l, (m.get(l) ?? 0) + 1); return m; };
+    const minus = (a: string[], b: string[]): string[] => { const m = count(b); return a.filter((l) => { const n = m.get(l) ?? 0; if (n > 0) { m.set(l, n - 1); return false; } return true; }); };
+    for (const row of ROWS) {
+      const v = variant(service, row).split("\n");
+      const s = service.split("\n");
+      const edits = [{ line: row.directive, replace: row.replace }, ...(row.also ?? [])];
+      assert.deepEqual(minus(s, v).sort(), edits.map((e) => e.line).sort(), `${row.id}: the lines it takes out`);
+      assert.deepEqual(minus(v, s).sort(), edits.flatMap((e) => (e.replace === undefined ? [] : [e.replace])).sort(), `${row.id}: the lines it puts in`);
+      // And every line it leaves keeps its place: the order of the unit's lines matters.
+      const kept = new Set(s.filter((l) => !edits.some((e) => e.line === l)));
+      assert.deepEqual(v.filter((l) => kept.has(l)), s.filter((l) => kept.has(l)), `${row.id}: the lines it leaves, in order`);
+    }
+  });
+
+  void it("CAGE-17: a host with the CI job's set-uid copy of the probe helper is refused by name", () => {
+    assert.deepEqual(judgeCiOnly([]), []);
+    assert.match(judgeCiOnly([SETUID]).join(), /has "\/usr\/libexec\/clearseal-cage-suid", a file of the fixture's CI measurement only/);
+  });
+
+  void it("CAGE-14: a service manager older than the measured systemd, or one whose version cannot be read, is refused", () => {
+    for (const v of ["259", "259.9", "259.9-1ubuntu1", "260~rc1", "261"]) assert.deepEqual(judgeSystemd(v), [], v);
+    for (const v of ["258.4", "257", "255.4-1ubuntu8", "", "abc", "2590x"]) assert.match(judgeSystemd(v).join(), /not 259 or later/, v);
+  });
+
+  void it("CAGE-13: a host that is not x86-64 is refused by name", () => {
+    assert.deepEqual(judgeArch("x64"), []);
+    for (const a of ["arm64", "ia32", "riscv64", "s390x", "ppc64", ""]) assert.match(judgeArch(a).join(), new RegExp(`architecture is "${a}", not x86-64`));
+  });
+
+  void it("CAGE-10: an installed interpreter that is absent or not the running node's bytes is refused", () => {
+    assert.deepEqual(judgeInterpreter("ab12", "ab12"), []);
+    assert.match(judgeInterpreter("ab12", "cd34").join(), /is absent or not the node running this client/);
+    assert.match(judgeInterpreter("", "").join(), /is absent or not the node running this client/);
+  });
+
+  void describe("the exchange", () => {
+    const dir = mkdtempSync(join(tmpdir(), "clearseal-cage-test-"));
+    const path = process.platform === "win32" ? `\\\\.\\pipe\\clearseal-cage-test-${String(process.pid)}` : join(dir, "s.sock");
+    let server: Server | undefined;
+    const conns = new Set<Socket>();
+    const stop = (): void => { server?.close(); for (const c of conns) c.destroy(); conns.clear(); };
+    const serve = (onConn: (c: Socket) => void): Promise<void> =>
+      new Promise((resolve) => {
+        stop();
+        server = createServer((c) => { conns.add(c); c.on("error", () => { /* the client destroys it */ }); onConn(c); c.resume(); });
+        server.listen(path, resolve);
+      });
+    after(() => { stop(); rmSync(dir, { recursive: true, force: true }); });
+
+    void it("the exchange answers what the run sent before it closed", async () => {
+      await serve((c) => c.once("data", () => c.end("answer\n")));
+      assert.equal((await exchange(path, "q")).toString(), "answer\n");
+    });
+
+    void it("CAGE-4: a run that sends more than the cap is refused and its connection destroyed", async () => {
+      let closed = false;
+      await serve((c) => { c.on("close", () => { closed = true; }); c.write(Buffer.alloc(4096, 1)); });
+      await assert.rejects(exchange(path, "q", { capBytes: 1024, timeoutMs: 10_000 }), (e: unknown) => e instanceof CageRefusal && /sent more than 1024 bytes/.test(e.message));
+      await new Promise((r) => setTimeout(r, 200));
+      assert.ok(closed, "the connection was destroyed");
+    });
+
+    void it("CAGE-5: a run that does not finish within the timeout is refused and its connection destroyed", async () => {
+      let closed = false;
+      await serve((c) => { c.on("close", () => { closed = true; }); });
+      const hung = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("the exchange was still waiting after 3 s")), 3000).unref());
+      await assert.rejects(Promise.race([exchange(path, "q", { capBytes: 1024, timeoutMs: 300 }), hung]), (e: unknown) => e instanceof CageRefusal && /did not finish within 300 ms/.test(e.message));
+      await new Promise((r) => setTimeout(r, 200));
+      assert.ok(closed, "the connection was destroyed");
+    });
+
+    void it("a socket nobody listens on is a refusal naming the error", async () => {
+      stop();
+      server = undefined;
+      await assert.rejects(exchange(process.platform === "win32" ? `${path}-nobody` : join(dir, "nobody.sock"), "q"), (e: unknown) => e instanceof CageRefusal && /refused the connection \((?:ENOENT|ECONNREFUSED)\)/.test(e.message));
+    });
+  });
+});

@@ -1,0 +1,16 @@
+# CSR-WO-3002 part B: the per-process cage fixture's socket (a test fixture: never a served tool, never in a manifest).
+# Each connection starts one instance of clearseal-cage@.service, which runs one fixed program in a fixed sandbox. The
+# node holds no grant: it only connects here. Installed as root, verbatim, in /etc/systemd/system; the one per-host
+# value, SocketUser= (the node's own user), comes from a drop-in made at install. Without it the socket is root's, mode
+# 0600, and the node cannot connect: it fails closed (packages/host-linux/README.md, "The per-process cage").
+
+[Unit]
+Description=ClearSeal per-process cage fixture: one caged run per connection (CSR-WO-3002)
+
+[Socket]
+ListenStream=/run/clearseal-cage.sock
+Accept=yes
+SocketMode=0600
+# Runs at once: what the fixture needs. Each run's uncharged kernel memory (FEEDBACK §0.16) is multiplied by it.
+MaxConnections=4
+RemoveOnStop=yes

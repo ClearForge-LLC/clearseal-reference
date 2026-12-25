@@ -1,0 +1,118 @@
+# CSR-WO-3002 part B: one caged run per connection to clearseal-cage.socket. Installed as root, verbatim, in
+# /etc/systemd/system; no drop-in may change it (the fixture refuses one). Every setting is fixed here and none comes
+# from a caller: the program's argument vector is fixed, its environment is empty (env -i: nothing the service manager
+# holds, set-environment and generators among it, reaches the run), and its only input is the connection. The set is
+# FEEDBACK §0.2's "full" set, measured on systemd 259, with DynamicUser and PrivatePIDs (§0.5, the gate's ruling).
+# systemd 259 or later is required, the release measured: an older one ignores directives it does not know, with a
+# warning, and the client refuses it (CAGE-14). Order matters in places (the two SystemCallFilter lines): the
+# fixture's test pins every line in file order.
+
+[Unit]
+Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)
+# A failed run (one RuntimeMaxSec ended) is unloaded like a clean one, as the socket manual advises for Accept=yes.
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+UMask=0077
+# No core file the kernel writes. A core_pattern that pipes ignores this limit and starts its helper on the host, as
+# root, outside the run: no unit line stops that, so the client refuses a host whose pattern is a pipe (CAGE-12).
+LimitCORE=0
+
+# Identity: a uid that is not the node's, and a pid namespace of its own. Without User= the dynamic user is named
+# for the unit (clearseal-cage), so every run, concurrent ones too, has the same uid; their namespaces still separate
+# them, but per-uid kernel quotas are shared. A static account of that name would be used in its place: the client
+# refuses a host that has one (CAGE-16).
+DynamicUser=yes
+PrivatePIDs=yes
+
+# Network: no network namespace of the host's, no IP, and no socket family but AF_UNIX.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+
+# File system: an allow-list. The root is an empty root-owned directory (the client checks it stays empty) with the
+# kernel's API file systems, and only the system's programs bound in, read-only: /usr and the top-level links into it.
+# /usr/local, /run, /var, the shared memory, the message queues, the huge pages and the pseudo-terminals are empty
+# again over that, and only the fixture's own directory is bound back in, read-only. Nothing else of the host's tree exists inside, so a socket or a FIFO left open to anyone in a
+# directory this file does not name is out of reach. The journal's sockets are not bound in (StandardError=null closed
+# that channel). /sys keeps only the cgroup tree, read-only: the rest is empty. /dev is private, the device policy opens
+# only the null, zero, full and random devices, and /dev/pts is empty as well: no pseudo-terminal, by two
+# layers (the device policy fails open where its filter cannot load). (InaccessiblePaths= was measured not to hold
+# under this root, for /dev/ptmx and for /sys; TemporaryFileSystem= does.)
+# /tmp and /var/tmp are a fresh file system of the run's own, in its memory, not on the host's disk.
+# (TemporaryFileSystem=/ was measured first: on systemd 259 it left the host's whole tree in place.)
+RootDirectory=/usr/local/lib/clearseal-cage-root
+MountAPIVFS=yes
+BindLogSockets=no
+BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64
+TemporaryFileSystem=/usr/local:ro
+# A second layer: the API file systems RootDirectory= brings already make /run an empty tmpfs (measured, a file in
+# the root's run/ stays hidden without this line). Whether this line would hold alone is not measured.
+TemporaryFileSystem=/run
+TemporaryFileSystem=/var
+TemporaryFileSystem=/dev/shm
+TemporaryFileSystem=/dev/mqueue
+TemporaryFileSystem=/dev/hugepages
+TemporaryFileSystem=/dev/pts:ro
+BindReadOnlyPaths=/usr/local/libexec/clearseal-cage
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=disconnected
+PrivateDevices=yes
+DevicePolicy=strict
+DeviceAllow=/dev/null rw
+DeviceAllow=/dev/zero rw
+DeviceAllow=/dev/full rw
+DeviceAllow=/dev/random r
+DeviceAllow=/dev/urandom r
+TemporaryFileSystem=/sys/firmware:ro /sys/kernel:ro /sys/devices:ro /sys/bus:ro /sys/class:ro /sys/block:ro /sys/module:ro /sys/power:ro /sys/dev:ro /sys/hypervisor:ro
+# /sys/fs, empty: the host's file systems' entries and mounts there (bpffs, pstore, the FUSE control file system) are
+# gone, and ProtectControlGroups= mounts the cgroup view back, read-only (measured; without that line the unit does
+# not start). One empty file system per host mount did not hold for bpffs, and a path the host lacks would stop the unit.
+TemporaryFileSystem=/sys/fs:ro
+
+# Privilege.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+# These two in this order: the allow-list first, then what it must not allow. Swapped, the deny line would come first,
+# the default would become allow, and the allow-list would then take its names back out of the deny set.
+SystemCallFilter=@system-service
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+ProtectProc=invisible
+ProcSubset=pid
+PrivateIPC=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=strict
+# Without this systemd hands the unit's memory.pressure to the run's user. The read-only cgroup view above already
+# keeps it from writing there (measured): this is the second layer, and its row deletes both.
+MemoryPressureWatch=no
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+# Resources and lifetime: a run is gone RuntimeMaxSec after it starts, whatever it does with its signals. Its result
+# frame does not end it: a run may close its write side and keep its slot until then.
+CPUWeight=20
+CPUQuota=50%
+MemoryMax=256M
+MemorySwapMax=0
+TasksMax=64
+# Descriptors, beside tasks: the per-socket and per-descriptor kernel objects a run can pin are not charged to its
+# memory (measured, FEEDBACK §0.16), and this bounds how many sockets each process holds (64 tasks of 64). It does
+# not bound byte-range locks: one descriptor holds any number, and a mapped file keeps its locks with none.
+LimitNOFILE=64
+RuntimeMaxSec=10
+KillSignal=SIGKILL

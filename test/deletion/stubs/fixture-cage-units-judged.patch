@@ -1,0 +1,23 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 8f6fd0c..e8ddd4c 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -109,18 +109,6 @@ const SOCKET_DROP_IN = "/etc/systemd/system/clearseal-cage.socket.d/user.conf";
+  *  them. Returns what is wrong; empty means it holds. */
+ export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: string) => string, user: string, socketDropIn: string, files: readonly InstalledFile[] = []): string[] {
+   const out: string[] = [];
+-  for (const u of units) {
+-    if (u.installedText === "absent") { out.push(`${u.name} is not installed (expected at ${installedPath(u.name)})`); continue; }
+-    if (u.installedText !== u.shippedText) out.push(`the installed ${u.name} differs from the shipped file: the cage's settings are the shipped ones only`);
+-    if (u.loadState !== "loaded") out.push(`${u.name} is not loaded (LoadState=${shown(u.loadState)})`);
+-    if (u.needDaemonReload !== "no") out.push(`${u.name} changed on disk since the service manager loaded it (NeedDaemonReload=${shown(u.needDaemonReload)})`);
+-    if (u.fragmentPath !== installedPath(u.name)) out.push(`${u.name} is loaded from ${u.fragmentPath === "" ? "nowhere" : shown(u.fragmentPath)}, not ${installedPath(u.name)}`);
+-    const dropIns = u.dropInPaths.split(/\s+/).filter((p) => p !== "");
+-    const allowed = u.name.endsWith(".socket") ? [SOCKET_DROP_IN] : [];
+-    for (const p of dropIns) if (!allowed.includes(p)) out.push(`${u.name} has a drop-in, ${shown(p)}: nothing may change the cage's settings`);
+-  }
+-  for (const f of files) if (f.isLink || f.uid !== 0 || (f.mode & 0o022) !== 0) out.push(`${f.path} is not root's alone (a link, another owner, or writable by others)`);
+-  if (socketDropIn !== `[Socket]\nSocketUser=${user}\n`) out.push(`the socket's drop-in ${SOCKET_DROP_IN} is not exactly SocketUser=${user}`);
+   return out;
+ }
+ 

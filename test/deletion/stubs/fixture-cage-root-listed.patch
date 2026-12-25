@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 8f6fd0c..eb3f9db 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -249,7 +249,7 @@ export function skeleton(dir: string, list: (p: string) => string[] = (p) => rea
+     names = list(dir);
+   } catch (e) {
+     // An absent root is refused by the path walk; one the node cannot list is refused here.
+-    return prefix === "" && (e as NodeJS.ErrnoException).code !== "ENOENT" ? [{ name: ".", isDirectory: true, uid: -1, mode: 0, readable: false }] : [];
++    return [];
+   }
+   return names.flatMap((n): SkeletonEntry[] => {
+     const name = `${prefix}${n}`;
