@@ -13,6 +13,7 @@
 // - `spin`: keep a CPU busy for a time, then answer;
 // - `crash`: run the probe helper to its own SIGSEGV, core dumps asked for, then answer with how it ended;
 // - `hugetlb`: map huge pages through the probe helper (no file system), touched or not, and hold them a moment.
+// - `locks`, `filters`: pin kernel memory through the probe helper (byte-range locks, classic socket filters), and hold.
 // The attempts Node cannot make itself (raw system calls) run through the probe helper (probe.c) beside this file.
 //
 // Every report carries the read-back: this process's namespaces against the host's (which the request names),
@@ -68,7 +69,10 @@ export type Request =
   | { op: "fill"; hostNs: Record<Namespace, string>; holdMs: number }
   | { op: "spin"; hostNs: Record<Namespace, string>; ms: number }
   | { op: "crash"; hostNs: Record<Namespace, string> }
-  | { op: "hugetlb"; hostNs: Record<Namespace, string>; mib: number; touch: boolean; holdMs: number };
+  | { op: "hugetlb"; hostNs: Record<Namespace, string>; mib: number; touch: boolean; holdMs: number }
+  | { op: "locks"; hostNs: Record<Namespace, string>; files: number; per: number; procs: number; holdMs: number }
+  | { op: "filters"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "pair"; hostNs: Record<Namespace, string>; families: number[] };
 
 /** The /sys subtrees the unit empties, each its own class (`sys_<name>`). */
 export const SYS_SUBTREES = ["firmware", "kernel", "devices", "bus", "class", "block", "module", "power", "dev", "hypervisor"] as const;
@@ -318,6 +322,18 @@ async function main(): Promise<void> {
   if (req.op === "hugetlb") {
     const x = spawnSync(PROBE, ["hugetlb", String(req.mib), req.touch ? "1" : "0", String(req.holdMs)], { encoding: "utf8", timeout: req.holdMs + 5000 });
     const report = { lines: x.stdout.trim().split("\n").slice(-2), status: x.status, signal: x.signal };
+    process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
+    return;
+  }
+  if (req.op === "pair") {
+    const x = spawnSync(PROBE, ["socketpair", ...req.families.map((f) => String(Math.trunc(f)))], { encoding: "utf8", timeout: 5000 });
+    process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { pairs: x.stdout.trim().slice(0, 400) } })}\n`, () => process.exit(0));
+    return;
+  }
+  if (req.op === "locks" || req.op === "filters") {
+    const args = req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)] : ["filters", String(req.n), String(req.procs), String(req.holdMs)];
+    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: 9000, maxBuffer: 1 << 20 });
+    const report = { lines: x.stdout.trim().split("\n").slice(-80), status: x.status, signal: x.signal };
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
     return;
   }

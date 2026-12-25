@@ -167,6 +167,8 @@ jobs:
           sudo -n modprobe vsock_loopback && echo "vsock_loopback: loaded" || echo "vsock_loopback: not loaded"
           for d in /sys/kernel/mm/hugepages/*; do printf '%s: nr %s overcommit %s\n' "$d" "$(cat "$d/nr_hugepages")" "$(cat "$d/nr_overcommit_hugepages")"; done
           printf 'tipc: %s\n' "$(test -e /sys/module/tipc && echo loaded || echo absent)"; modinfo -n tipc 2>&1 | head -1
+          sudo -n sysctl net.core.bpf_jit_enable net.core.bpf_jit_limit kernel.modprobe kernel.modules_disabled 2>&1 || true
+          sudo -n grep -E '^(file_lock_cache|file_lock_ctx|sock_inode_cache|UNIX) ' /proc/slabinfo || true
           awk '$5 ~ "^/sys(/|$)" { print $5, $9, $NF }' /proc/self/mountinfo
           systemd-analyze syscall-filter @system-service | grep -E '^\s+(io_uring_setup|io_uring_enter|add_key|keyctl|userfaultfd|ptrace|bpf|perf_event_open|mount)$' || true
       - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/probe" packages/host-linux/test/cage/probe.c

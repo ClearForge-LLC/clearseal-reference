@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index d88008a..e089dbc 100644
+index 9cdbfba..f120b3b 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -237,7 +237,7 @@ export function skeleton(dir: string, list: (p: string) => string[] = (p) => rea
+@@ -247,7 +247,7 @@ export function skeleton(dir: string, list: (p: string) => string[] = (p) => rea
      names = list(dir);
    } catch (e) {
      // An absent root is refused by the path walk; one the node cannot list is refused here.

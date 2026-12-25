@@ -110,5 +110,9 @@ CPUQuota=50%
 MemoryMax=256M
 MemorySwapMax=0
 TasksMax=64
+# Descriptors, beside tasks: the per-socket and per-descriptor kernel objects a run can pin are not charged to its
+# memory (measured, FEEDBACK §0.16), and this bounds how many sockets it holds. It does not bound byte-range locks,
+# which any one descriptor can hold without limit.
+LimitNOFILE=64
 RuntimeMaxSec=10
 KillSignal=SIGKILL

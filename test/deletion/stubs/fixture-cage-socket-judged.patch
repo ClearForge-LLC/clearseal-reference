@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index d88008a..0580847 100644
+index 9cdbfba..40b6a9d 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -78,11 +78,6 @@ export interface SocketFacts {
+@@ -80,11 +80,6 @@ export interface SocketFacts {
  /** CAGE-1: the node's own socket, and nobody else's. Returns what is wrong; empty means it holds. */
  export function judgeSocket(facts: SocketFacts, uid: number): string[] {
    const out: string[] = [];

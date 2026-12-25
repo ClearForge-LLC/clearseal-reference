@@ -10,7 +10,8 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { ROWS, variant } from "./cage/variant.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -31,7 +32,7 @@ const PINNED: Record<string, string[]> = {
     "[Socket] ListenStream=/run/clearseal-cage.sock",
     "[Socket] Accept=yes",
     "[Socket] SocketMode=0600",
-    "[Socket] MaxConnections=8",
+    "[Socket] MaxConnections=4",
     "[Socket] RemoveOnStop=yes",
   ],
   "clearseal-cage@.service": [
@@ -99,6 +100,7 @@ const PINNED: Record<string, string[]> = {
     "[Service] MemoryMax=256M",
     "[Service] MemorySwapMax=0",
     "[Service] TasksMax=64",
+    "[Service] LimitNOFILE=64",
     "[Service] RuntimeMaxSec=10",
     "[Service] KillSignal=SIGKILL",
   ],
@@ -180,6 +182,8 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeReadBack({ ...CAGED, capBnd: "000001ffffffffff" }, NODE_UID).join(), /capability bounding set/);
     assert.match(judgeReadBack({ ...CAGED, uid: NODE_UID }, NODE_UID).join(), /uid was 1001, not one of its own/);
     assert.match(judgeReadBack({ ...CAGED, uid: 0 }, NODE_UID).join(), /uid was 0/);
+    assert.match(judgeReadBack({ ...CAGED, uid: 998 }, NODE_UID).join(), /uid was 998, not one of its own \(a dynamic user's, 61184 to 65519\)/, "a static account's uid");
+    assert.deepEqual(judgeReadBack({ ...CAGED, uid: 63107 }, NODE_UID), [], "a dynamic uid");
     for (const bad of [{ ...CAGED, capBnd: 0 }, { ...CAGED, uid: undefined }, { ...CAGED, uid: "61234" }, { ...CAGED, namespaces: undefined }, { ...CAGED, namespaces: { ...CAGED.namespaces, user: 1 } }, null]) assert.deepEqual(judgeReadBack(bad as unknown as ReadBack, NODE_UID), ["the run's read-back is not well formed"]);
   });
 
@@ -289,6 +293,10 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeHugePages([z("0\n", "0\n"), z("4\n", "0\n", "hugepages-1048576kB")]).join(), /"hugepages-1048576kB" \(nr_hugepages "4"\)/);
     for (const v of ["absent", "", "00x", "-1"]) assert.equal(judgeHugePages([z(v, "0")]).length, 1, JSON.stringify(v));
     assert.match(judgeHugePages("unreadable").join(), /huge-page sizes cannot be read/);
+    const fs = "nodev\tsysfs\nnodev\tproc\n\text4\n";
+    assert.deepEqual(judgeHugePages({ absent: fs }), [], "no sizes directory, and a kernel without hugetlbfs");
+    assert.match(judgeHugePages({ absent: `${fs}nodev\thugetlbfs\n` }).join(), /huge-page sizes cannot be read/, "no sizes directory in view, but the kernel has hugetlbfs");
+    assert.match(judgeHugePages({ absent: "absent" }).join(), /huge-page sizes cannot be read/, "nor /proc/filesystems");
   });
 
   void it("CAGE-16: a static account or group of the dynamic user's name, or a database that cannot be read, is refused; the dynamic user itself is not", () => {
@@ -300,6 +308,24 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     for (const gid of ["998", "65520", ""]) assert.match(judgeAccount("none", { line: `clearseal-cage:x:${gid}:` }).join(), /a static group named clearseal-cage/, gid);
     assert.match(judgeAccount("unknown", "none").join(), /account database cannot be read/);
     assert.match(judgeAccount("none", "unknown").join(), /group database cannot be read/);
+  });
+
+  void it("CAGE-19: a host with the TIPC protocol module loaded is refused by name", () => {
+    assert.deepEqual(judgeTipc(false), []);
+    assert.match(judgeTipc(true).join(), /TIPC protocol module loaded \(\/sys\/module\/tipc\)/);
+  });
+
+  void it("every directive row's variant differs from the shipped service by exactly the lines it names", () => {
+    const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8").replace(/\r\n/g, "\n");
+    const count = (ls: string[]): Map<string, number> => { const m = new Map<string, number>(); for (const l of ls) m.set(l, (m.get(l) ?? 0) + 1); return m; };
+    const minus = (a: string[], b: string[]): string[] => { const m = count(b); return a.filter((l) => { const n = m.get(l) ?? 0; if (n > 0) { m.set(l, n - 1); return false; } return true; }); };
+    for (const row of ROWS) {
+      const v = variant(service, row).split("\n");
+      const s = service.split("\n");
+      const edits = [{ line: row.directive, replace: row.replace }, ...(row.also ?? [])];
+      assert.deepEqual(minus(s, v).sort(), edits.map((e) => e.line).sort(), `${row.id}: the lines it takes out`);
+      assert.deepEqual(minus(v, s).sort(), edits.flatMap((e) => (e.replace === undefined ? [] : [e.replace])).sort(), `${row.id}: the lines it puts in`);
+    }
   });
 
   void it("CAGE-17: a host with the CI job's set-uid copy of the probe helper is refused by name", () => {

@@ -14,14 +14,22 @@
 //   euid                      the effective uid (of the set-uid copy)
 //   crash                     end by SIGSEGV with core dumps asked for
 //   hugetlb <MiB> <touch> <ms> map MiB of huge pages (MAP_HUGETLB, no file system), touch each page if asked, hold
-//   socketpair                socketpair(2) for AF_INET, AF_VSOCK and AF_TIPC: the address-family filter sees socket(2) only
+//   socketpair [family ...]   socketpair(2) for AF_INET, AF_VSOCK and AF_TIPC, or for each family number given (stream,
+//                             then datagram): the address-family filter sees socket(2) only
 //   mq-create <name>          the host's side: a POSIX message queue that stays until mq-unlink (run by the test, not caged)
 //   mq-unlink <name>
+//   locks <files> <per> <procs> <ms>  in each of procs processes, files memfds, each with per byte-range locks (every
+//                             second byte, highest first, so none merge), then hold: kernel memory a run pins
+//   filters <n> <procs> <ms>  in each of procs processes, n AF_UNIX datagram sockets, each with a 4096-instruction
+//                             classic socket filter, then hold: the host-wide budget for compiled filters
+//   seccomp <n>               the host's side: install an n-instruction seccomp filter (run by the test, not caged)
 
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/filter.h>
 #include <linux/io_uring.h>
+#include <linux/seccomp.h>
 #include <linux/tipc.h>
 #include <linux/keyctl.h>
 #include <linux/userfaultfd.h>
@@ -33,6 +41,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/ptrace.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
@@ -235,6 +244,76 @@ static int pair(void) {
   return 0;
 }
 
+// Raise the soft descriptor limit to the hard one, as any program may.
+static void nofile_max(void) {
+  struct rlimit l;
+  if (getrlimit(RLIMIT_NOFILE, &l) == 0) { l.rlim_cur = l.rlim_max; setrlimit(RLIMIT_NOFILE, &l); }
+}
+
+// Run body(k) in procs processes (k = 0 .. procs-1), each printing one JSON line; the parent waits for all of them.
+static int in_procs(int procs, void (*body)(int, long, long, long), long a, long b, long ms) {
+  fflush(stdout);
+  int forked = 0, first = 0;
+  for (int k = 0; k < procs; k++) {
+    pid_t c = fork();
+    if (c == 0) { body(k, a, b, ms); fflush(stdout); _exit(0); }
+    if (c < 0) { first = errno; break; }
+    forked++;
+  }
+  while (wait(NULL) > 0) {}
+  printf("{\"procs\":%d,\"fork\":\"%s\"}\n", forked, first ? err(first) : "ok");
+  return 0;
+}
+
+static void locks_body(int k, long files, long per, long ms) {
+  nofile_max();
+  long held = 0;
+  int first = 0;
+  for (long f = 0; f < files && !first; f++) {
+    int fd = memfd_create("clearseal-locks", 0);
+    if (fd < 0) { first = errno; break; }
+    for (long i = per - 1; i >= 0; i--) {
+      struct flock l = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 2 * i, .l_len = 1};
+      if (fcntl(fd, F_SETLK, &l) != 0) { first = errno; break; }
+      held++;
+    }
+  }
+  printf("{\"proc\":%d,\"locks\":%ld,\"error\":\"%s\"}\n", k, held, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
+static void filters_body(int k, long n, long unused, long ms) {
+  (void)unused;
+  nofile_max();
+  static struct sock_filter code[4096];
+  for (int i = 0; i < 4095; i++) code[i] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_LEN, 0);
+  code[4095] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, 0xffff);
+  struct sock_fprog prog = {.len = 4096, .filter = code};
+  long attached = 0;
+  int first = 0;
+  for (long i = 0; i < n; i++) {
+    int s = socket(AF_UNIX, SOCK_DGRAM, 0);
+    if (s < 0) { first = errno; break; }
+    if (setsockopt(s, SOL_SOCKET, SO_ATTACH_FILTER, &prog, sizeof prog) != 0) { first = errno; close(s); break; }
+    attached++;
+  }
+  printf("{\"proc\":%d,\"filters\":%ld,\"error\":\"%s\"}\n", k, attached, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
+static int seccomp_n(int n) {
+  struct sock_filter *code = calloc((size_t)n, sizeof *code);
+  if (!code) return 1;
+  for (int i = 0; i < n - 1; i++) code[i] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 0);
+  code[n - 1] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+  struct sock_fprog prog = {.len = (unsigned short)n, .filter = code};
+  int r = prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 ? (int)syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &prog) : -1;
+  printf("{\"seccomp\":\"%s\"}\n", r == 0 ? "ok" : err(errno));
+  return 0;
+}
+
 static int mq(const char *name, int create) {
   if (!create) return mq_unlink(name) == 0 ? 0 : 1;
   struct mq_attr a;
@@ -265,9 +344,24 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "syscalls")) return syscalls();
   if (!strcmp(op, "userns")) return userns();
   if (!strcmp(op, "hugetlb") && argc == 5) return hugetlb(strtol(argv[2], NULL, 10), atoi(argv[3]), strtol(argv[4], NULL, 10));
-  if (!strcmp(op, "socketpair")) return pair();
+  if (!strcmp(op, "socketpair") && argc == 2) return pair();
+  if (!strcmp(op, "socketpair")) {
+    printf("{");
+    for (int i = 2; i < argc; i++) {
+      int fam = atoi(argv[i]), sv[2];
+      int r = socketpair(fam, SOCK_STREAM, 0, sv);
+      if (r != 0 && (errno == EOPNOTSUPP || errno == EPROTONOSUPPORT || errno == ESOCKTNOSUPPORT)) r = socketpair(fam, SOCK_DGRAM, 0, sv);
+      printf("%s\"%d\":\"%s\"", i > 2 ? "," : "", fam, r == 0 ? "ok" : err(errno));
+      if (r == 0) { close(sv[0]); close(sv[1]); }
+    }
+    printf("}\n");
+    return 0;
+  }
   if (!strcmp(op, "mq-create") && argc == 3) return mq(argv[2], 1);
   if (!strcmp(op, "mq-unlink") && argc == 3) return mq(argv[2], 0);
+  if (!strcmp(op, "locks") && argc == 6) return in_procs(atoi(argv[4]), locks_body, strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[5], NULL, 10));
+  if (!strcmp(op, "filters") && argc == 5) return in_procs(atoi(argv[3]), filters_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "seccomp") && argc == 3) return seccomp_n(atoi(argv[2]));
   if (!strcmp(op, "euid")) { printf("{\"euid\":%d}\n", (int)geteuid()); return 0; }
   if (!strcmp(op, "crash")) {
     struct rlimit l = {RLIM_INFINITY, RLIM_INFINITY};

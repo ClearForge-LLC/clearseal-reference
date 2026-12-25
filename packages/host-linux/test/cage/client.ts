@@ -31,7 +31,9 @@
 //   system, and MemoryMax does not bound them);
 // - CAGE-16 judgeAccount: the host has no static account or group of the dynamic user's name (systemd would run
 //   every run as it);
-// - CAGE-17 judgeCiOnly: the host has none of the CI job's measuring files (the set-uid copy of its probe helper).
+// - CAGE-17 judgeCiOnly: the host has no set-uid copy of the CI job's probe helper (the job's other units, the open and
+//   minus ones, are not checked: the job keeps them installed while every test runs);
+// - CAGE-19 judgeTipc: the host has no TIPC protocol module loaded (a run's socketpair(2) would get TIPC sockets).
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -158,8 +160,10 @@ export function judgeTrust(visited: readonly InstalledFile[]): string[] {
 /** One huge-page size of the host's (a directory of /sys/kernel/mm/hugepages) and its two counts as read. */
 export interface HugePageSize { name: string; nr: string; overcommit: string }
 /** CAGE-15: every huge-page size has nr_hugepages and nr_overcommit_hugepages 0; "unreadable" when the sizes cannot be
- *  listed (a host with no huge-page support has no such directory: no sizes, nothing to refuse). */
-export function judgeHugePages(sizes: HugePageSize[] | "unreadable"): string[] {
+ *  listed. With no sizes directory (`absent`: /proc/filesystems as read), the host passes only if its kernel lists no
+ *  hugetlbfs: a node whose view hides /sys/kernel must not pass a host that has huge pages. */
+export function judgeHugePages(sizes: HugePageSize[] | "unreadable" | { absent: string }): string[] {
+  if (!Array.isArray(sizes) && sizes !== "unreadable") sizes = /^nodev\s/m.test(sizes.absent) && !/\shugetlbfs$/m.test(sizes.absent) ? [] : "unreadable";
   if (sizes === "unreadable") return ["the host's huge-page sizes cannot be read: huge pages a run could take outside its memory limit cannot be ruled out"];
   return sizes.flatMap((z) => (["nr", "overcommit"] as const).filter((k) => !/^0\n?$/.test(z[k])).map((k) => `the host gives huge pages of ${shown(z.name)} (${k === "nr" ? "nr_hugepages" : "nr_overcommit_hugepages"} ${shown(z[k].trim())}): a run could take them outside its memory limit; set it to 0`));
 }
@@ -185,7 +189,13 @@ export function judgeAccount(user: Account, group: Account): string[] {
   return out;
 }
 
-/** CAGE-17: none of the CI job's measuring files is on the host (each path, and whether it exists). */
+/** CAGE-19: the TIPC protocol module is not loaded on the host. A check here does not stop a later load: blocking
+ *  unused protocol modules is an install requirement for -3001. */
+export function judgeTipc(loaded: boolean): string[] {
+  return loaded ? ["the host has the TIPC protocol module loaded (/sys/module/tipc): a run's socketpair(2), which the address-family filter does not see, would get working TIPC sockets; unload it and block it at install"] : [];
+}
+
+/** CAGE-17: the CI job's set-uid probe copy is not on the host (the paths of it that exist). */
 export function judgeCiOnly(present: string[]): string[] {
   return present.map((p) => `the host has ${shown(p)}, a file of the fixture's CI measurement only (a set-uid root program): remove it`);
 }
@@ -311,7 +321,7 @@ export function judgeReadBack(rb: ReadBack, uid: number): string[] {
   if (rb.noNewPrivs !== "1") out.push(`the run had NoNewPrivs ${rb.noNewPrivs}`);
   if (rb.seccomp !== "2") out.push(`the run had no seccomp filter (Seccomp ${rb.seccomp})`);
   if (!/^0+$/.test(rb.capBnd)) out.push(`the run had a capability bounding set (${rb.capBnd})`);
-  if (rb.uid === uid || rb.uid === 0 || rb.uid < 0) out.push(`the run's uid was ${String(rb.uid)}, not one of its own`);
+  if (rb.uid === uid || rb.uid < DYNAMIC_UIDS[0] || rb.uid > DYNAMIC_UIDS[1]) out.push(`the run's uid was ${String(rb.uid)}, not one of its own (a dynamic user's, ${String(DYNAMIC_UIDS[0])} to ${String(DYNAMIC_UIDS[1])})`);
   return out;
 }
 
@@ -390,10 +400,10 @@ export function asRefusal(check: () => void): void {
 }
 
 /** The host's huge-page sizes and their counts, or "unreadable". */
-function hugePageSizes(): HugePageSize[] | "unreadable" {
+function hugePageSizes(): HugePageSize[] | "unreadable" | { absent: string } {
   const dir = "/sys/kernel/mm/hugepages";
   let names: string[];
-  try { names = readdirSync(dir); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : "unreadable"; }
+  try { names = readdirSync(dir); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? { absent: readOr("/proc/filesystems") } : "unreadable"; }
   return names.map((name) => ({ name, nr: readOr(`${dir}/${name}/nr_hugepages`), overcommit: readOr(`${dir}/${name}/nr_overcommit_hugepages`) }));
 }
 
@@ -446,6 +456,7 @@ function checkHost(): void {
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
+  problems.push(...judgeTipc(lstatOr("/sys/module/tipc") !== "absent"));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
   if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
 }

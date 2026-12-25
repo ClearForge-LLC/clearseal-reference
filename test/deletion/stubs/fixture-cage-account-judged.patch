@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index d88008a..e4e6572 100644
+index 9cdbfba..d4c0cf0 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -172,17 +172,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
+@@ -176,17 +176,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
  export type Account = { line: string } | "none" | "unknown";
  /** CAGE-16: the host has no account named DYNAMIC_USER, or only the dynamic user itself (while a run holds it). */
  export function judgeAccount(user: Account, group: Account): string[] {
@@ -20,4 +20,4 @@ index d88008a..e4e6572 100644
 +  return [];
  }
  
- /** CAGE-17: none of the CI job's measuring files is on the host (each path, and whether it exists). */
+ /** CAGE-19: the TIPC protocol module is not loaded on the host. A check here does not stop a later load: blocking

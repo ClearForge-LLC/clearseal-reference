@@ -21559,6 +21559,21 @@
       ]
     },
     {
+      "id": "fixture-cage-tipc-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-19 (test/cage/client.ts, judgeTipc): a host with the TIPC protocol module loaded is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-tipc-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-19: a host with the TIPC protocol module loaded is refused by name"
+      ]
+    },
+    {
       "id": "fixture-cage-root-listed",
       "section8": "Linux per-process cage (fixture)",
       "control": "CSR-WO-3002 part B, CAGE-11 (test/cage/client.ts, skeleton): a run's root the node cannot list is refused, not read as empty (the stub reads a failed listing as an empty root)",
