@@ -1357,3 +1357,9 @@ hostlinux-network-budget
 hostlinux-root-invisible
 hostlinux-mount-empty-source
 cage-kernel-root-real
+fixture-cage-socket-judged
+fixture-cage-units-judged
+fixture-cage-frame-required
+fixture-cage-output-capped
+fixture-cage-timeout
+fixture-cage-readback-judged

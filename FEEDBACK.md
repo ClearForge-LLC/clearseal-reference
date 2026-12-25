@@ -353,6 +353,21 @@ The scope fence puts unit files in `-3001`, so this needs the gate to amend the 
 
 Until the gate rules, part B is not started.
 
+### 0.12 The gate's ruling, and the scope amendment
+
+The operator ruled (a′), as relayed to the builder word for word: "The choice on the reference server was to do the
+system D, yours and the architect suggestion. I agree with that." It answered §0.11's question. **The work order is
+widened** so that part B ships the two unit files as the fixture's own (`packages/host-linux/cage/`); CI installs
+them on its runner, and deploy stays `-3001`'s. The work order's text is amended in a later docs PR.
+
+Part B was built as the ruling set it out:
+- a `.socket` unit (`ListenStream` under `/run`, `Accept=yes`, `SocketMode=0600`, and `SocketUser` the node's user,
+  the one per-host value, as an install drop-in);
+- a template service with §0.2's full set, `DynamicUser=yes`, `PrivatePIDs=yes`, `MemoryMax`, `TasksMax`, a short
+  `RuntimeMaxSec`, one fixed `ExecStart`, and `StandardInput`/`StandardOutput` the socket.
+
+The node holds no grant and no polkit rule: it only connects. Settings never come from a caller.
+
 ## 1. Gates
 
 - The leak gate's `--tree` and `--history` ran clean on every commit before its push, the parked head included.
