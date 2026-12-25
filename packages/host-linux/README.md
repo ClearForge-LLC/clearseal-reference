@@ -190,7 +190,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its
     own namespaces and privileges is the program's word: a check for a unit that did not take effect, not proof
     against a hostile program.
-  - `/sys` and `/proc/self` stay readable (read-only); the private `/tmp` has no size cap of its own.
+  - The file system hides what the unit names, not everything else: a top-level directory it does not name stays
+    readable, as does `/sys` (read-only). The private `/tmp` has no size cap of its own.
   - The cage is measured on one runner image and kernel (FEEDBACK §0); another kernel or AppArmor policy is
     another measurement.
 

@@ -52,7 +52,7 @@ export interface ReadBack {
   uid: number;
 }
 
-export type Request = { op: "reach"; hostNs: Record<Namespace, string>; targets: ReachTargets } | { op: "hold"; hostNs: Record<Namespace, string> } | { op: "readback"; hostNs: Record<Namespace, string> };
+export type Request = { op: "reach"; hostNs: Record<Namespace, string>; targets: ReachTargets } | { op: "hold"; hostNs: Record<Namespace, string> };
 
 /** An attempt's outcome: "reached", or "blocked: <code>". */
 export type Outcome = string;
@@ -192,7 +192,7 @@ async function main(): Promise<void> {
     hold();
     return;
   }
-  const report = req.op === "reach" ? await reach(req.targets) : {};
+  const report = await reach(req.targets);
   process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
 }
 

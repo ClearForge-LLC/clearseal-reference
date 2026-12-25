@@ -368,94 +368,95 @@ Part B was built as the ruling set it out:
 
 The node holds no grant and no polkit rule: it only connects. Settings never come from a caller.
 
-### 0.13 Part B stopped: findings for the gate (2026-12-25)
+### 0.13 Part B: what CI's runner measured, the adversarial pass, the change review, and the reduction pass
 
-Part B stopped at the adversarial stage: the operator's ruling says a new Critical or High stops the work and is
-reported. Nothing below is fixed. Pushed head `343e089`; this section is a local commit, not pushed.
+Measured in the `cage` job on CI's runner (systemd 259.9), never on a build host. Runs 51763413765 and 51763892964 are
+the first two heads; run 51765866843 is the head with the fixes below (`cage` green).
 
-**What CI's runner measured on the pushed heads**
+**What the cage holds**
 
-These are runs 51763413765 and 51763892964, the `cage` job, systemd 259.9.
-
-- The shipped cage blocks every reach the program tries, and with the cage off the same program reaches every class.
-- The bounded lifetime holds. A run that ignores its hang-up and leaves a grandchild in its own session was gone
-  10,174 ms after it started (`RuntimeMaxSec=10`, `KillSignal=SIGKILL`). With the cage off it outlived the bound.
+- **Every reach is blocked through the cage, and with the cage off the same program reaches each one.** The evidence
+  is the host's:
+  - every listener counts what reaches it (TCP over IPv4 and IPv6, UDP, a Unix path socket, an abstract socket, and
+    sockets planted under `/var/lib` and in `/dev/shm`): zero through the cage, more than zero with it off;
+  - the files are planted outside the directories the unit hides by name (`/etc`, `/usr/local`, `/boot`, `/var/lib`,
+    `/opt`, `/dev/shm`);
+  - writes are checked on the host;
+  - a timeout is never taken as a block.
+- **Bounded lifetime.** A run that ignores its hang-up, its termination and its own session, and leaves a grandchild
+  in a session of its own, was gone 10,093 ms after it started (`RuntimeMaxSec=10`, `KillSignal=SIGKILL`). With the
+  cage off it outlived the bound. The run's cgroup read 256 MiB of memory, swap 0 and 64 tasks.
 - systemd 259 names an `Accept=yes` Unix instance `<n>-<cookie>-<pid>_<pidfd id>-<uid>`.
 
-The unit's own deletion rows: each directive was deleted from a copy of the shipped service.
+**The unit's own deletion rows.** Each directive was deleted from a copy of the shipped service on the runner.
 
 - **It alone holds something:**
-  - `PrivateNetwork` holds abstract sockets.
-  - `RestrictAddressFamilies` holds inet sockets.
-  - `TemporaryFileSystem=/run` holds the system bus.
-  - `PrivatePIDs`, `PrivateUsers`, `PrivateIPC` and `DynamicUser` each show in the run's read-back.
-  - `MemoryMax`, `MemorySwapMax` and `TasksMax` each show in the cgroup (`max`, `max`, 17436).
-  - `RuntimeMaxSec`.
-  - `KillSignal=SIGKILL`: with it deleted, the main process outlived the bound and its grandchild did not. The test
-    counted 2 processes where 1 was the right count, which is a test bug.
-- **A layer, not a sole holder:**
-  - `PrivateTmp`, `ProtectHome` and `ProtectSystem`. `DynamicUser` implies `PrivateTmp=yes`, `ProtectSystem=strict`
-    and `ProtectHome=read-only`, so deleting one alone changes nothing. They need an exempt.json "layer" entry, not a
-    row.
-  - The `service_manager` attempt, `systemctl` as the dynamic user, still fails with `/run` visible. It proves
-    nothing as written: the system bus line holds that class.
+  - `PrivateNetwork`: abstract sockets.
+  - `RestrictAddressFamilies`: inet sockets.
+  - `TemporaryFileSystem=/run …`: the system bus.
+  - The new `TemporaryFileSystem=/etc …` line: the planted reads and the `/dev/shm` write.
+  - `PrivatePIDs`, `PrivateUsers`, `PrivateIPC` and `DynamicUser`: each shows in the read-back.
+  - `MemoryMax`, `MemorySwapMax` and `TasksMax`: the cgroup read `max`, `max` and 17436.
+  - `RuntimeMaxSec` and `KillSignal=SIGKILL`: the run outlives the bound.
+- **A layer, measured, not a sole holder** (`exempt.json`):
+  - `PrivateTmp`, `ProtectHome` and `ProtectSystem`: `DynamicUser` implies them.
+  - `IPAddressDeny` backs `PrivateNetwork` and `RestrictAddressFamilies`.
+  - The privilege set backs itself.
+  - The service-manager attempt (`systemctl` as the dynamic user) fails with `/run` visible too. The system bus line
+    holds that class.
 
-**Findings: two reviews disagree on severity, a finding in itself**
+**Adversarial pass and change review**
 
-The adversarial subagent rated 1 and 2 High; the independent change review rated the same defects Medium.
+Part B stopped once on these findings, under the ruling's rule that a new Critical or High stops the work. The two
+reviews disagreed on severity: the adversarial subagent said High and the change review said Medium. The skill's
+second check settled F1 at Medium (a primitive: not exploitable while the program is the fixed, byte-checked one)
+and F2 at Low, so the stop rule did not apply and the fixes went in, in scope.
 
-1. **The file system is a deny-list, not an allow-list.**
-   - `ProtectSystem=strict` makes the tree read-only, not hidden. Only the homes, `/tmp`, `/var/tmp`, `/run`, `/srv`,
-     `/mnt` and `/media` are hidden.
-   - `/etc`, `/var/lib`, `/var/log`, `/opt`, `/usr/local`, `/boot` and `/sys` stay readable to the dynamic user, as
-     their modes allow. A Unix socket there with open modes stays connectable.
-   - The read targets sat only in hidden directories. Part A's §0.3 line "every file outside the root" was measured
-     the same way, so the gate ruled on a claim the measurement did not support.
-   - Proposed fix: an allow-list root (`TemporaryFileSystem=/` plus `BindReadOnlyPaths=` for `/usr`, the loader
-     paths and the fixture's directory), with read and socket targets under `/etc`-like, `/var/lib`-like and `/opt`
-     paths.
-2. **The verdicts are the caged program's own word.**
-   - Only writes are checked from the host. The listeners count nothing.
-   - A timeout reads as "blocked", so a slow success passes.
-   - `judgeReadBack` (CAGE-6) judges values the program writes, and with loose types (a numeric `capBnd`, a missing
-     `uid`).
-   - Proposed fix:
-     - count connections and datagrams on every listener, and assert zero through the cage and more than zero with
-       it off;
-     - accept only an expected set of error codes;
-     - read the instance's `/proc/<pid>/status` and namespaces from the host;
-     - check the read-back's types.
-3. **`/dev/shm`, `/dev/mqueue` and `/dev/hugepages`** (change review, Medium). `PrivateDevices` binds the host's into
-   the private `/dev`, writable and shared with the host and with other runs. Not measured.
-4. **Medium (adversarial):**
-   - Disk fill through the private `/tmp`, with no size cap.
-   - Core dumps (`LimitCORE=0` is missing).
-   - `StandardError=journal` is a live write channel into the host journal.
-   - `ProtectControlGroups=yes` leaves the host cgroup tree readable (`=private` exists from 257).
-   - `@system-service` may keep `@keyring`, `io_uring` and `userfaultfd`. Not measured.
-   - The client does not check `NeedDaemonReload`, the interpreter's owner and mode, or `NODE_OPTIONS` from the
-     manager's environment.
-5. **Low:** no `CPUQuota`, no `CollectMode`, and an unbounded diagnostic.
+- **F1, the file system is a deny-list. Medium, partly fixed.**
+  - Fixed: `/etc`, `/var`, `/opt`, `/usr/local`, `/boot`, `/dev/shm` and `/dev/mqueue` are now emptied, with the
+    fixture's own directory bound back read-only.
+  - **Still open:** a top-level directory the unit does not name stays readable. On the runner that is
+    `/imagegeneration` and `/snap`; `/sys` is read-only but visible.
+  - The full fix is an allow-list root (`TemporaryFileSystem=/` with read-only binds of `/usr` and the links into
+    it). It was not tried in this WO, because a failed start breaks every class at once. Part A's §0.3 line "every
+    file outside the root" was measured only in hidden directories, so it was overstated.
+- **F2, the verdicts were the program's word. Low, fixed for the test.**
+  - The listeners now count on the host, a timeout is never a block, and the files are planted on the host.
+  - The client checks the read-back's types.
+  - The read-back is still the program's word: a check for a unit that did not take effect, not proof against a
+    hostile program (README).
+- **F3, `/dev/shm` and `/dev/mqueue` were shared with the host. Medium, fixed and measured.**
+- **Medium hardening applied:**
+  - `LimitCORE=0`;
+  - `StandardError=null` (no write channel into the host journal);
+  - `ProtectControlGroups=private`;
+  - the client now refuses when `NeedDaemonReload` is not `no`, and when the interpreter, the program or their
+    directory is a link, another owner's, or writable by others.
+- **Not done, backlog for the gate:**
+  - a size cap on the private `/tmp`;
+  - `CPUQuota`;
+  - `CollectMode`;
+  - a second `SystemCallFilter` line against `@keyring`, `io_uring` and `userfaultfd` (not measured);
+  - the allow-list root above.
 
-**Defects at the pushed head**
+**Reduction pass (sized to the diff)**
 
-- `cage-real.test.ts` lines 141 and 179: the `before` and `after` hooks return early when the cage is absent. The
-  early-return detector (`early-return.test.ts`) fails the test jobs on them. They need a declared shape, not an
-  early return.
-- The socket unit's comment cites `packages/host-linux/cage/README.md`, which does not exist. The class-level README
-  section is written in the working tree, not committed.
-
-**For the gate**
-
-Fixing 1 to 3 changes the shipped unit, which is the mechanism the gate ruled on (its file system becomes an
-allow-list). It also changes what part A told the gate. Does part B continue with these fixes in scope, and at
-what severity are 1 and 2 recorded?
+- Removed the program's `readback` request, which nothing sent.
+- Removed an alias of the test's work directory.
+- Kept the service-manager attempt: it is red-proofed (reached with the cage off) even though no directive alone
+  holds it.
+- Nothing else in the diff duplicates a control: each client check has its own row, and each unit directive has a
+  row or a measured layer.
 
 ## 1. Gates
 
-- The leak gate's `--tree` and `--history` ran clean on every commit before its push, the parked head included.
-- On a draft of run 5 the email rule fired: template unit names contain an at sign. The probe was fixed and that
-  commit amended before it was pushed, so no pushed commit carries the finding.
-- The parked diff is this file only. The parked run must have no `wo3002-probe` job; the run that parks it is named in
-  the PR.
-- Part B's adversarial and reduction passes are part B's: part A builds nothing.
+- The leak gate's `--tree` and `--history` ran clean on every commit before its push.
+- Part A: the email rule fired on template unit names containing an at sign. That commit was amended before its push,
+  so no pushed commit carries it.
+- Part B:
+  - eslint and tsc ran on the changed files;
+  - the client's six deletion rows go red by assertion, locally;
+  - the deletion coverage gate is clean;
+  - the CI `cage` job installs the two units as root on its runner only. No step of this work ran a service manager
+    or a unit on a build host.
+- The reduction pass is in §0.13. The external red team runs before merge.

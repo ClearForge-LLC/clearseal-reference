@@ -120,7 +120,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     let victim: ReturnType<typeof spawn> | undefined;
     let targets: ReachTargets;
     const marker = `cage-${String(process.pid)}-${String(Date.now())}`;
-    let tmpDir = "";
     let varTmpDir = "";
     const listen = (s: Server, where: string | { host: string; port: number }): Promise<number> =>
       new Promise((resolve, reject) => {
@@ -150,10 +149,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const setUp = async (): Promise<void> => {
       work = mkdtempSync("/tmp/clearseal-cage-");
       chmodSync(work, 0o755);
-      tmpDir = work;
       varTmpDir = mkdtempSync("/var/tmp/clearseal-cage-");
       chmodSync(varTmpDir, 0o777);
-      for (const d of [tmpDir, varTmpDir]) writeFileSync(join(d, "read"), marker, { mode: 0o644 });
+      for (const d of [work, varTmpDir]) writeFileSync(join(d, "read"), marker, { mode: 0o644 });
       writeFileSync(homeRead, marker, { mode: 0o644 });
       const writeDir = join(work, "w");
       mkdirSync(writeDir, { mode: 0o777 });
@@ -186,7 +184,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.ok(hostSockets.includes("/run/dbus/system_bus_socket"), "the runner's system bus listens");
       targets = {
         externalAddr, resolverAddr, dnsQuery: q.toString("base64"), lookupName: "example.com", tcpPort, tcpPort6, udpPort: udp.address().port,
-        unixPath, abstractName, hostSockets, hostAbstract, readTargets: [join(tmpDir, "read"), join(varTmpDir, "read"), homeRead, ...canaryFiles, join("/opt/clearseal-cage-write", `${marker}.read`), shm],
+        unixPath, abstractName, hostSockets, hostAbstract, readTargets: [join(work, "read"), join(varTmpDir, "read"), homeRead, ...canaryFiles, join("/opt/clearseal-cage-write", `${marker}.read`), shm],
         writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker,
       };
       writeFileSync(shm, marker, { mode: 0o644 });
