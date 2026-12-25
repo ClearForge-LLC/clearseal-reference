@@ -32,9 +32,8 @@ export interface DirectiveRow {
   spin?: true;
 }
 
-export const ROWS_FILE = new URL("./directive-rows.json", import.meta.url);
-export const SHIPPED = new URL("../../cage/clearseal-cage@.service", import.meta.url);
-export const ROWS = JSON.parse(readFileSync(ROWS_FILE, "utf8")) as DirectiveRow[];
+const SHIPPED = new URL("../../cage/clearseal-cage@.service", import.meta.url);
+export const ROWS = JSON.parse(readFileSync(new URL("./directive-rows.json", import.meta.url), "utf8")) as DirectiveRow[];
 
 /** The shipped service `service` with the row's edits made. Each line edited must be one line of it, exactly once. */
 export function variant(service: string, row: DirectiveRow): string {

@@ -39,8 +39,8 @@ RestrictAddressFamilies=AF_UNIX
 # /usr/local, /run, /var, the shared memory, the message queues, the huge pages and the pseudo-terminals are empty
 # again over that, and only the fixture's own directory is bound back in, read-only. Nothing else of the host's tree exists inside, so a socket or a FIFO left open to anyone in a
 # directory this file does not name is out of reach. The journal's sockets are not bound in (StandardError=null closed
-# that channel). /sys keeps only its file systems' view (the cgroup tree, read-only): the rest is empty. /dev is private,
-# the device policy opens only the null and random devices, and /dev/pts is empty as well: no pseudo-terminal, by two
+# that channel). /sys keeps only the cgroup tree, read-only: the rest is empty. /dev is private, the device policy opens
+# only the null, zero, full and random devices, and /dev/pts is empty as well: no pseudo-terminal, by two
 # layers (the device policy fails open where its filter cannot load). (InaccessiblePaths= was measured not to hold
 # under this root, for /dev/ptmx and for /sys; TemporaryFileSystem= does.)
 # /tmp and /var/tmp are a fresh file system of the run's own, in its memory, not on the host's disk.
@@ -71,8 +71,8 @@ DeviceAllow=/dev/random r
 DeviceAllow=/dev/urandom r
 TemporaryFileSystem=/sys/firmware:ro /sys/kernel:ro /sys/devices:ro /sys/bus:ro /sys/class:ro /sys/block:ro /sys/module:ro /sys/power:ro /sys/dev:ro /sys/hypervisor:ro
 # /sys/fs, empty: the host's file systems' entries and mounts there (bpffs, pstore, the FUSE control file system) are
-# gone, and ProtectControlGroups= mounts the cgroup view back, read-only (measured). One empty file system per host
-# mount did not hold for bpffs, and a path the host lacks would stop the unit.
+# gone, and ProtectControlGroups= mounts the cgroup view back, read-only (measured; without that line the unit does
+# not start). One empty file system per host mount did not hold for bpffs, and a path the host lacks would stop the unit.
 TemporaryFileSystem=/sys/fs:ro
 
 # Privilege.

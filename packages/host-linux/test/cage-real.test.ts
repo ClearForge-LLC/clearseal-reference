@@ -393,7 +393,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         const when = restricted ? "with the runner's restriction on" : "with it off";
         t.diagnostic(`${when}: ${JSON.stringify(caged)}`);
         if (restricted) t.diagnostic(`tipc loaded before the caged run: ${String(tipcBefore)}; after: ${String(existsSync("/sys/module/tipc"))}; the run's socketpair: ${String(caged.report["socketpair"])}`);
-        t.diagnostic(`the run's /run: ${JSON.stringify(caged.report["run_tree"])}; its /var: ${JSON.stringify(caged.report["var_tree"])}; its mounts under /sys: ${JSON.stringify(caged.report["sys_mounts"])}`);
         t.diagnostic(`vsock on the host: ${String(vsockAvailable)}; pseudo-terminals in use ${String(base)}, at most ${String(run.max)} during the run`);
         assert.ok(run.max - base < 10, `the caged run opened no pseudo-terminal of the host's count (${String(base)} to ${String(run.max)}), ${when}`);
         for (const [k, [what, why]] of Object.entries(classes())) assert.ok(why.map((w) => `blocked: ${w}`).includes(String(caged.report[k])), `${what} (${k}) was ${String(caged.report[k])} through the cage ${when}, not blocked for ${why.join(" or ")}`);

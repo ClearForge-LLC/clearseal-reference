@@ -663,6 +663,176 @@ did not apply. Whether it should have, for the set-uid finding's conditional Hig
 - **Finding 2:** the runtime-property case and the control-directory case overlap. Both are kept, because they take
   different paths into the service manager.
 
+### 0.15 Part B fix round R2: what changed, what CI's runner measured, the reviews, and the reduction pass
+
+The external re-test of R1 found no Critical and no High: one Medium, some Lows and some Info items, numbered R2-1 to
+R2-11 here. Everything was measured in the `cage` job on CI's runner (systemd 259.9, kernel 7.0, x86-64), never on
+a build host. Runs, by head:
+
+| Run | Head | `cage` |
+|---|---|---|
+| 51799181372 | the round's first commit, and a temporary measurement of `/sys/fs` | failed: the service manager's reason, and two rows (below) |
+| 51800814834 | the measured fix, and a temporary measurement of bpffs | failed before any test: the facts step could not list the host's bpffs as the runner's user |
+| 51801883135 | the change review's fix | green |
+| 51804009440 | the adversarial pass's fixes | failed: two rows' planted files sat in the wrong directory, and the open run had none to reach |
+| 51805823203 | `/sys/fs` emptied whole, the static group | failed: with `/sys/fs` empty, a unit without `ProtectControlGroups=` does not start, so its two rows now delete both |
+
+The round's last head and run are in the PR's description.
+
+- **R2-1 (Medium): huge pages need no file system.** A run can map them with `MAP_HUGETLB`.
+  - Changed: preflight refuses a host where any size's `nr_hugepages` or `nr_overcommit_hugepages` is not 0
+    (CAGE-15, pure judge, row `hugepages-judged`). The README's wording is corrected.
+  - Measured:
+    - With `vm.nr_overcommit_hugepages=256`, the client refused, naming it.
+    - Straight to the socket, untouched, a 512 MiB mapping under the run's 256 MiB limit succeeded. The host's
+      surplus pages went from 0 to 256 and its available memory fell by about 516 MiB, while the run was charged at
+      most 34 MB.
+    - Touched, the run was charged (at most 134 MB) and got SIGBUS. That charge depends on the cgroup mount's
+      `memory_hugetlb_accounting` option, which the runner has.
+    - The knob is set back to 0 in the test and in an `always()` step.
+- **R2-2: the pin kept no order.**
+  - Changed: the pin lists the unit's lines in file order. With the two `SystemCallFilter=` lines swapped, the pin
+    fails (hermetic test). The unit says order matters, above the pair and in its header.
+- **R2-3: the run's `memory.pressure`.**
+  - Changed: `MemoryPressureWatch=no`. The cgroup class reads the mount flags from the last stacked mountinfo line.
+    A class opens every file under `/sys/fs/cgroup` for writing, counting what it tried; a walk that tried nothing
+    answers a reason no class expects.
+  - Measured:
+    - Caged: nothing opens. Open: files open.
+    - With the line deleted, the file is the run's uid's and the read-only view gives EROFS: the line is a second
+      layer (row `memory-pressure`, stays).
+    - With it and `ProtectControlGroups=strict` deleted, a file opens (row `pressure-both`).
+    - With only the latter deleted, nothing opens (row `cgroup-strict`, stays).
+    - Under the empty `/sys/fs` (R2-5) a unit without `ProtectControlGroups=` does not start
+      (`226/NAMESPACE`, no `/sys/fs/cgroup`): it fails closed. Both rows that delete it delete the empty `/sys/fs`
+      too.
+- **R2-4: a second layer for pseudo-terminals.**
+  - Changed: `TemporaryFileSystem=/dev/pts:ro`.
+  - Measured:
+    - Caged: EPERM.
+    - With the device policy deleted: ENODEV, from the emptied `/dev/pts` (row `device-policy`, that reason only).
+    - With the new line deleted: EPERM (row `pts-hidden`).
+    - With both deleted, one opens (row `pty-both`).
+- **R2-5: the host's mounts under `/sys/fs`** (bpffs, pstore, the FUSE control file system; the runner has no
+  selinuxfs).
+  - Measured, with temporary variants:
+    - A path the host lacks stops the unit (`226/NAMESPACE`).
+    - A `-` before a path of `TemporaryFileSystem=` makes systemd ignore the whole line, with a warning.
+    - `InaccessiblePaths=` with `-` changed nothing.
+    - An empty file system per mount held for pstore and FUSE but not for bpffs. Making bpffs's path inaccessible
+      changed nothing, and a private bpffs did not start.
+    - `TemporaryFileSystem=/sys/fs:ro` held: no bpffs, pstore or FUSE control file system, and the cgroup view came
+      back read-only.
+  - Changed: that one line. It also hides the host's per-file-system entries under `/sys/fs`. The run's mounts under
+    `/sys` are asserted against an exact list. A class lists `/sys/fs` (only `cgroup`), and row `sys-fs-hidden`
+    deletes the line.
+  - Superseded within the round: a per-mount line and a host check (CAGE-18) that refused other mounts under
+    `/sys/fs`, and a bpffs that was not root's alone. Both are removed with their row and stub.
+- **R2-6: the dynamic uid is shared by concurrent runs.**
+  - Changed:
+    - The unit comment and the README say "a uid not the node's, shared by concurrent runs".
+    - Preflight refuses a static account or group of the dynamic user's name (CAGE-16, pure judge, row
+      `account-judged`). An entry passes only as systemd's own: an id in the dynamic range and, for the account,
+      the name `Dynamic User`.
+  - Measured:
+    - Two runs held at once ran as two instances with one uid, 63107, neither root nor the node's. `getent` showed
+      systemd's dynamic entry.
+    - A static account (uid 999) and a static group were each refused, before and after a reload.
+  - For `-3005`: a uid of its own per run needs its own design. Without `User=`, systemd names the dynamic user for
+    the unit.
+- **R2-7: `socketpair(2)` is not filtered by the address-family list.** No unit fix: Node needs it to start a child.
+  - Measured:
+    - A run tried inet, vsock and TIPC pairs. The inet and vsock pairs gave EOPNOTSUPP.
+    - With the `tipc` module unloaded first, the TIPC pair gave EAFNOSUPPORT, and the run did not load the module.
+    - With the module loaded, a run got a working TIPC pair, in its own network namespace with no bearer.
+  - The README states this as a limit.
+  - The mitigations:
+    - For `-3001`: block unused protocol modules at install.
+    - For `-3005`: deny `socketpair` when the child spawns nothing.
+  - **Decision needed:** should the client refuse a host where `tipc` is loaded or loadable? R2-7 asked for no fix,
+    so this round adds none.
+- **R2-8: rows that claimed more than they proved.**
+  - `sys-hidden` reaches one class per `/sys` subtree. The runner's `/sys/hypervisor` is empty on the host, so it
+    has nothing to red-proof.
+  - The emptied paths have one row each:
+    - `usr-local-hidden`, `shm-hidden` and `hugepages-hidden` reach.
+    - `/dev/mqueue`: with its line deleted, the run still sees no queue of the host's (stays), and with
+      `PrivateIPC=yes` deleted too it sees the host's (row `mqueue-both`).
+    - `/var`: a root whose own `var/` holds a planted file. With the line deleted, the run reads it (row
+      `var-emptied`).
+    - `/run`: the same with `run/`. With the line deleted the file stays hidden: the API file systems that
+      `RootDirectory=` brings already make `/run` an empty tmpfs. The unit says the line is a second layer (row
+      `run-emptied`, stays). A row with a root of its own fails if no planted file is there.
+  - The run's `/run` and `/var` are asserted to hold exactly what systemd puts there.
+  - `service_manager` now matches the cage's reason: with `/run` empty, `systemctl` stops at "not booted", before
+    any bus.
+- **R2-9 (Info): CAGE-10** hashes `/proc/self/exe`, not a path it resolves.
+- **R2-10 (Info): the probe helper.**
+  - It is out of preflight. The real test checks it is root's, mode 0755, before installing its set-uid copy.
+  - Preflight refuses a host where that copy exists (CAGE-17, pure judge, row `ci-only-judged`). The test measures
+    the refusal with the copy installed, and an `always()` step removes it.
+- **R2-11 (Info): sizing, for `-3001` and `-3005`.** The unit sets no total across runs and no I/O limit: eight runs at
+  once may use eight times its memory and CPU. A slice with its own limits is theirs. No change here.
+
+**Change review** (one read-only reviewer, at the change review's head, before the last two commits)
+
+- No Critical or High.
+- One Low, **fixed and then superseded**: the host check counted the host's bpffs as covered without looking at it.
+  `/sys/fs` is now empty, so bpffs is no longer in view.
+- **Hardening, recorded:**
+  - The client no longer checks the probe helper. The real test does, since it never ships.
+  - The `/sys/fs` check read the client's own mount view (moot now).
+- **Threat-model updates, for the gate:**
+  - Per-uid kernel quotas are shared across runs (R2-6).
+  - `socketpair` can reach a protocol module's code (R2-7).
+  - The memory bound depends on a host check for huge pages (R2-1).
+
+**Adversarial pass** (the adversarial subagent, at the change review's head)
+
+- No Critical or High.
+- **Medium, measured and documented:** `socketpair` with TIPC. Its measurement is in R2-7.
+- **Medium, not measured, for the re-test and `-3005`:** a run's Unix-socket buffers may not be charged to its
+  memory limit. The unit sets no descriptor limit of its own, so the manager's default applies. A measurement like
+  R2-1's, and an explicit `LimitNOFILE=`, are the lead.
+- **Fixed:**
+  - The pseudo-terminal rows accepted either reason. Each now names its own.
+  - The cgroup walk could pass having tried nothing.
+  - The `/run` and `/var` rows passed if their line did nothing. They now plant a file.
+  - A static group of the dynamic user's name went unchecked, and a static account in the dynamic range passed.
+  - The `MemoryPressureWatch` comment overstated; it is now a measured second layer with a both-deleted row.
+  - The README's device list was incomplete.
+  - The set-uid copy was installed before the probe helper was checked, and had no `always()` removal.
+  - The per-file-system entries under `/sys/fs` were in view, and the README's bpffs reason was wrong: both gone with
+    the empty `/sys/fs`.
+- **Recorded, not changed:**
+  - The client's `getent` is not in the walk of paths that must be root's.
+  - Locks a run can hold on files under `/usr`.
+  - Another unit could share the dynamic user's name.
+  - The manager's other defaults (descriptor limit, OOM settings) are not pinned in the unit.
+
+**Reduction pass (diff): −4 net · 1 duplicate removed · 2 dead paths removed · 2 protected kept · 2 findings below**
+
+- Removed:
+  - a diagnostic that repeated the caged report it follows;
+  - two facts lines that served only this round's bpffs and account measurements;
+  - an export used once.
+- Corrected, not removed: the `always()` step that removes the set-uid copy named the wrong path.
+- The round's larger removals were made as it went: the `/sys/fs` host check with its row and stub, the per-mount
+  line, the `same` row field, and the temporary measurement steps.
+- **Protected:**
+  - the TIPC and huge-page measurements, and the memory-pressure record. They assert little, but they are the
+    evidence for the README's limits and for this section.
+  - the runner facts the README cites: the module, the huge-page counts and the cgroup mount options.
+- **Finding 1:** the real test's `getent` wrapper repeats the client's, which is not exported.
+- **Finding 2:** the pin repeats every unit line by design, because it pins the order.
+
+**Rows added this round.**
+- Client: `hugepages-judged`, `account-judged`, `ci-only-judged`. All 21 client rows fail by assertion under their
+  stubs.
+- Directive rows on CI: `usr-local-hidden`, `run-emptied`, `var-emptied`, `shm-hidden`, `mqueue-hidden`,
+  `mqueue-both`, `hugepages-hidden`, `pts-hidden`, `pty-both`, `sys-fs-hidden`, `memory-pressure`, `pressure-both`.
+  `local-hidden` is split into these.
+
 ## 1. Gates
 
 - The leak gate's `--tree` and `--history` ran clean on every commit before its push.
