@@ -512,6 +512,55 @@ async function parent() {
   sudo(["/usr/bin/rm", "-f", vf]);
   sudo(["/usr/bin/systemctl", "stop", "wo3002-cage.socket", "wo3002-cagedyn.socket"]);
 
+  // ---- run 6: the gaps run 5 left, and unprivileged user namespaces off (kernel.unprivileged_userns_clone=0)
+  out.deployUnits.run6 = {
+    dpsocket: install("wo3002-cagedp.socket", ["[Socket]", "ListenStream=/run/wo3002-cagedp.sock", "Accept=yes", `SocketUser=${user}`, "SocketMode=0600"].join("\n")),
+    dpservice: install(`wo3002-cagedp${AT}.service`, svcLines(`${node} ${base}/child.mjs child-stdin`, ["StandardInput=socket", "StandardOutput=socket", "StandardError=journal", "DynamicUser=yes", "PrivatePIDs=yes"])),
+    truesocket: install("wo3002-true.socket", ["[Socket]", "ListenStream=/run/wo3002-true.sock", "Accept=yes", `SocketUser=${user}`, "SocketMode=0600"].join("\n")),
+    trueservice: install(`wo3002-true${AT}.service`, svcLines("/usr/bin/true", ["StandardInput=socket", "StandardOutput=socket", "StandardError=journal", "DynamicUser=yes"])),
+    hupsocket: install("wo3002-hup.socket", ["[Socket]", "ListenStream=/run/wo3002-hup.sock", "Accept=yes", `SocketUser=${user}`, "SocketMode=0600"].join("\n")),
+    hupservice: install(`wo3002-hup${AT}.service`, svcLines("/usr/bin/sh -c 'trap \"\" HUP PIPE; exec /usr/bin/sleep 605.3002'", ["StandardInput=socket", "StandardOutput=socket", "StandardError=journal", "DynamicUser=yes"])),
+  };
+  sudo(["/usr/bin/systemctl", "daemon-reload"]);
+  out.deployUnits.run6.started = sudo(["/usr/bin/systemctl", "start", "wo3002-cage.socket", "wo3002-cagedp.socket", "wo3002-true.socket", "wo3002-hup.socket"]).status;
+  await cell("reach_e_socket_dynamic_pidns", async () => { out.reach.e_socket_dynamic_pidns = await sockReach("/run/wo3002-cagedp.sock", "e_socket_dynamic_pidns"); return "see reach"; });
+  await cell("e_socket_true_cost", async () => { const ms = []; for (let i = 0; i < 10; i++) ms.push((await viaSocket("/run/wo3002-true.sock", `t${i}`)).ms); ms.sort((a, b) => a - b); return { n: 10, median_ms: ms[5], p90_ms: ms[9] }; });
+  await cell("e_socket_hangup_ignored", async () => {
+    const c = connect("/run/wo3002-hup.sock");
+    await new Promise((r) => c.once("connect", r));
+    await pause(2000);
+    const before = alive("605.3002");
+    c.destroy();
+    await pause(3000);
+    const after = alive("605.3002");
+    const units = sh("/usr/bin/systemctl", ["list-units", "--no-legend", "--plain", "--state=active", `wo3002-hup${AT}*`]).stdout.split("\n").filter(Boolean).length;
+    sudo(["/usr/bin/systemctl", "stop", `wo3002-hup${AT}*`]);
+    return { childAliveBefore: before, childAliveAfterTheNodeClosed: after, activeInstancesAfter: units };
+  });
+  // (b+) with the seccomp filter: limits, timeout and cost (run 4 ran these without it).
+  const BW_S = (fdIndex) => [BWRAP[0], "--seccomp", String(fdIndex), ...BWRAP.slice(1)];
+  const runS = (argv, opts = {}) => { const fd = openSync(bpf, "r"); return run(argv, { ...opts, stdio: ["ignore", "pipe", "pipe", fd] }); };
+  await cell("d_seccomp_limits", async () => {
+    const m = await runS([...sdUserScope(["MemoryMax=160M", "MemorySwapMax=0"]), ...BW_S(3), node, `${base}/child.mjs`, "alloc"], { env: userEnv });
+    const t = await runS([...sdUserScope(["TasksMax=16"]), ...BW_S(3), node, `${base}/child.mjs`, "tasks"], { env: userEnv });
+    const o = await runS([...sdUserScope(["RuntimeMaxSec=2"]), ...BW_S(3), "/usr/bin/sleep", "30"], { env: userEnv });
+    return { memory: { exit: m.status, signal: m.signal, said: m.stdout || m.stderr }, tasks: { exit: t.status, said: t.stdout || t.stderr }, timeout: { exit: o.status, signal: o.signal, ms: o.ms } };
+  });
+  await cell("d_seccomp_cost", async () => { const ms = []; for (let i = 0; i < 10; i++) ms.push((await runS([...sdUserScope(USCOPE), ...BW_S(3), "/usr/bin/true"], { env: userEnv })).ms); ms.sort((a, b) => a - b); return { n: 10, median_ms: ms[5], p90_ms: ms[9] }; });
+  // Unprivileged user namespaces off: which candidate still cages, which refuses, which runs uncaged.
+  const clone = out.machine.unprivileged_userns_clone;
+  if (clone === "1") {
+    sudo(["/usr/sbin/sysctl", "-q", "-w", "kernel.unprivileged_userns_clone=0"]);
+    await cell("clone0_bwrap", async () => { const x = await run([...BWRAP, "/usr/bin/true"]); return { exit: x.status, said: x.stderr }; });
+    await cell("clone0_userscope_bwrap_seccomp", async () => { const x = await runS([...sdUserScope(USCOPE), ...BW_S(3), "/usr/bin/true"], { env: userEnv }); return { exit: x.status, said: x.stderr }; });
+    await cell("clone0_a_user_full", async () => { const x = await run([...sdUser(USER_FULL), "/usr/bin/readlink", "/proc/self/ns/net"], { env: userEnv }); return { exit: x.status, ownNet: x.stdout ? x.stdout !== hostNs.net : "no output", said: x.stderr || undefined }; });
+    await cell("reach_clone0_a_system_full", async () => { out.reach.clone0_a_system_full = await reach("clone0_a_system_full", sdRun(sets.full)); return "see reach"; });
+    await cell("reach_clone0_e_socket_dynamic_pidns", async () => { out.reach.clone0_e_socket_dynamic_pidns = await sockReach("/run/wo3002-cagedp.sock", "clone0_e_socket_dynamic_pidns"); return "see reach"; });
+    sudo(["/usr/sbin/sysctl", "-q", "-w", "kernel.unprivileged_userns_clone=1"]);
+    out.cloneRestored = sysctl("kernel.unprivileged_userns_clone");
+  }
+  sudo(["/usr/bin/systemctl", "stop", "wo3002-cage.socket", "wo3002-cagedp.socket", "wo3002-true.socket", "wo3002-hup.socket"]);
+
   victim.kill("SIGKILL");
   for (const s of servers) s.close();
   udp.close();
