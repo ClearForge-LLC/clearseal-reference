@@ -150,6 +150,15 @@ export const DECLARED_SKIPS = Object.freeze({
       "the node's journal carries every row as its log holds it, and its checkpoints verify the log (AU-28, AU-29)",
     ),
   ),
+  "packages/host-linux/test/cage-real.test.ts": groups(
+    group(
+      () => process.env["CLEARSEAL_CAGE"] !== "1" || process.platform !== "linux",
+      "every reach is blocked through the cage, the run's read-back shows the cage, and nothing it wrote landed",
+      "with the cage off the same program reaches every class, and the client's read-back check refuses the run",
+      "a run that ignores its hang-up, its termination and its own session is gone by RuntimeMaxSec, measured",
+      "with the cage off the same run outlives that bound",
+    ),
+  ),
   "packages/host-linux/test/hidepid-real.test.ts": groups(
     group(
       () => process.env["CLEARSEAL_HIDEPID"] !== "1",

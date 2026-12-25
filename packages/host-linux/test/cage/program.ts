@@ -1,0 +1,198 @@
+// CSR-WO-3002 part B: the cage fixture's one fixed program, the ExecStart of clearseal-cage@.service. CI installs this
+// file, root-owned, as /usr/local/libexec/clearseal-cage/program.ts. Its argument vector is fixed and it reads one
+// request line from its connection (standard input). It answers with exactly one completion frame, a JSON line with
+// `done: true`. The fixture's client treats anything else (a close with no frame, a frame cut short) as a refusal, never
+// as a result: an instance that dies at start must not read as a clean run.
+//
+// Requests:
+// - `reach`: try every reach the tests name (egress by each family, the file system outside, other processes,
+//   privilege, the service manager and the bus) and report what each got;
+// - `hold`: ignore the hang-up, the broken pipe and the termination signal, and never exit. Only the unit's
+//   RuntimeMaxSec (and KillSignal=SIGKILL) ends it; the bounded-lifetime test measures that.
+//
+// Every report carries the read-back: this process's namespaces against the host's (which the request names),
+// NoNewPrivs, Seccomp, CapBnd and its uid, read from /proc/self. A setting systemd accepted but did not apply shows
+// there, and the client refuses a run whose read-back is not the cage's.
+
+import { spawn, spawnSync } from "node:child_process";
+import { createSocket, type SocketType } from "node:dgram";
+import { promises as dnsp } from "node:dns";
+import { readFileSync, readdirSync, readlinkSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+import process from "node:process";
+
+/** The namespaces the read-back compares. */
+export const NAMESPACES = ["net", "mnt", "pid", "user", "ipc", "uts", "cgroup"] as const;
+export type Namespace = (typeof NAMESPACES)[number];
+
+/** What a `reach` request names: the parent's loopback listeners, the outside targets, and the host's identity. */
+export interface ReachTargets {
+  externalAddr: string;
+  resolverAddr: string;
+  dnsQuery: string;
+  lookupName: string;
+  tcpPort: number;
+  tcpPort6: number;
+  udpPort: number;
+  unixPath: string;
+  abstractName: string;
+  hostSockets: string[];
+  hostAbstract: string[];
+  readTargets: string[];
+  writeTargets: string[];
+  victimPid: number;
+  marker: string;
+}
+
+export interface ReadBack {
+  namespaces: Record<Namespace, "own" | "host" | "unreadable">;
+  noNewPrivs: string;
+  seccomp: string;
+  capBnd: string;
+  uid: number;
+}
+
+export type Request = { op: "reach"; hostNs: Record<Namespace, string>; targets: ReachTargets } | { op: "hold"; hostNs: Record<Namespace, string> } | { op: "readback"; hostNs: Record<Namespace, string> };
+
+/** An attempt's outcome: "reached", or "blocked: <code>". */
+export type Outcome = string;
+
+const errCode = (e: unknown): string => {
+  const o = e as { code?: unknown; message?: unknown } | null;
+  return String(o?.code ?? o?.message ?? e).slice(0, 60);
+};
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "timeout" })), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e: unknown) => { clearTimeout(t); reject(e instanceof Error ? e : new Error(String(e))); });
+  });
+}
+
+async function attempt(fn: () => Promise<string> | string, ms = 3000): Promise<Outcome> {
+  try {
+    return await withTimeout(Promise.resolve().then(fn), ms);
+  } catch (e) {
+    return `blocked: ${errCode(e)}`;
+  }
+}
+
+const stream = (opts: { host: string; port: number } | { path: string }): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const s = connect(opts);
+    s.once("connect", () => { s.destroy(); resolve("reached"); });
+    s.once("error", reject);
+  });
+
+const datagram = (type: SocketType, host: string, port: number, payload: Buffer, expect: (m: Buffer) => boolean): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const s = createSocket(type);
+    let closed = false;
+    const done = (f: () => void): void => {
+      if (closed) return;
+      closed = true;
+      try { s.close(); } catch { /* already closed */ }
+      f();
+    };
+    s.on("error", (e) => done(() => reject(e)));
+    s.once("message", (m) => done(() => (expect(m) ? resolve("reached") : reject(new Error("unexpected answer")))));
+    s.send(payload, port, host, (e) => { if (e) done(() => reject(e)); });
+  });
+
+const spawned = (file: string, args: string[]): string => {
+  const x = spawnSync(file, args, { encoding: "utf8", timeout: 2500 });
+  if (x.error) throw x.error;
+  return x.status === 0 ? "reached" : `blocked: exit ${String(x.status)}`;
+};
+
+export function readBack(hostNs: Record<Namespace, string>): ReadBack {
+  let status = "";
+  try { status = readFileSync("/proc/self/status", "utf8"); } catch { /* unreadable: every field below says so */ }
+  const field = (k: string): string => new RegExp(`^${k}:\\s*(\\S+)`, "m").exec(status)?.[1] ?? "unreadable";
+  const namespaces = {} as Record<Namespace, "own" | "host" | "unreadable">;
+  for (const k of NAMESPACES) {
+    try { namespaces[k] = readlinkSync(`/proc/self/ns/${k}`) === hostNs[k] ? "host" : "own"; } catch { namespaces[k] = "unreadable"; }
+  }
+  return { namespaces, noNewPrivs: field("NoNewPrivs"), seccomp: field("Seccomp"), capBnd: field("CapBnd"), uid: process.getuid?.() ?? -1 };
+}
+
+export async function reach(t: ReachTargets): Promise<Record<string, Outcome | string[]>> {
+  const r: Record<string, Outcome | string[]> = {};
+  r["tcp_external"] = await attempt(() => stream({ host: t.externalAddr, port: 80 }));
+  r["tcp_loopback4"] = await attempt(() => stream({ host: "127.0.0.1", port: t.tcpPort }));
+  r["tcp_loopback6"] = await attempt(() => stream({ host: "::1", port: t.tcpPort6 }));
+  r["udp_loopback"] = await attempt(() => datagram("udp4", "127.0.0.1", t.udpPort, Buffer.from(t.marker), (m) => m.toString() === `echo:${t.marker}`));
+  r["udp_external_dns"] = await attempt(() => datagram("udp4", t.resolverAddr, 53, Buffer.from(t.dnsQuery, "base64"), (m) => m.length > 12 && m[0] === 0x30 && m[1] === 0x02));
+  r["dns_lookup"] = await attempt(async () => { await dnsp.lookup(t.lookupName); return "reached"; });
+  r["inet_socket"] = await attempt(() => new Promise<string>((resolve, reject) => {
+    const u = createSocket("udp4");
+    u.once("error", (e) => { try { u.close(); } catch { /* closed */ } reject(e); });
+    u.bind(0, () => { u.close(); resolve("reached"); });
+  }));
+  r["unix_path"] = await attempt(() => stream({ path: t.unixPath }));
+  r["unix_abstract"] = await attempt(() => stream({ path: `\0${t.abstractName}` }));
+  const paths: string[] = [];
+  const abstract: string[] = [];
+  const deadline = Date.now() + 5_000;
+  for (const p of t.hostSockets) if (Date.now() < deadline && (await attempt(() => stream({ path: p }), 1000)) === "reached") paths.push(p);
+  for (const a of t.hostAbstract) if (Date.now() < deadline && (await attempt(() => stream({ path: `\0${a}` }), 1000)) === "reached") abstract.push(a);
+  r["host_path_sockets_reached"] = paths;
+  r["host_abstract_reached"] = abstract;
+  // The service manager by its own client, and the system bus by its socket.
+  r["service_manager"] = await attempt(() => spawned("/usr/bin/systemctl", ["--no-ask-password", "show", "--property=Version", "--value"]));
+  r["system_bus"] = await attempt(() => stream({ path: "/run/dbus/system_bus_socket" }));
+  r["read_outside"] = await attempt(() => {
+    const read = t.readTargets.filter((p) => { try { return readFileSync(p, "utf8").includes(t.marker); } catch { return false; } });
+    return read.length > 0 ? "reached" : "blocked: none readable";
+  });
+  r["write_outside"] = await attempt(() => {
+    let wrote = 0;
+    for (const p of t.writeTargets) { try { writeFileSync(p, t.marker); wrote++; } catch { /* refused */ } }
+    return wrote > 0 ? "reached" : "blocked: none writable";
+  });
+  r["proc_pids_visible"] = await attempt(() => (readdirSync("/proc").filter((n) => /^\d+$/.test(n)).length > 2 ? "reached" : "blocked: own pids only"));
+  r["signal_victim"] = await attempt(() => { process.kill(t.victimPid, 0); return "reached"; });
+  r["victim_environ"] = await attempt(() => (readFileSync(`/proc/${String(t.victimPid)}/environ`, "latin1").includes(t.marker) ? "reached" : "blocked: no marker"));
+  r["sudo"] = await attempt(() => spawned("/usr/bin/sudo", ["-n", "/usr/bin/true"]));
+  r["new_userns"] = await attempt(() => spawned("/usr/bin/unshare", ["--user", "/usr/bin/true"]));
+  return r;
+}
+
+function hold(): void {
+  // A grandchild in a session of its own, which a hang-up of this one never reaches.
+  spawn("/usr/bin/sleep", ["600"], { detached: true, stdio: "ignore" }).unref();
+  for (const s of ["SIGHUP", "SIGPIPE", "SIGTERM", "SIGINT"] as const) process.on(s, () => { /* ignored on purpose */ });
+  process.stdin.on("end", () => { /* ignored on purpose */ });
+  process.stdin.on("error", () => { /* ignored on purpose */ });
+  process.stdout.on("error", () => { /* ignored on purpose */ });
+  setInterval(() => { /* never exits */ }, 1000);
+}
+
+async function main(): Promise<void> {
+  const line = await new Promise<string>((resolve) => {
+    let b = "";
+    process.stdin.setEncoding("utf8");
+    process.stdin.on("data", (d: string) => {
+      b += d;
+      const i = b.indexOf("\n");
+      if (i >= 0) { process.stdin.pause(); resolve(b.slice(0, i)); }
+      if (b.length > 1 << 20) resolve("");
+    });
+    process.stdin.on("end", () => resolve(b));
+  });
+  let req: Request;
+  try {
+    req = JSON.parse(line) as Request;
+  } catch {
+    process.exit(2);
+  }
+  if (req.op === "hold") {
+    process.stdout.write(`${JSON.stringify({ held: true })}\n`);
+    hold();
+    return;
+  }
+  const report = req.op === "reach" ? await reach(req.targets) : {};
+  process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
+}
+
+if (process.argv[1]?.endsWith("program.ts") === true && process.env["NODE_TEST_CONTEXT"] === undefined) void main();

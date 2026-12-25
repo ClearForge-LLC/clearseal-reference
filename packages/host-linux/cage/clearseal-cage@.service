@@ -1,0 +1,61 @@
+# CSR-WO-3002 part B: one caged run per connection to clearseal-cage.socket. Installed as root, verbatim, in
+# /etc/systemd/system; no drop-in may change it (the fixture refuses one). Every setting is fixed here and none comes
+# from a caller: the program's argument vector is fixed, its environment is the service manager's minimal one, and
+# its only input is the connection. The set is FEEDBACK §0.2's "full" set, measured on systemd 259, with DynamicUser
+# and PrivatePIDs (§0.5, the gate's ruling). systemd 257 or later is required: an older one ignores PrivatePIDs with a
+# warning, and the fixture's read-back then refuses the run.
+
+[Unit]
+Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)
+
+[Service]
+ExecStart=/usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077
+
+# Identity: a uid of its own for each run, and a pid namespace of its own.
+DynamicUser=yes
+PrivatePIDs=yes
+
+# Network: no network namespace of the host's, no IP, and no socket family but AF_UNIX.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+
+# File system: read-only system, no homes, private /tmp and /dev, and /run hidden (a Unix path socket is a file).
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+TemporaryFileSystem=/run /srv /mnt /media
+
+# Privilege.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+ProtectProc=invisible
+ProcSubset=pid
+PrivateIPC=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+# Resources and lifetime: a run is gone RuntimeMaxSec after it starts, whatever it does with its signals.
+MemoryMax=256M
+MemorySwapMax=0
+TasksMax=64
+RuntimeMaxSec=10
+KillSignal=SIGKILL

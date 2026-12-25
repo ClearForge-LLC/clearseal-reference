@@ -136,6 +136,43 @@ jobs:
   # CSR-WO-2019a (the architect's ruling on PR #139, item 4): the release recipe digests the same on ubuntu and
   # Windows. Each test leg runs the recipe and uploads its digest and listing; this job fails unless the two
   # digests are equal, and prints the listings' difference when they are not.
+  # CSR-WO-3002 part B: the per-process cage fixture on a real service manager, on this runner only (never a build host).
+  # Installs the two shipped units verbatim as root, the socket's one per-host value (SocketUser, the runner's user) as a
+  # drop-in, the program and an interpreter at the fixed path the unit runs, and beside them the same program behind
+  # the same socket shape with the cage off (no sandbox, the runner's user), for the red-proofs. The user-namespace
+  # restriction is turned off first, so the red-proof of that reach shows the host allowing it.
+  cage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: systemctl --version | head -1
+      - run: |
+          set -eu
+          sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo -n install -d -m 0755 -o root -g root /usr/local/libexec/clearseal-cage /etc/systemd/system/clearseal-cage.socket.d
+          sudo -n install -m 0755 -o root -g root "$(command -v node)" /usr/local/libexec/clearseal-cage/node
+          sudo -n install -m 0644 -o root -g root packages/host-linux/test/cage/program.ts /usr/local/libexec/clearseal-cage/program.ts
+          sudo -n install -m 0644 -o root -g root packages/host-linux/cage/clearseal-cage.socket /etc/systemd/system/clearseal-cage.socket
+          sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage@.service" "/etc/systemd/system/clearseal-cage@.service"
+          printf '[Socket]\nSocketUser=%s\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage.socket.d/user.conf >/dev/null
+          printf '[Socket]\nListenStream=/run/clearseal-cage-open.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage-open.socket >/dev/null
+          { printf '[Service]\nUser=%s\n' "$(id -un)"; grep -E '^(ExecStart|StandardInput|StandardOutput|StandardError)=' "packages/host-linux/cage/clearseal-cage@.service"; } | sudo -n tee "/etc/systemd/system/clearseal-cage-open@.service" >/dev/null
+          sudo -n systemctl daemon-reload
+          sudo -n systemctl start clearseal-cage.socket clearseal-cage-open.socket
+          ls -l /run/clearseal-cage.sock /run/clearseal-cage-open.sock
+      - run: env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/cage-real.test.ts node scripts/test.mjs packages/host-linux/test/cage-real.test.ts
+      - if: always()
+        run: sudo -n journalctl --no-pager -o short-monotonic -u 'clearseal-cage*' | tail -n 300
+
   release-recipe:
     needs: test
     runs-on: ubuntu-latest
