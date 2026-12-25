@@ -12,11 +12,13 @@
   { "id": "tasks-max", "directive": "TasksMax=64", "limit": ["pids.max", "not 64"] },
   { "id": "runtime-max", "directive": "RuntimeMaxSec=10", "lifetime": "outlives" },
   { "id": "kill-signal", "directive": "KillSignal=SIGKILL", "lifetime": "outlives" },
-  { "id": "io-uring-filter", "directive": "SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd", "reach": ["uring_setup", "uring_inet", "uring_vsock", "vsock_host"] },
+  { "id": "syscall-filter", "directive": "SystemCallFilter=@system-service", "reach": ["ptrace_traceme"] },
+  { "id": "io-uring-filter", "directive": "SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd", "reach": ["uring_setup", "uring_inet", "uring_vsock", "vsock_host", "add_key", "userfaultfd"] },
   { "id": "cgroup-strict", "directive": "ProtectControlGroups=strict", "reach": ["cgroup_writable"] },
   { "id": "pty-hidden", "directive": "InaccessiblePaths=/dev/ptmx /dev/pts", "reach": ["pty_alloc"] },
   { "id": "private-tmp-disconnected", "directive": "PrivateTmp=disconnected", "replace": "PrivateTmp=yes", "fill": true },
   { "id": "collect-mode", "directive": "CollectMode=inactive-or-failed", "collect": true },
   { "id": "cpu-weight", "directive": "CPUWeight=20", "limit": ["cpu.weight", "100"] },
-  { "id": "cpu-quota", "directive": "CPUQuota=50%", "spin": true }
+  { "id": "cpu-quota", "directive": "CPUQuota=50%", "spin": true },
+  { "id": "restrict-namespaces", "directive": "RestrictNamespaces=yes", "reach": ["new_userns"] }
 ]

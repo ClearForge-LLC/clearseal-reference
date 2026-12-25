@@ -3,14 +3,14 @@
 // The kernel's side, the cage itself, is cage-real.test.ts, which runs only where the CI job installed the units.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeReadBack, judgeSocket, judgeUnits, preflight, readFrame, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeReadBack, judgeSocket, judgeUnits, preflight, readFrame, UNITS, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import type { ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -22,8 +22,87 @@ const unit = (over: Partial<UnitFacts> = {}): UnitFacts => ({ name: "clearseal-c
 const DROP_IN = "[Socket]\nSocketUser=node\n";
 const units = (u: UnitFacts[], dropIn: string = DROP_IN): string[] => judgeUnits(u, (n) => `/etc/systemd/system/${n}`, "node", dropIn);
 const frame = (o: unknown): Buffer => Buffer.from(`${JSON.stringify(o)}\n`);
+/** Every directive line of each shipped unit, by section, sorted: a line added, deleted or changed is a change here
+ *  too, so no directive can leave the cage with every test green (the CI job and the client both read the shipped files,
+ *  so they change with them). */
+const PINNED: Record<string, string[]> = {
+  "clearseal-cage.socket": [
+    "[Socket] Accept=yes",
+    "[Socket] ListenStream=/run/clearseal-cage.sock",
+    "[Socket] MaxConnections=8",
+    "[Socket] RemoveOnStop=yes",
+    "[Socket] SocketMode=0600",
+    "[Unit] Description=ClearSeal per-process cage fixture: one caged run per connection (CSR-WO-3002)",
+  ],
+  "clearseal-cage@.service": [
+    "[Service] AmbientCapabilities=",
+    "[Service] BindReadOnlyPaths=/usr/local/libexec/clearseal-cage",
+    "[Service] CPUQuota=50%",
+    "[Service] CPUWeight=20",
+    "[Service] CapabilityBoundingSet=",
+    "[Service] DynamicUser=yes",
+    "[Service] ExecStart=/usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
+    "[Service] IPAddressDeny=any",
+    "[Service] InaccessiblePaths=/dev/ptmx /dev/pts",
+    "[Service] KillSignal=SIGKILL",
+    "[Service] LimitCORE=0",
+    "[Service] LockPersonality=yes",
+    "[Service] MemoryMax=256M",
+    "[Service] MemorySwapMax=0",
+    "[Service] NoNewPrivileges=yes",
+    "[Service] PrivateDevices=yes",
+    "[Service] PrivateIPC=yes",
+    "[Service] PrivateNetwork=yes",
+    "[Service] PrivatePIDs=yes",
+    "[Service] PrivateTmp=disconnected",
+    "[Service] PrivateUsers=yes",
+    "[Service] ProcSubset=pid",
+    "[Service] ProtectClock=yes",
+    "[Service] ProtectControlGroups=strict",
+    "[Service] ProtectHome=yes",
+    "[Service] ProtectHostname=yes",
+    "[Service] ProtectKernelLogs=yes",
+    "[Service] ProtectKernelModules=yes",
+    "[Service] ProtectKernelTunables=yes",
+    "[Service] ProtectProc=invisible",
+    "[Service] ProtectSystem=strict",
+    "[Service] RestrictAddressFamilies=AF_UNIX",
+    "[Service] RestrictNamespaces=yes",
+    "[Service] RestrictRealtime=yes",
+    "[Service] RestrictSUIDSGID=yes",
+    "[Service] RuntimeMaxSec=10",
+    "[Service] StandardError=null",
+    "[Service] StandardInput=socket",
+    "[Service] StandardOutput=socket",
+    "[Service] SystemCallArchitectures=native",
+    "[Service] SystemCallErrorNumber=EPERM",
+    "[Service] SystemCallFilter=@system-service",
+    "[Service] SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd",
+    "[Service] TasksMax=64",
+    "[Service] TemporaryFileSystem=/etc:ro /var /opt:ro /usr/local:ro /boot:ro /dev/shm /dev/mqueue",
+    "[Service] TemporaryFileSystem=/run /srv /mnt /media",
+    "[Service] UMask=0077",
+    "[Unit] CollectMode=inactive-or-failed",
+    "[Unit] Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)",
+  ],
+};
+/** A unit file's directive lines, by section, sorted. Comments and blank lines are not directives. */
+const directives = (text: string): string[] => {
+  let section = "";
+  const out: string[] = [];
+  for (const l of text.split(/\r?\n/)) {
+    if (l === "" || l.startsWith("#")) continue;
+    if (l.startsWith("[")) section = l;
+    else out.push(`${section} ${l}`);
+  }
+  return out.sort();
+};
 
 void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () => {
+  void it("the shipped units hold exactly the pinned directives, each in its section", () => {
+    for (const u of UNITS) assert.deepEqual(directives(readFileSync(u.shipped, "utf8")), PINNED[u.name], `${u.name}'s directives`);
+  });
+
   void it("CAGE-1: a socket that is absent, not a socket, another user's, not mode 600, or in a directory others write is refused by name", () => {
     assert.deepEqual(judgeSocket(OWN_SOCKET, NODE_UID), []);
     assert.match(judgeSocket({ socket: "absent", dir: ROOT_DIR }, NODE_UID).join(), /is absent: clearseal-cage\.socket is not installed or not started/);

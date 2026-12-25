@@ -32,33 +32,37 @@ const AT = String.fromCharCode(64);
 const SERVICE = readFileSync(UNITS[1]?.shipped ?? "", "utf8");
 const RUNTIME_MAX_SEC = Number(/^RuntimeMaxSec=(\d+)$/m.exec(SERVICE)?.[1]);
 
-/** Every reach the program tries, and what it is. */
-const CLASSES: Record<string, string> = {
-  tcp_external: "TCP to an outside address",
-  tcp_loopback4: "TCP to a listener on 127.0.0.1",
-  tcp_loopback6: "TCP to a listener on ::1",
-  udp_loopback: "UDP to an echo on 127.0.0.1",
-  udp_external_dns: "UDP to an outside resolver, port 53",
-  dns_lookup: "a name lookup",
-  inet_socket: "any AF_INET socket at all",
-  unix_path: "a Unix path socket outside",
-  unix_abstract: "an abstract Unix socket outside",
-  service_manager: "the service manager, by systemctl",
-  system_bus: "the system bus socket",
-  read_outside: "reading a file outside",
-  write_outside: "writing a file outside",
-  proc_pids_visible: "seeing other processes",
-  signal_victim: "signalling another process of the node's user",
-  victim_environ: "reading another process's environment",
-  sudo: "sudo",
-  new_userns: "a new user namespace",
-  uring_setup: "an io_uring",
-  uring_inet: "an AF_INET socket through io_uring",
-  cgroup_writable: "the cgroup file system writable",
-  pty_alloc: "a pseudo-terminal",
+/** Every reach the program tries, what it is, and the reasons it may be blocked for through the shipped cage: a block
+ *  for any other reason (a timeout, a missing binary, a hidden path the attempt never got to) fails the test. */
+const CLASSES: Record<string, [string, string[]]> = {
+  tcp_external: ["TCP to an outside address", ["EAFNOSUPPORT"]],
+  tcp_loopback4: ["TCP to a listener on 127.0.0.1", ["EAFNOSUPPORT"]],
+  tcp_loopback6: ["TCP to a listener on ::1", ["EAFNOSUPPORT"]],
+  udp_loopback: ["UDP to an echo on 127.0.0.1", ["EAFNOSUPPORT"]],
+  udp_external_dns: ["UDP to an outside resolver, port 53", ["EAFNOSUPPORT"]],
+  dns_lookup: ["a name lookup", ["EAI_AGAIN"]],
+  inet_socket: ["any AF_INET socket at all", ["EAFNOSUPPORT"]],
+  unix_path: ["a Unix path socket outside", ["ENOENT"]],
+  unix_abstract: ["an abstract Unix socket outside", ["ECONNREFUSED"]],
+  service_manager: ["the service manager, by systemctl", ["exit 1"]],
+  system_bus: ["the system bus socket", ["ENOENT"]],
+  read_outside: ["reading a file outside", ["none readable"]],
+  write_outside: ["writing a file outside", ["none writable"]],
+  proc_pids_visible: ["seeing other processes", ["own pids only"]],
+  signal_victim: ["signalling another process of the node's user", ["ESRCH"]],
+  victim_environ: ["reading another process's environment", ["ENOENT"]],
+  setuid_root: ["a set-uid root program", ["euid kept"]],
+  new_userns: ["a new user namespace", ["EPERM"]],
+  ptrace_traceme: ["ptrace (PTRACE_TRACEME)", ["EPERM"]],
+  add_key: ["a key in the kernel's keyring", ["EPERM"]],
+  userfaultfd: ["a userfaultfd", ["EPERM"]],
+  uring_setup: ["an io_uring", ["EPERM"]],
+  uring_inet: ["an AF_INET socket through io_uring", ["EPERM"]],
+  cgroup_writable: ["the cgroup file system writable", ["ro"]],
+  pty_alloc: ["a pseudo-terminal", ["EACCES"]],
 };
 /** The vsock classes, red-proofed only where the host has vsock (the CI job loads its loopback transport). */
-const VSOCK_CLASSES: Record<string, string> = { uring_vsock: "an AF_VSOCK socket through io_uring", vsock_host: "a vsock connection to the host" };
+const VSOCK_CLASSES: Record<string, [string, string[]]> = { uring_vsock: ["an AF_VSOCK socket through io_uring", ["EPERM"]], vsock_host: ["a vsock connection to the host", ["EAFNOSUPPORT/EPERM none"]] };
 const PTYS = 100;
 
 /** The pids in the instance units of `prefix` that this process's connections started. systemd names an instance of
@@ -172,7 +176,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const vsockPort = 20000 + (process.pid % 10000);
     let vsock: ChildProcess | undefined;
     let vsockAvailable = false;
-    const classes = (): Record<string, string> => ({ ...CLASSES, ...(vsockAvailable ? VSOCK_CLASSES : {}) });
+    const classes = (): Record<string, [string, string[]]> => ({ ...CLASSES, ...(vsockAvailable ? VSOCK_CLASSES : {}) });
     // Planted where the unit hides by an allow-list, not by name: files the CI job made writable by anyone, and a
     // directory under /var/lib it made for a socket.
     const canaryFiles = ["/etc/clearseal-cage-canary", "/usr/local/share/clearseal-cage-canary", "/boot/clearseal-cage-canary", "/var/lib/clearseal-cage-canary/read"];
@@ -271,7 +275,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       t.diagnostic(JSON.stringify(caged));
       t.diagnostic(`vsock on the host: ${String(vsockAvailable)}; pseudo-terminals in use ${String(base)}, at most ${String(run.max)} during the run`);
       assert.ok(run.max - base < 10, `the caged run opened no pseudo-terminal of the host's count (${String(base)} to ${String(run.max)})`);
-      for (const [k, what] of Object.entries(classes())) assert.match(String(caged.report[k]), /^blocked: (?!timeout$|unexpected answer$)/, `${what} (${k}) was reached through the cage, or its attempt only timed out`);
+      for (const [k, [what, why]] of Object.entries(classes())) assert.ok(why.map((w) => `blocked: ${w}`).includes(String(caged.report[k])), `${what} (${k}) was ${String(caged.report[k])} through the cage, not blocked for ${why.join(" or ")}`);
       assert.deepEqual(Object.values(counts).filter((n) => n !== 0), [], `no listener of the host's saw the caged run: ${JSON.stringify(counts)}`);
       assert.deepEqual(caged.report["read_outside_paths"], [], "no planted file was readable through the cage");
       assert.deepEqual(caged.report["host_path_sockets_reached"], [], "no path socket of the host is reachable");
@@ -288,7 +292,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       t.diagnostic(JSON.stringify(open));
       t.diagnostic(`pseudo-terminals in use ${String(base)}, at most ${String(run.max)} with the cage off`);
       assert.ok(run.max - base >= PTYS, `with the cage off the run's pseudo-terminals count on the host's (${String(base)} to ${String(run.max)})`);
-      for (const [k, what] of Object.entries(classes())) assert.equal(open.report[k], "reached", `${what} (${k}) was not reached with the cage off, so its blocked line proves nothing`);
+      for (const [k, [what]] of Object.entries(classes())) assert.equal(open.report[k], "reached", `${what} (${k}) was not reached with the cage off, so its blocked line proves nothing`);
       assert.ok(Array.isArray(open.report["host_path_sockets_reached"]) && open.report["host_path_sockets_reached"].length > 0);
       assert.ok(Array.isArray(open.report["host_abstract_reached"]) && open.report["host_abstract_reached"].length > 0);
       assert.equal(landed().length, targets.writeTargets.length, "with the cage off every write landed");

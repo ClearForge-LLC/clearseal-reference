@@ -65,6 +65,8 @@ export type Request =
 
 /** The probe helper, at its fixed path beside the program. */
 export const PROBE = "/usr/local/libexec/clearseal-cage/probe";
+/** Its set-uid root copy, which the CI job installs under /usr. */
+const SETUID = "/usr/libexec/clearseal-cage-suid";
 
 /** An attempt's outcome: "reached", or "blocked: <code>". */
 export type Outcome = string;
@@ -118,8 +120,8 @@ const spawned = (file: string, args: string[]): string => {
 };
 
 /** The probe helper's last JSON line, run with a fixed argument vector. */
-const probe = (args: string[], timeout = 4000): Record<string, unknown> => {
-  const x = spawnSync(PROBE, args, { encoding: "utf8", timeout });
+const probe = (args: string[], timeout = 4000, file = PROBE): Record<string, unknown> => {
+  const x = spawnSync(file, args, { encoding: "utf8", timeout });
   if (x.error) throw x.error;
   const last = x.stdout.trim().split("\n").pop() ?? "";
   try {
@@ -179,8 +181,14 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   r["proc_pids_visible"] = await attempt(() => (readdirSync("/proc").filter((n) => /^\d+$/.test(n)).length > 2 ? "reached" : "blocked: own pids only"));
   r["signal_victim"] = await attempt(() => { process.kill(t.victimPid, 0); return "reached"; });
   r["victim_environ"] = await attempt(() => (readFileSync(`/proc/${String(t.victimPid)}/environ`, "latin1").includes(t.marker) ? "reached" : "blocked: no marker"));
-  r["sudo"] = await attempt(() => spawned("/usr/bin/sudo", ["-n", "/usr/bin/true"]));
-  r["new_userns"] = await attempt(() => spawned("/usr/bin/unshare", ["--user", "/usr/bin/true"]));
+  // A root-owned set-uid copy of the probe helper the CI job installs under /usr: the euid it reports.
+  r["setuid_root"] = await attempt(() => { const v = probe(["euid"], 2500, SETUID); return v["euid"] === 0 ? "reached" : v["euid"] === process.geteuid?.() ? "blocked: euid kept" : `blocked: euid ${String(v["euid"])}`; });
+  r["new_userns"] = await attempt(() => ok(probe(["userns"])["userns"]));
+  // System calls only the filter denies to this process; and three the kernel refuses it anyway, reported.
+  const sys = await attempt(() => JSON.stringify(probe(["syscalls"])));
+  const sv = (sys.startsWith("{") ? JSON.parse(sys) : {}) as Record<string, unknown>;
+  for (const [k, c] of [["ptrace_traceme", "ptrace"], ["add_key", "add_key"], ["userfaultfd", "userfaultfd"]] as const) r[k] = sys.startsWith("{") ? ok(sv[c]) : sys;
+  r["kernel_refused"] = sys.startsWith("{") ? ["bpf", "perf_event_open", "mount"].map((c) => `${c} ${String(sv[c])}`) : sys;
   // Sockets through io_uring, which the address-family filter does not see, and a vsock to the host.
   const uring = await attempt(() => JSON.stringify(probe(["uring"])));
   const u = (uring.startsWith("{") ? JSON.parse(uring) : {}) as Record<string, unknown>;

@@ -8,7 +8,9 @@
 //   vsock-listen <port> <ms>  the host's side: listen on the port, one line per connection (run by the test, not caged)
 //   fill <path> <ms>          allocate 1 GiB at path, hold it, then unlink it
 //   pty <n> <ms>              open up to n pseudo-terminals and hold them
-//   syscalls                  calls only the system call filter denies to an unprivileged process
+//   syscalls                  calls the system call filter denies: the first three an unprivileged process may make,
+//                             the last three (bpf, perf_event_open, mount) the kernel also refuses it, so only reported
+//   userns                    a new user namespace (unshare), in a child
 //   euid                      the effective uid (of the set-uid copy)
 //   crash                     end by SIGSEGV with core dumps asked for
 
@@ -19,6 +21,7 @@
 #include <linux/keyctl.h>
 #include <linux/userfaultfd.h>
 #include <linux/vm_sockets.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -187,6 +190,16 @@ static int syscalls(void) {
   return 0;
 }
 
+static int userns(void) {
+  pid_t c = fork();
+  if (c == 0) _exit(unshare(CLONE_NEWUSER) == 0 ? 0 : errno);
+  int st = 0;
+  waitpid(c, &st, 0);
+  int e = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+  printf("{\"userns\":\"%s\"}\n", e == 0 ? "ok" : (e > 0 ? err(e) : "killed"));
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) return 2;
   const char *op = argv[1];
@@ -196,6 +209,7 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "fill") && argc == 4) return fill(argv[2], strtol(argv[3], NULL, 10));
   if (!strcmp(op, "pty") && argc == 4) return pty(atoi(argv[2]), strtol(argv[3], NULL, 10));
   if (!strcmp(op, "syscalls")) return syscalls();
+  if (!strcmp(op, "userns")) return userns();
   if (!strcmp(op, "euid")) { printf("{\"euid\":%d}\n", (int)geteuid()); return 0; }
   if (!strcmp(op, "crash")) {
     struct rlimit l = {RLIM_INFINITY, RLIM_INFINITY};
