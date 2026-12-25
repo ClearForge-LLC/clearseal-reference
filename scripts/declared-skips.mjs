@@ -150,6 +150,28 @@ export const DECLARED_SKIPS = Object.freeze({
       "the node's journal carries every row as its log holds it, and its checkpoints verify the log (AU-28, AU-29)",
     ),
   ),
+  "packages/host-linux/test/cage-real.test.ts": groups(
+    group(
+      () => process.env["CLEARSEAL_CAGE"] !== "1" || process.platform !== "linux",
+      "every reach is blocked through the cage, the run's read-back shows the cage, and nothing it wrote landed",
+      "with the cage off the same program reaches every class, and the client's read-back check refuses the run",
+      "a run that ignores its hang-up, its termination and its own session is gone by RuntimeMaxSec, measured",
+      "with the cage off the same run outlives that bound",
+      "each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through",
+      "each directive that alone holds a limit or the lifetime, deleted from the unit, lets that one go",
+      "a run cannot fill the host's disk through its /tmp or /var/tmp: its pages are its own, bounded by its memory",
+      "a run's CPU is held to its quota, measured",
+      "each change to the cage or to what it needs of the host is refused: drop-ins, a runtime property, another unit on the socket's path, a static account or group, the CI-only set-uid copy, a loaded TIPC module",
+      "a host that gives huge pages is refused; straight to the socket, a run's huge-page mapping is measured on the host",
+      "concurrent runs share one dynamic uid, not the node's, and no more than four run at once, measured",
+      "byte-range locks a run holds, through the unit with and without its descriptor limit, measured on the host",
+      "classic socket filters two runs hold, and a seccomp filter outside both, with and without the descriptor limit, measured",
+      "data a run queues unread in its Unix socket buffers, measured on the host",
+      "a family module the runner does not turn off: unloaded, then a caged socketpair for its family, measured",
+      "a lone static group of the dynamic user's name: what systemd runs a run as, measured",
+      "a piped core_pattern is refused before any run; under one a caged crash does reach a helper on the host; then the pattern is set to one that is not a pipe",
+    ),
+  ),
   "packages/host-linux/test/hidepid-real.test.ts": groups(
     group(
       () => process.env["CLEARSEAL_HIDEPID"] !== "1",

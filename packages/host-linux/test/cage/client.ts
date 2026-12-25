@@ -1,0 +1,477 @@
+// CSR-WO-3002 part B: the node's side of the per-process cage fixture. The node holds no grant and no polkit rule: it
+// connects to the socket systemd listens on for clearseal-cage.socket, and each connection is one caged run of the
+// fixed program (program.ts) under clearseal-cage@.service. Nothing here sets a cage setting: they are all in the two
+// shipped unit files (packages/host-linux/cage/), and the client refuses to use a cage whose installed units are not
+// those files byte for byte, or that a drop-in changes.
+//
+// This file is test code, under the package's top-level test/ (FEEDBACK §1.1): it needs node:net, node:fs and a fixed
+// call to systemctl, which an edition may not import, and the fixture is a test fixture, never served. Its controls are
+// a test-code control of the deletion runner (scripts/control-deletion.mjs, TEST_CODE_CONTROLS), each a small exported
+// function a row's stub deletes:
+// - CAGE-1 judgeSocket: the socket is a socket, the node's own, mode 0600, in a directory only root writes;
+// - CAGE-2 judgeUnits: the installed units are the shipped files and nothing overrides or extends the service;
+// - CAGE-3 readFrame: a run's result is its completion frame and nothing else; a close without one is a refusal;
+// - CAGE-4 exchange's cap and CAGE-5 its timeout: at most CAP_BYTES back, within TIMEOUT_MS;
+// - CAGE-6 judgeReadBack: the run's own read-back shows the cage (its own namespaces, NoNewPrivs, a seccomp filter, no
+//   capabilities, a uid not the node's), each field matched to a strict pattern before any is judged;
+// - CAGE-7 judgeControllers: the host enforces the unit's limits (the memory, pids and cpu controllers);
+// - CAGE-8 judgeSocketUnit: the socket on the path is clearseal-cage.socket's, active, listening, one run a connection;
+// - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, env, the interpreter, the program
+//   and systemctl is root's, and no directory on the way is writable by others;
+// - CAGE-10 judgeInterpreter: the installed interpreter is byte for byte the executable running this client (its
+//   /proc/self/exe, the file the kernel runs, not a path name);
+// - CAGE-11 judgeSkeleton: the run's root (the unit's RootDirectory) holds only empty directories only root writes;
+// - CAGE-12 judgeCorePattern: the host's core_pattern is a file template, not a pipe or a socket (a crash in a run
+//   would otherwise reach a program on the host, outside the run's limits and lifetime, fed the run's memory:
+//   LimitCORE=0 does not stop it);
+// - CAGE-13 judgeArch: the host is x86-64, the one architecture the cage is measured on;
+// - CAGE-14 judgeSystemd: the service manager is systemd 259 or later, the release measured (an older one ignores
+//   directives it does not know, with a warning, and loads the unit all the same);
+// - CAGE-15 judgeHugePages: the host has no huge pages to give, reserved or surplus (a mapping of them needs no file
+//   system, and MemoryMax does not bound them);
+// - CAGE-16 judgeAccount: the host has no static account or group of the dynamic user's name (systemd would run
+//   every run as it);
+// - CAGE-17 judgeCiOnly: the host has no set-uid copy of the CI job's probe helper (the job's other units, the open and
+//   minus ones, are not checked: the job keeps them installed while every test runs);
+// - CAGE-19 judgeTipc: the host has no TIPC protocol module loaded (a run's socketpair(2) would get TIPC sockets).
+// Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
+// is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
+
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
+import { connect } from "node:net";
+import { userInfo } from "node:os";
+import { fileURLToPath } from "node:url";
+import process from "node:process";
+
+import { NAMESPACES, SETUID, type Namespace, type ReadBack, type Request } from "./program.ts";
+
+/** Where systemd listens for the cage (clearseal-cage.socket's ListenStream). */
+export const CAGE_SOCKET = "/run/clearseal-cage.sock";
+/** The shipped units, and where they are installed. */
+export const UNITS = Object.freeze([
+  Object.freeze({ name: "clearseal-cage.socket", shipped: fileURLToPath(new URL("../../cage/clearseal-cage.socket", import.meta.url)), installed: "/etc/systemd/system/clearseal-cage.socket" }),
+  Object.freeze({ name: "clearseal-cage@.service", shipped: fileURLToPath(new URL("../../cage/clearseal-cage@.service", import.meta.url)), installed: "/etc/systemd/system/clearseal-cage@.service" }),
+]);
+/** The unit's one program (its ExecStart's script), and where it is installed. */
+export const PROGRAM = Object.freeze({ shipped: fileURLToPath(new URL("./program.ts", import.meta.url)), installed: "/usr/local/libexec/clearseal-cage/program.ts" });
+/** The most a run may send back, and how long it may take. The unit's RuntimeMaxSec is 10 s. */
+export const CAP_BYTES = 1 << 20;
+export const TIMEOUT_MS = 15_000;
+
+/** The longest a refusal's message may be. */
+export const REFUSAL_MAX = 4096;
+export class CageRefusal extends Error {
+  override readonly name = "CageRefusal";
+  constructor(message: string) {
+    super(message.length > REFUSAL_MAX ? `${message.slice(0, REFUSAL_MAX - 12)} (cut short)` : message);
+  }
+}
+/** Text read from the host, quoted (control characters escaped) and at most 120 characters. */
+const shown = (v: string): string => JSON.stringify(v.length > 120 ? `${v.slice(0, 120)}...` : v);
+
+/** A socket's identity as lstat gives it, and its directory's. */
+export interface SocketFacts {
+  socket: Pick<Stats, "uid" | "mode"> & { isSocket: boolean } | "absent";
+  dir: Pick<Stats, "uid" | "mode"> & { isDirectory: boolean };
+}
+
+/** CAGE-1: the node's own socket, and nobody else's. Returns what is wrong; empty means it holds. */
+export function judgeSocket(facts: SocketFacts, uid: number): string[] {
+  const out: string[] = [];
+  if (facts.socket === "absent") return [`the cage's socket ${CAGE_SOCKET} is absent: clearseal-cage.socket is not installed or not started`];
+  if (!facts.socket.isSocket) out.push(`${CAGE_SOCKET} is not a socket`);
+  if (facts.socket.uid !== uid) out.push(`${CAGE_SOCKET} is owned by uid ${String(facts.socket.uid)}, not the node's (${String(uid)}): the socket unit's SocketUser drop-in is missing or names another user`);
+  if ((facts.socket.mode & 0o777) !== 0o600) out.push(`${CAGE_SOCKET} has mode ${(facts.socket.mode & 0o777).toString(8)}, not 600`);
+  if (!facts.dir.isDirectory || facts.dir.uid !== 0 || (facts.dir.mode & 0o022) !== 0) out.push(`the socket's directory is not a directory only root may write`);
+  return out;
+}
+
+/** What systemd says it loaded for each unit: `systemctl show -p FragmentPath,DropInPaths,LoadState`. */
+export interface UnitFacts {
+  name: string;
+  installedText: string; // "absent" when not installed
+  shippedText: string;
+  fragmentPath: string;
+  dropInPaths: string;
+  loadState: string;
+  needDaemonReload: string;
+}
+
+/** An installed file the cage runs (the interpreter, the program, their directory), as lstat gives it. */
+export interface InstalledFile { path: string; isLink: boolean; uid: number; mode: number }
+
+/** The socket unit may carry exactly one drop-in, the install's SocketUser=. */
+const SOCKET_DROP_IN = "/etc/systemd/system/clearseal-cage.socket.d/user.conf";
+
+/** CAGE-2: the installed units are the shipped files, loaded from where they were installed, and nothing else changes
+ *  them. Returns what is wrong; empty means it holds. */
+export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: string) => string, user: string, socketDropIn: string, files: readonly InstalledFile[] = []): string[] {
+  const out: string[] = [];
+  for (const u of units) {
+    if (u.installedText === "absent") { out.push(`${u.name} is not installed (expected at ${installedPath(u.name)})`); continue; }
+    if (u.installedText !== u.shippedText) out.push(`the installed ${u.name} differs from the shipped file: the cage's settings are the shipped ones only`);
+    if (u.loadState !== "loaded") out.push(`${u.name} is not loaded (LoadState=${shown(u.loadState)})`);
+    if (u.needDaemonReload !== "no") out.push(`${u.name} changed on disk since the service manager loaded it (NeedDaemonReload=${shown(u.needDaemonReload)})`);
+    if (u.fragmentPath !== installedPath(u.name)) out.push(`${u.name} is loaded from ${u.fragmentPath === "" ? "nowhere" : shown(u.fragmentPath)}, not ${installedPath(u.name)}`);
+    const dropIns = u.dropInPaths.split(/\s+/).filter((p) => p !== "");
+    const allowed = u.name.endsWith(".socket") ? [SOCKET_DROP_IN] : [];
+    for (const p of dropIns) if (!allowed.includes(p)) out.push(`${u.name} has a drop-in, ${shown(p)}: nothing may change the cage's settings`);
+  }
+  for (const f of files) if (f.isLink || f.uid !== 0 || (f.mode & 0o022) !== 0) out.push(`${f.path} is not root's alone (a link, another owner, or writable by others)`);
+  if (socketDropIn !== `[Socket]\nSocketUser=${user}\n`) out.push(`the socket's drop-in ${SOCKET_DROP_IN} is not exactly SocketUser=${user}`);
+  return out;
+}
+
+/** CAGE-7: the cgroup controllers the unit's limits need, which the host must enforce. */
+export const CONTROLLERS = Object.freeze(["memory", "pids", "cpu"]);
+/** CAGE-7: the host's cgroup.controllers holds every controller the unit's limits need, and the host accounts swap
+ *  (system.slice has a memory.swap.max: without it MemorySwapMax does nothing). Returns what is wrong. */
+export function judgeControllers(text: string, swapAccounted: boolean): string[] {
+  const have = text.trim().split(/\s+/);
+  const missing = CONTROLLERS.filter((c) => !have.includes(c));
+  const out = missing.length === 0 ? [] : [`the host's cgroup has no ${missing.join(", ")} controller: the unit's MemoryMax, MemorySwapMax, TasksMax and CPUQuota would do nothing`];
+  if (!swapAccounted) out.push("the host does not account swap (no memory.swap.max): the unit's MemorySwapMax would do nothing");
+  return out;
+}
+
+/** What systemd says of clearseal-cage.socket: `systemctl show -p ActiveState,SubState,Listen,Accept`. */
+export interface SocketUnitFacts { activeState: string; subState: string; listen: string; accept: string; listeners: number }
+/** CAGE-8: the socket on CAGE_SOCKET is clearseal-cage.socket's own, listening, one run a connection. Returns what is
+ *  wrong; empty means it holds. */
+export function judgeSocketUnit(f: SocketUnitFacts): string[] {
+  const out: string[] = [];
+  if (f.activeState !== "active" || f.subState !== "listening") out.push(`clearseal-cage.socket is not active and listening (${shown(f.activeState)}, ${shown(f.subState)}): what listens on ${CAGE_SOCKET} is not the cage`);
+  if (f.listen !== `${CAGE_SOCKET} (Stream)`) out.push(`clearseal-cage.socket does not listen on exactly ${CAGE_SOCKET} (Listen=${shown(f.listen)})`);
+  if (f.accept !== "yes") out.push(`clearseal-cage.socket does not start one run a connection (Accept=${shown(f.accept)})`);
+  if (f.listeners !== 1) out.push(`${String(f.listeners)} sockets listen on ${CAGE_SOCKET}, not one: another unit may have taken the path over`);
+  return out;
+}
+
+/** CAGE-9: every path the kernel visits on the way to a file the cage depends on is root's, and none but a link is
+ *  writable by group or others (a link's own mode is meaningless). Returns what is wrong; empty means it holds. */
+export function judgeTrust(visited: readonly InstalledFile[]): string[] {
+  const out: string[] = [];
+  for (const f of visited) if (f.uid !== 0 || (!f.isLink && (f.mode & 0o022) !== 0)) out.push(`${shown(f.path)} is ${f.uid < 0 ? "absent" : "not root's alone (another owner, or writable by others)"}: the cage depends on it`);
+  return out;
+}
+
+/** One huge-page size of the host's (a directory of /sys/kernel/mm/hugepages) and its two counts as read. */
+export interface HugePageSize { name: string; nr: string; overcommit: string }
+/** CAGE-15: every huge-page size has nr_hugepages and nr_overcommit_hugepages 0; "unreadable" when the sizes cannot be
+ *  listed. With no sizes directory (`absent`: /proc/filesystems as read), the host passes only if its kernel lists no
+ *  hugetlbfs: a node whose view hides /sys/kernel must not pass a host that has huge pages. */
+export function judgeHugePages(sizes: HugePageSize[] | "unreadable" | { absent: string }): string[] {
+  if (!Array.isArray(sizes) && sizes !== "unreadable") sizes = /^nodev\s/m.test(sizes.absent) && !/\shugetlbfs$/m.test(sizes.absent) ? [] : "unreadable";
+  if (sizes === "unreadable") return ["the host's huge-page sizes cannot be read: huge pages a run could take outside its memory limit cannot be ruled out"];
+  return sizes.flatMap((z) => (["nr", "overcommit"] as const).filter((k) => !/^0\n?$/.test(z[k])).map((k) => `the host gives huge pages of ${shown(z.name)} (${k === "nr" ? "nr_hugepages" : "nr_overcommit_hugepages"} ${shown(z[k].trim())}): a run could take them outside its memory limit; set it to 0`));
+}
+
+/** The dynamic user's name: the unit's name before the "@" (systemd's rule without User=). */
+export const DYNAMIC_USER = "clearseal-cage";
+/** systemd's range for dynamic users. */
+const DYNAMIC_UIDS = [61184, 65519] as const;
+/** The host's account entry for a name: getent passwd's line, "none", or "unknown" when the lookup failed. */
+export type Account = { line: string } | "none" | "unknown";
+/** CAGE-16: the host has no account named DYNAMIC_USER, or only the dynamic user itself (while a run holds it). */
+export function judgeAccount(user: Account, group: Account): string[] {
+  const out: string[] = [];
+  for (const [db, a] of [["account", user], ["group", group]] as const) {
+    if (a === "none") continue;
+    if (a === "unknown") { out.push(`the host's ${db} database cannot be read: a static ${db} named ${DYNAMIC_USER} cannot be ruled out`); continue; }
+    const f = a.line.split(":");
+    const id = /^\d+$/.test(f[2] ?? "") ? Number(f[2]) : Number.NaN;
+    // systemd's own entry for a dynamic user, while a run holds it: an id in its range, and (for the account) its name.
+    const dynamic = id >= DYNAMIC_UIDS[0] && id <= DYNAMIC_UIDS[1] && (db === "group" || f[4] === "Dynamic User");
+    // Measured: a static account is what systemd runs every run as; a lone static group makes it start none.
+    if (!dynamic) out.push(`the host has a static ${db} named ${DYNAMIC_USER} (id ${shown(f[2] ?? "")}): ${db === "account" ? "systemd would run every run as it, not as a dynamic user" : "systemd starts no run while the name exists"}`);
+  }
+  return out;
+}
+
+/** CAGE-19: the TIPC protocol module is not loaded on the host. A check here does not stop a later load: blocking
+ *  unused protocol modules is an install requirement for -3001. */
+export function judgeTipc(loaded: boolean | "unreadable"): string[] {
+  if (loaded === "unreadable") return ["the host's protocol list (/proc/net/protocols) cannot be read: a loaded TIPC module cannot be ruled out"];
+  return loaded ? ["the host has the TIPC protocol module loaded (/sys/module/tipc): a run's socketpair(2), which the address-family filter does not see, would get working TIPC sockets; unload it and block it at install"] : [];
+}
+
+/** CAGE-17: the CI job's set-uid probe copy is not on the host (the paths of it that exist). */
+export function judgeCiOnly(present: string[]): string[] {
+  return present.map((p) => `the host has ${shown(p)}, a file of the fixture's CI measurement only (a set-uid root program): remove it`);
+}
+
+/** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
+export function judgeInterpreter(installed: string, running: string): string[] {
+  return installed !== "" && installed === running ? [] : ["the installed interpreter /usr/local/libexec/clearseal-cage/node is absent or not the node running this client"];
+}
+
+/** CAGE-12: the host's kernel.core_pattern (null when it cannot be read) is a file template: the kernel hands a dump
+ *  to a program for a pattern that starts with |, and to a socket for one that starts with @. Returns what is wrong. */
+export function judgeCorePattern(pattern: string | null): string[] {
+  if (pattern === null) return ["the host's kernel.core_pattern cannot be read: a pattern that hands core dumps to a program or a socket cannot be ruled out"];
+  return pattern.startsWith("|") || pattern.startsWith("@") ? ["the host's kernel.core_pattern hands core dumps to a program or a socket: a crash in a run would reach it on the host, outside the cage; set a pattern that is a file template"] : [];
+}
+
+/** The systemd release the cage is measured on, and the oldest it accepts. */
+export const SYSTEMD_MEASURED = 259;
+/** CAGE-14: the service manager's Version (systemctl show --property=Version) is SYSTEMD_MEASURED or later. */
+export function judgeSystemd(version: string): string[] {
+  const major = /^(\d+)(?:[.~-]|$)/.exec(version)?.[1];
+  return major !== undefined && Number(major) >= SYSTEMD_MEASURED ? [] : [`the service manager is systemd ${shown(version)}, not ${String(SYSTEMD_MEASURED)} or later: an older one ignores directives of the unit's it does not know`];
+}
+
+/** CAGE-13: the host is x86-64 (process.arch x64): the unit's restrictions are measured there only, and some are
+ *  partial on other architectures. Returns what is wrong. */
+export function judgeArch(arch: string): string[] {
+  return arch === "x64" ? [] : [`the host's architecture is ${shown(arch)}, not x86-64: the cage is measured on x86-64 only`];
+}
+
+/** The run's root: an empty directory, which the unit's RootDirectory names. */
+export const ROOT_SKELETON = "/usr/local/lib/clearseal-cage-root";
+/** One entry under the root, as lstat gives it; `readable` is false for a directory the node cannot list. */
+export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number; mode: number; readable: boolean }
+/** CAGE-11: the run's root holds directories only root may write (the mount points systemd makes there) and nothing
+ *  else, at any depth: no file, link, socket, FIFO or device, so nothing of the host's is inside but what the unit
+ *  binds there. A directory the node cannot list is refused, since what it holds cannot be seen. Returns what is wrong;
+ *  empty means it holds. */
+export function judgeSkeleton(entries: readonly SkeletonEntry[]): string[] {
+  const out: string[] = [];
+  for (const e of entries) if (!e.isDirectory || e.uid !== 0 || (e.mode & 0o022) !== 0 || !e.readable) out.push(`the run's root ${ROOT_SKELETON} holds ${shown(e.name)}, not a directory only root may write that the node can list: what is in the root is in every run`);
+  return out;
+}
+
+/** Every entry under `dir`, at most `depth` levels down, as lstat gives it. */
+export function skeleton(dir: string, list: (p: string) => string[] = (p) => readdirSync(p), depth = 4, prefix = ""): SkeletonEntry[] {
+  let names: string[];
+  try {
+    names = list(dir);
+  } catch (e) {
+    // An absent root is refused by the path walk; one the node cannot list is refused here.
+    return prefix === "" && (e as NodeJS.ErrnoException).code !== "ENOENT" ? [{ name: ".", isDirectory: true, uid: -1, mode: 0, readable: false }] : [];
+  }
+  return names.flatMap((n): SkeletonEntry[] => {
+    const name = `${prefix}${n}`;
+    const st = lstatSync(`${dir}/${n}`);
+    if (!st.isDirectory()) return [{ name, isDirectory: false, uid: st.uid, mode: st.mode, readable: false }];
+    let readable = true;
+    try { list(`${dir}/${n}`); } catch { readable = false; }
+    const here: SkeletonEntry = { name, isDirectory: true, uid: st.uid, mode: st.mode, readable: readable && depth > 0 };
+    return [here, ...(readable && depth > 0 ? skeleton(`${dir}/${n}`, list, depth - 1, `${name}/`) : [])];
+  });
+}
+
+/** Every path the kernel visits resolving an absolute `path`: each directory, each link (followed as the kernel follows
+ *  it, a `..` after a link going up from where the link led), and the file, as lstat gives them. An absent component
+ *  ends the walk with uid -1. */
+export function visited(path: string, stat: (p: string) => Pick<Stats, "uid" | "mode"> & { isSymbolicLink(): boolean } = lstatSync, readlink: (p: string) => string = readlinkSync): InstalledFile[] {
+  const parts = (p: string): string[] => p.split("/").filter((c) => c !== "" && c !== ".");
+  const out: InstalledFile[] = [];
+  const root = stat("/");
+  out.push({ path: "/", isLink: false, uid: root.uid, mode: root.mode });
+  let todo = parts(path);
+  let real: string[] = [];
+  let links = 0;
+  while (todo.length > 0) {
+    const c = todo.shift() ?? "";
+    if (c === "..") { real.pop(); continue; }
+    const p = `/${[...real, c].join("/")}`;
+    let st: ReturnType<typeof stat>;
+    try {
+      st = stat(p);
+    } catch {
+      out.push({ path: p, isLink: false, uid: -1, mode: 0o777 });
+      return out;
+    }
+    out.push({ path: p, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode });
+    if (!st.isSymbolicLink()) { real.push(c); continue; }
+    if (++links > 16) { out.push({ path: `${p} (more than 16 links)`, isLink: false, uid: -1, mode: 0o777 }); return out; }
+    const target = readlink(p);
+    if (target.startsWith("/")) real = [];
+    todo = [...parts(target), ...todo];
+  }
+  return out;
+}
+
+/** CAGE-3: the result of a run is its completion frame: one JSON line, `done: true`, and nothing after it. */
+export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<string, unknown> } {
+  const text = bytes.toString("utf8");
+  const end = text.indexOf("\n");
+  if (end < 0) throw new CageRefusal(text.length === 0 ? "the run closed without its completion frame: it did not run, or died before it finished" : "the run's completion frame was cut short");
+  if (end !== text.length - 1) throw new CageRefusal("the run sent something after its completion frame");
+  let frame: unknown;
+  try {
+    frame = JSON.parse(text.slice(0, end));
+  } catch {
+    throw new CageRefusal("the run's completion frame is not JSON");
+  }
+  const f = frame as { done?: unknown; readBack?: unknown; report?: unknown } | null;
+  if (f === null || typeof f !== "object" || f.done !== true || typeof f.readBack !== "object" || f.readBack === null || typeof f.report !== "object" || f.report === null) throw new CageRefusal("the run's last line is not a completion frame");
+  return { readBack: f.readBack as ReadBack, report: f.report as Record<string, unknown> };
+}
+
+/** CAGE-6: the run was caged, by its own read-back. Returns what is wrong; empty means it holds. */
+export function judgeReadBack(rb: ReadBack, uid: number): string[] {
+  const shape = rb as Partial<Record<keyof ReadBack, unknown>> | null;
+  const ns = shape?.namespaces as Record<string, unknown> | null | undefined;
+  const matches = (v: unknown, re: RegExp): boolean => typeof v === "string" && re.test(v);
+  // Every field matches its pattern before any is judged, and one that does not is never echoed.
+  if (typeof ns !== "object" || ns === null || NAMESPACES.some((k) => !matches(ns[k], /^(?:own|host|unreadable)$/)) || !matches(shape?.noNewPrivs, /^[01]$/) || !matches(shape?.seccomp, /^[0-2]$/) || !matches(shape?.capBnd, /^[0-9a-f]{1,16}$/) || !Number.isSafeInteger(shape?.uid)) return ["the run's read-back is not well formed"];
+  const out: string[] = [];
+  for (const k of NAMESPACES) if (rb.namespaces[k] !== "own") out.push(`the run had the host's ${k} namespace (${rb.namespaces[k]})`);
+  if (rb.noNewPrivs !== "1") out.push(`the run had NoNewPrivs ${rb.noNewPrivs}`);
+  if (rb.seccomp !== "2") out.push(`the run had no seccomp filter (Seccomp ${rb.seccomp})`);
+  if (!/^0+$/.test(rb.capBnd)) out.push(`the run had a capability bounding set (${rb.capBnd})`);
+  if (rb.uid === uid || rb.uid < DYNAMIC_UIDS[0] || rb.uid > DYNAMIC_UIDS[1]) out.push(`the run's uid was ${String(rb.uid)}, not one of its own (a dynamic user's, ${String(DYNAMIC_UIDS[0])} to ${String(DYNAMIC_UIDS[1])})`);
+  return out;
+}
+
+/** CAGE-4 and CAGE-5: send one request line, read what comes back until the run closes, at most CAP_BYTES, within
+ *  TIMEOUT_MS. A cap or a timeout is a refusal, and the connection is destroyed. */
+export function exchange(socketPath: string, line: string, limits: { capBytes: number; timeoutMs: number } = { capBytes: CAP_BYTES, timeoutMs: TIMEOUT_MS }): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let settled = false;
+    const s = connect(socketPath);
+    const finish = (f: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      s.destroy();
+      f();
+    };
+    const timer = setTimeout(() => finish(() => reject(new CageRefusal(`the run did not finish within ${String(limits.timeoutMs)} ms`))), limits.timeoutMs);
+    s.on("data", (d: Buffer) => {
+      size += d.length;
+      if (size > limits.capBytes) { finish(() => reject(new CageRefusal(`the run sent more than ${String(limits.capBytes)} bytes`))); return; }
+      chunks.push(d);
+    });
+    s.on("error", (e: NodeJS.ErrnoException) => finish(() => reject(new CageRefusal(`the cage's socket refused the connection (${e.code ?? e.message})`))));
+    s.on("end", () => finish(() => resolve(Buffer.concat(chunks))));
+    s.write(`${line}\n`);
+  });
+}
+
+/** The host's namespaces, which the run compares its own to. */
+export function hostNamespaces(): Record<Namespace, string> {
+  const ns = {} as Record<Namespace, string>;
+  for (const k of NAMESPACES) ns[k] = readlinkSync(`/proc/self/ns/${k}`);
+  return ns;
+}
+
+const lstatOr = (p: string): Stats | "absent" => {
+  try {
+    return lstatSync(p);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw e;
+  }
+};
+const readOr = (p: string): string => {
+  try {
+    return readFileSync(p, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    throw e;
+  }
+};
+/** The one program the client runs, at its fixed path, with a fixed vector: systemctl's view of a unit. */
+const show = (unit: string, properties = "FragmentPath,DropInPaths,LoadState,NeedDaemonReload"): Record<string, string> => {
+  // An empty unit is the service manager itself.
+  const text = execFileSync("/usr/bin/systemctl", ["show", `--property=${properties}`, ...(unit === "" ? [] : ["--", unit])], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 });
+  return Object.fromEntries(text.split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+};
+
+/** Every check before a run, against this host. Throws a CageRefusal naming everything wrong. */
+export function preflight(): void {
+  asRefusal(checkHost);
+}
+
+/** Runs `check`; an error it throws that is not a refusal, a program that failed or a file that vanished, becomes a
+ *  refusal too: bounded, naming the error's code only, never its text. */
+export function asRefusal(check: () => void): void {
+  try {
+    check();
+  } catch (e) {
+    if (e instanceof CageRefusal) throw e;
+    const code = (e as NodeJS.ErrnoException | null)?.code;
+    throw new CageRefusal(`the cage is not available: its checks could not read the host's state${typeof code === "string" ? ` (${shown(code)})` : ""}`);
+  }
+}
+
+/** The host's huge-page sizes and their counts, or "unreadable". */
+function hugePageSizes(): HugePageSize[] | "unreadable" | { absent: string } {
+  const dir = "/sys/kernel/mm/hugepages";
+  let names: string[];
+  try { names = readdirSync(dir); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? { absent: readOr("/proc/filesystems") } : "unreadable"; }
+  if (names.length === 0) return { absent: readOr("/proc/filesystems") };
+  return names.map((name) => ({ name, nr: readOr(`${dir}/${name}/nr_hugepages`), overcommit: readOr(`${dir}/${name}/nr_overcommit_hugepages`) }));
+}
+
+/** getent passwd's entry for `name` (exit 2: there is none). */
+function account(db: "passwd" | "group", name: string): Account {
+  try {
+    return { line: execFileSync("/usr/bin/getent", [db, "--", name], { encoding: "utf8", env: { LANG: "C" }, timeout: 10_000 }).trim() };
+  } catch (e) {
+    return (e as { status?: unknown }).status === 2 ? "none" : "unknown";
+  }
+}
+
+/** The listening Unix sockets bound to `path`, from /proc/net/unix (state 01, flags __SO_ACCEPTCON). */
+const listenersOn = (path: string): number => readFileSync("/proc/net/unix", "utf8").split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c.length >= 8 && c[3] === "00010000" && c[7] === path).length;
+
+function checkHost(): void {
+  const uid = process.getuid?.() ?? -1;
+  const user = userInfo().username;
+  const sock = lstatOr(CAGE_SOCKET);
+  // No socket, no cage: refuse before asking the service manager anything (a host without the fixture, the build host
+  // among them, is never queried).
+  if (sock === "absent") throw new CageRefusal(`the cage is not available: ${judgeSocket({ socket: "absent", dir: { isDirectory: true, uid: 0, mode: 0o755 } }, uid).join("; ")}`);
+  const dir = lstatSync("/run");
+  const problems = judgeSocket({ socket: { isSocket: sock.isSocket(), uid: sock.uid, mode: sock.mode }, dir: { isDirectory: dir.isDirectory(), uid: dir.uid, mode: dir.mode } }, uid);
+  problems.push(...judgeArch(process.arch));
+  problems.push(...judgeSystemd(show("", "Version")["Version"] ?? ""));
+  let corePattern: string | null = null;
+  try { corePattern = readFileSync("/proc/sys/kernel/core_pattern", "utf8"); } catch { /* unreadable: refused below */ }
+  problems.push(...judgeCorePattern(corePattern));
+  problems.push(...judgeControllers(readOr("/sys/fs/cgroup/cgroup.controllers"), readOr("/sys/fs/cgroup/system.slice/memory.swap.max") !== "absent"));
+  const su = show("clearseal-cage.socket", "ActiveState,SubState,Listen,Accept");
+  problems.push(...judgeSocketUnit({ activeState: su["ActiveState"] ?? "", subState: su["SubState"] ?? "", listen: su["Listen"] ?? "", accept: su["Accept"] ?? "", listeners: listenersOn(CAGE_SOCKET) }));
+  // An instance name loads the template; systemd says where it found the unit and every drop-in it applies.
+  const facts: UnitFacts[] = UNITS.map((u) => {
+    const s = show(u.name.replace("@.service", "@preflight.service"));
+    return { name: u.name, installedText: readOr(u.installed), shippedText: readFileSync(u.shipped, "utf8"), fragmentPath: s["FragmentPath"] ?? "", dropInPaths: s["DropInPaths"] ?? "", loadState: s["LoadState"] ?? "", needDaemonReload: s["NeedDaemonReload"] ?? "" };
+  });
+  const files = ["/usr/local/libexec/clearseal-cage", "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
+    const st = lstatOr(path);
+    return st === "absent" ? { path, isLink: true, uid: -1, mode: 0o777 } : { path, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode };
+  });
+  problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
+  const NODE = "/usr/local/libexec/clearseal-cage/node";
+  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
+  problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
+  // An absent root is refused by the walk above.
+  problems.push(...judgeSkeleton(skeleton(ROOT_SKELETON)));
+  const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
+  problems.push(...judgeInterpreter(digest(NODE), digest("/proc/self/exe")));
+  problems.push(...judgeHugePages(hugePageSizes()));
+  problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
+  problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
+  // The module's directory, or TIPC's row in the protocol list: either says it is loaded, and the list also shows a
+  // built-in TIPC and is there when a view hides /sys/module.
+  const protocols = readOr("/proc/net/protocols");
+  problems.push(...judgeTipc(lstatOr("/sys/module/tipc") !== "absent" || /^TIPC\s/m.test(protocols) ? true : /^protocol\s/m.test(protocols) ? false : "unreadable"));
+  if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
+  if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
+}
+
+/** One caged run: every check, the exchange, the frame and the read-back. Throws a CageRefusal on any of them. */
+export async function runCaged(request: Request): Promise<{ readBack: ReadBack; report: Record<string, unknown> }> {
+  preflight();
+  const result = readFrame(await exchange(CAGE_SOCKET, JSON.stringify(request)));
+  const wrong = judgeReadBack(result.readBack, process.getuid?.() ?? -1);
+  if (wrong.length > 0) throw new CageRefusal(`the run was not caged: ${wrong.join("; ")}`);
+  return result;
+}

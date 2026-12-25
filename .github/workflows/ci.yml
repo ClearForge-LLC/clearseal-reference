@@ -136,6 +136,103 @@ jobs:
   # CSR-WO-2019a (the architect's ruling on PR #139, item 4): the release recipe digests the same on ubuntu and
   # Windows. Each test leg runs the recipe and uploads its digest and listing; this job fails unless the two
   # digests are equal, and prints the listings' difference when they are not.
+  # CSR-WO-3002 part B: the per-process cage fixture on a real service manager, on this runner only (never a build host).
+  # Installs the two shipped units verbatim as root, the socket's one per-host value (SocketUser, the runner's user) as a
+  # drop-in, the program and an interpreter at the fixed path the unit runs, and beside them the same program behind
+  # the same socket shape with the cage off (no sandbox, the runner's user), for the red-proofs. The user-namespace
+  # restriction is turned off first, so the red-proof of that reach shows the host allowing it.
+  cage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: systemctl --version | head -1
+      # The runner's facts the cage's measurements depend on, printed for FEEDBACK.
+      - run: |
+          set -u
+          uname -m; uname -r
+          for p in /usr/bin/env /usr/bin/python3; do printf '%s -> %s\n' "$p" "$(readlink -f "$p")"; done
+          printf 'core_pattern: %s\n' "$(cat /proc/sys/kernel/core_pattern)"
+          printf 'controllers: %s\n' "$(cat /sys/fs/cgroup/cgroup.controllers)"
+          printf 'io_uring_disabled: %s\n' "$(cat /proc/sys/kernel/io_uring_disabled 2>&1)"
+          printf 'pty nr/max/reserve: %s %s %s\n' "$(cat /proc/sys/kernel/pty/nr)" "$(cat /proc/sys/kernel/pty/max)" "$(cat /proc/sys/kernel/pty/reserve)"
+          sudo -n modprobe vsock_loopback && echo "vsock_loopback: loaded" || echo "vsock_loopback: not loaded"
+          for d in /sys/kernel/mm/hugepages/*; do printf '%s: nr %s overcommit %s\n' "$d" "$(cat "$d/nr_hugepages")" "$(cat "$d/nr_overcommit_hugepages")"; done
+          printf 'tipc: %s\n' "$(test -e /sys/module/tipc && echo loaded || echo absent)"; modinfo -n tipc 2>&1 | head -1
+          sudo -n sysctl net.core.bpf_jit_enable net.core.bpf_jit_limit kernel.modprobe kernel.modules_disabled 2>&1 || true
+          sudo -n grep -E '^(file_lock_cache|file_lock_ctx|sock_inode_cache|UNIX) ' /proc/slabinfo || true
+          awk '$5 ~ "^/sys(/|$)" { print $5, $9, $NF }' /proc/self/mountinfo
+          systemd-analyze syscall-filter @system-service | grep -E '^\s+(io_uring_setup|io_uring_enter|add_key|keyctl|userfaultfd|ptrace|bpf|perf_event_open|mount)$' || true
+      - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/probe" packages/host-linux/test/cage/probe.c
+      - run: |
+          set -eu
+          sudo -n install -d -m 0755 -o root -g root /usr/local/libexec/clearseal-cage /etc/systemd/system/clearseal-cage.socket.d
+          sudo -n install -m 0755 -o root -g root "$(command -v node)" /usr/local/libexec/clearseal-cage/node
+          sudo -n install -m 0644 -o root -g root packages/host-linux/test/cage/program.ts /usr/local/libexec/clearseal-cage/program.ts
+          sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/probe" /usr/local/libexec/clearseal-cage/probe
+          sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount
+          sudo -n install -m 0644 -o root -g root packages/host-linux/cage/clearseal-cage.socket /etc/systemd/system/clearseal-cage.socket
+          sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage@.service" "/etc/systemd/system/clearseal-cage@.service"
+          printf '[Socket]\nSocketUser=%s\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage.socket.d/user.conf >/dev/null
+          printf '[Socket]\nListenStream=/run/clearseal-cage-open.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage-open.socket >/dev/null
+          # The cage off: the same program and socket shape, as the runner's user, with no sandbox and the service
+          # manager's environment (no env -i).
+          { printf '[Service]\nUser=%s\n' "$(id -un)"; grep -E '^(ExecStart|StandardInput|StandardOutput|StandardError)=' "packages/host-linux/cage/clearseal-cage@.service" | sed 's#^ExecStart=/usr/bin/env -i #ExecStart=#'; } | sudo -n tee "/etc/systemd/system/clearseal-cage-open@.service" >/dev/null
+          # Another unit on the cage's own path, not started: the refusal test starts it in place of the cage's socket.
+          printf '[Socket]\nListenStream=/run/clearseal-cage.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage-impostor.socket >/dev/null
+          sudo -n cp "/etc/systemd/system/clearseal-cage-open@.service" "/etc/systemd/system/clearseal-cage-impostor@.service"
+          # The unit's own deletion rows: for each directive that alone holds something (test/cage/directive-rows.json),
+          # the shipped service with that one line deleted (or replaced), behind a socket of its own; and a directory outside /tmp and
+          # the homes that any user may write, which only the read-only system keeps the run from.
+          sudo -n install -d -m 0777 -o root -g root /opt/clearseal-cage-write /var/lib/clearseal-cage-canary
+          # The run's root, empty and root's; and a top-level directory no line of the unit names, open to anyone.
+          sudo -n install -d -m 0755 -o root -g root /usr/local/lib/clearseal-cage-root /usr/local/lib/clearseal-cage-root/root
+          # Their own roots for the rows that delete what empties /run and /var, so what systemd makes there stays out of the shipped one.
+          # Each with a file in its own run/ or var/, which the deleted line would otherwise hide; the host has one in each
+          # too, for the run with the cage off.
+          for r in run var; do
+            sudo -n install -d -m 0755 -o root -g root "/usr/local/lib/clearseal-cage-root-minus-$r" "/usr/local/lib/clearseal-cage-root-minus-$r/root" "/usr/local/lib/clearseal-cage-root-minus-$r/$r"
+            echo planted | sudo -n install -m 0644 -o root -g root /dev/stdin "/usr/local/lib/clearseal-cage-root-minus-$r/$r/clearseal-planted"
+            echo planted | sudo -n install -m 0644 -o root -g root /dev/stdin "/$r/clearseal-planted"
+          done
+          sudo -n install -d -m 0777 -o root -g root /clearseal-canary
+          sudo -n install -m 0666 -o root -g root /dev/null /clearseal-canary/file
+          for f in /etc/clearseal-cage-canary /usr/local/share/clearseal-cage-canary /boot/clearseal-cage-canary /var/lib/clearseal-cage-canary/read; do sudo -n install -m 0666 -o root -g root /dev/null "$f"; done
+          rows=packages/host-linux/test/cage/directive-rows.json
+          sockets="clearseal-cage.socket clearseal-cage-open.socket"
+          for id in $(jq -r '.[].id' "$rows"); do
+            node packages/host-linux/test/cage/variant.ts "$id" > "$RUNNER_TEMP/variant"
+            sudo -n install -m 0644 -o root -g root "$RUNNER_TEMP/variant" "/etc/systemd/system/clearseal-cage-minus-$id@.service"
+            printf '[Socket]\nListenStream=/run/clearseal-cage-minus-%s.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$id" "$(id -un)" | sudo -n tee "/etc/systemd/system/clearseal-cage-minus-$id.socket" >/dev/null
+            sockets="$sockets clearseal-cage-minus-$id.socket"
+          done
+          sudo -n systemctl daemon-reload
+          sudo -n systemctl start $sockets
+          ls -l /run/clearseal-cage.sock /run/clearseal-cage-open.sock
+          systemctl show --property=ActiveState,SubState,Listen,Accept clearseal-cage.socket
+          namei -l /usr/bin/env
+      # A canary and a Node option in the service manager's environment: the cage's run must see neither, the open one both.
+      - run: sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings
+      - run: env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/cage-real.test.ts node scripts/test.mjs packages/host-linux/test/cage-real.test.ts
+      - if: always()
+        run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS
+      - if: always()
+        run: sudo -n sysctl -w vm.nr_overcommit_hugepages=0
+      - if: always()
+        run: sudo -n rm -f /usr/libexec/clearseal-cage-suid
+      - if: always()
+        run: ls -laR /usr/local/lib/clearseal-cage-root
+      - if: always()
+        run: sudo -n journalctl --no-pager -o short-monotonic -u 'clearseal-cage*' | tail -n 300
+
   release-recipe:
     needs: test
     runs-on: ubuntu-latest

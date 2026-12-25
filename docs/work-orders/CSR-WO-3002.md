@@ -1,8 +1,14 @@
 # CSR-WO-3002 — The Linux per-process cage: spike, stop for the gate, then the fixture
 
-> **Status: written 2026-12-25, not fired.** P3, after `-3000` (merged `9ca0e3e`) in the order the gate set on
-> 2026-12-16 (`-6000` → `-3000` → `-6001` → `-3002` → `-3001`); it may go ahead of `-6000` and `-6001` on the gate's
-> word while `-6000`'s inputs are set up. It fires only on the gate's go.
+> **Status: merged `9c9d44c` (PR #171, 2026-12-25) on the gate's ruling.** Part A measured and stopped; the gate ruled
+> for a socket-activated systemd template installed at deploy (FEEDBACK §0.12) and **amended this work order's scope
+> fence**: part B ships the template's two unit files as the fixture's own (`packages/host-linux/cage/`), CI installs
+> them on its runner, and deploy stays `-3001`'s. Part B was built and went through an external red team, three fix
+> rounds and two re-tests. By the gate's ruling (FEEDBACK §0.17) three kernel routes are stated limits until an
+> argument-checking launcher closes them, a requirement before `-3005` runs any hostile child. The gate confirmed the
+> architect's three refusals (a piped or socket core pattern, an architecture other than x86-64, a loaded TIPC
+> module). Lows are backlog. Earlier status, kept for the record: written 2026-12-25 and fired on the gate's go, P3,
+> after `-3000` in the order the gate set on 2026-12-16.
 >
 > **Part A is a spike** that measures and stops for the gate's ruling on the mechanism. **Part B builds the fixture**
 > on the mechanism ruled, in the same work order and pull request, after the ruling. Part B is classed

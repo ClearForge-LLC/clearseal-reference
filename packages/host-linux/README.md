@@ -136,7 +136,8 @@ node runs inside, read from its control group, not from the name (SYS-23).
   directory outside the root that the service user can write; the cage then refuses the call, but the empty file
   stays (the cage never unlinks by a name that may resolve elsewhere, CNT-8's rule). A read through such a swap is
   refused after the open, by the cage's check of the descriptor's real path. This is the core's in-process cage's
-  stated limit (containment/RULES.md, CNT-9, and `cage.ts`'s open); the edition OS cage (CSR-WO-3002) closes it.
+  stated limit (containment/RULES.md, CNT-9, and `cage.ts`'s open). The per-process cage fixture (below) does not close it: it
+  cages one fixed program per run, not the node's own calls.
 - **A missing file and a refused one answer differently.** A dangling link inside the root that points outside is
   judged by where it points, so `file.read` through it answers "no file" when the target is absent and is refused when
   it exists: one bit about a path outside the root the service user can see. Like the swap above, this needs someone
@@ -153,6 +154,122 @@ node runs inside, read from its control group, not from the name (SYS-23).
   this list that needs a writer in the root is closed by that.
 - **`file.create` writes under `owned_state`.** It creates; the operator removes. A file it made is not removed by any
   tool here.
+
+## The per-process cage (a test fixture)
+
+CSR-WO-3002 part B proves, on CI's runner, that a program can be caged on Linux by the service manager alone. It is a
+test fixture: no served tool runs a program, none is in a manifest, and `arbitrary_exec` stays refused.
+
+- **Shape.** `cage/` ships two unit files: a socket (`/run/clearseal-cage.sock`, `Accept=yes`, mode 0600, owned by the
+  node's user through one install drop-in) and a template service. Each connection is one run of one fixed program
+  (`test/cage/program.ts`) under the template's sandbox: §0.2's full set, with a dynamic user and a private PID
+  namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task, descriptor and CPU limits, at most four runs at once, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
+  an allow-list: the root is an empty root-owned directory (`/usr/local/lib/clearseal-cage-root`, which the client
+  checks stays empty), with the kernel's API file systems and only the system's programs bound in read-only (`/usr`
+  and the links into it). `/usr/local`, `/run`, `/var`, the shared memory, the message queues, the huge pages, the
+  pseudo-terminals and every `/sys` subtree but its file systems' view are empty again over that, and the fixture's
+  own directory is bound back read-only. The device policy opens only the null, zero, full and random devices (and the clock device for reading, which
+  `ProtectClock` adds and the private `/dev` does not have). Nothing else of the host's tree exists inside. Every setting is in
+  the unit; none comes from a caller. Deploying the units is `-3001`'s, not this edition's.
+- **The node holds no grant.** It has no polkit rule and no service-manager right: it only connects
+  (`test/cage/client.ts`). The client refuses, naming what is wrong, when:
+  - the socket is absent, is not the node's, or is not mode 0600;
+  - the socket unit is not active and listening on that path with one run a connection, or another socket listens
+    there too;
+  - the host is not x86-64, its service manager is older than systemd 259, it lacks the memory, pids or cpu
+    controller, it does not account swap, its `kernel.core_pattern` hands core dumps to a program or a socket, it has
+    huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), it has a static account or group named
+    `clearseal-cage`, or it has the TIPC protocol module loaded;
+  - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
+    the real test checks it, the client does not, and it never ships);
+  - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
+    not loaded them as they are on disk, or the interpreter is not the installed one;
+  - a path the kernel walks to any of them (each directory and link, followed) is not root's alone, or the run's root
+    is not empty root-owned directories;
+  - any of these checks meets an error of its own (the refusal names its code only);
+  - a run closes without its completion frame, sends more than the cap, or runs past the timeout;
+  - the run's own read-back shows a host namespace, privileges left, no seccomp filter, a capability, or the node's
+    uid.
+- **What it proves** (`test/cage-real.test.ts`, the CI `cage` job only):
+  - Blocked from inside: every egress class (TCP and UDP over IPv4 and IPv6, any inet socket, name lookups, the
+    host's Unix path and abstract sockets) and the reaches to the file system, other processes, privilege (set-uid,
+    new namespaces), the service manager and the system bus.
+  - Each block is red-proofed against the same program with the cage off. The listeners count what reaches them on
+    the host's side, and the files are planted outside the directories the unit hides by name.
+  - Each directive that alone holds something is deleted from a copy of the unit, and its reach comes through.
+  - A run that ignores its hang-up and leaves a grandchild in its own session is gone by `RuntimeMaxSec`, measured.
+- **What it does not prove.**
+  - It needs systemd 259 or later, the release it is measured on: an older one ignores directives it does not know,
+    with a warning, and the client refuses it.
+  - It runs only where the units are installed by root: a host without them gets a refusal, not a weaker cage.
+  - It is measured on x86-64 only, and the client refuses any other architecture: some of the unit's restrictions
+    (`RestrictNamespaces`, `RestrictAddressFamilies`) are partial elsewhere.
+  - A host whose `kernel.core_pattern` hands core dumps to a program (`|`, measured) or a socket (`@`, by the kernel's
+    documentation, not measured) is refused. A crash in a run would reach that program on the host, outside the
+    run's limits and lifetime, and `LimitCORE=0` does not stop it. A pattern that is a file template is an install
+    requirement for `-3001`.
+  - Huge pages need no file system: a run can map them directly, and a host that gives them, reserved
+    (`nr_hugepages`) or surplus (`nr_overcommit_hugepages`), lets it take them outside the run's memory accounting at
+    the time of the mapping. Measured on CI's runner (cgroup v2): an untouched 512 MiB mapping under the run's 256 MiB
+    limit succeeded, the host's surplus pages went from 0 to 256 and its available memory fell by about 516 MiB,
+    while the run was charged 34 MB. Touched, the pages were charged to the run and it got SIGBUS; that charge needs the
+    cgroup file system's `memory_hugetlb_accounting` option, which the runner mounts with. The client refuses
+    a host that gives huge pages, and both counts 0 for every size is an install requirement for `-3001`.
+  - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
+    namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
+  - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only). Measured on CI's
+    runner: inet and vsock pairs fail; a TIPC pair fails while the `tipc` module is not loaded, and once it is loaded
+    a run gets a working pair of TIPC sockets. They live in the run's own network namespace, with no bearer (adding
+    one needs a capability the run lacks), so by TIPC's design they reach nothing outside it (not measured); they do
+    put the TIPC code within a run's reach, and the client refuses a host with it loaded. A caged `socketpair` for a
+    family or protocol whose module is not loaded makes the host load it. That is measured for phonet, caif, kcm and
+    smc, and through the inet family for sctp and l2tp_ip, none of which the runner turns off. tipc has no family
+    alias there, so no run loaded it. A check at preflight does not stop a later load. Node needs
+    `socketpair` to start a child, so the unit cannot deny it whole: the launcher's filter allows `AF_UNIX` only (see
+    the stated limits below). Until then, blocking unused protocol modules at install (`install <module> /bin/false`)
+    is the operator's defence, and an install requirement for `-3001`.
+  - **Kernel memory a run pins that its memory limit is not charged for.** `MemoryMax` bounds what is charged to
+    the run's cgroup, and some kernel objects are not. Measured on CI's runner (kernel 7.0, cgroup v2):
+    - Byte-range locks are not charged. Without the descriptor limit, 2,048,000 locks pinned about 393 MB of
+      unreclaimable kernel memory, with the run charged at most 44 MB. `LimitNOFILE=64` stopped that request at
+      62,464 locks. It does not bound the class: open-file-description locks on mapped memfds, each descriptor
+      closed, held 2,560,000 locks under the limit, about 513 MB, with at most 63 MB charged, in one run. Only the
+      run's CPU quota, its 10 s, and the host's map count bound them.
+    - Classic socket filters are only partly charged. Two runs of 3,000 each took about 586 MB of the host's free
+      memory, with at most 321 MB charged. The descriptor limit stopped each at 61, but forty processes of 60 still
+      took about 453 MB, with 285 MB charged. Four runs at once of filters with absolute loads, which compile larger,
+      took about 1,063 MB, with 793 MB charged.
+    - The compiled filters count against a budget the whole host shares (`net.core.bpf_jit_limit`, about 504 MiB
+      there). A seccomp filter outside the runs still installed at every size measured. More, or larger, filters
+      could use the budget up for everyone; that is not measured.
+    - Data queued in Unix socket buffers is charged: a run that filled them was OOM-killed at its own memory limit.
+  - **Stated limits, by operator ruling (FEEDBACK §0.17).** The fixture merges with these kernel routes open. A
+    launcher with an argument-checking system-call filter of our own is a requirement before `-3005` runs any
+    hostile child. It must close all three routes:
+    - **Uncharged lock memory:** the byte-range lock commands and the open-file-description ones (`fcntl`'s
+      `F_SETLK`, `F_SETLKW`, `F_OFD_SETLK`, `F_OFD_SETLKW`), and `flock`.
+    - **Partly uncharged filter memory, and the host's shared filter budget:** the socket-filter options
+      `SO_ATTACH_FILTER` and `SO_ATTACH_REUSEPORT_CBPF`.
+    - **Protocol-module autoload** (measured in R3): `socketpair` for any family but `AF_UNIX`.
+
+    Until then, blocking unused protocol modules at install is the operator's defence for `-3001`. The lock and
+    filter routes have no install-time defence; the bounds above (`LimitNOFILE=64`, at most four runs) are all
+    there is.
+  - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
+    its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice
+    with its own limits is a sizing question for `-3001` and `-3005`.
+  - A run's completion frame does not mean it ended: a run may close its write side and hold its slot until
+    `RuntimeMaxSec`.
+  - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its
+    own namespaces and privileges is the program's word: a check for a unit that did not take effect, not proof
+    against a hostile program.
+  - What the run can read is the system's programs: `/usr`, read-only, with what the host keeps there (its libraries,
+    its kernel modules' list, its shared data). A host that puts secrets under `/usr` shows them to every run. `/sys`
+    keeps only the cgroup tree, read-only: `/sys/fs` is empty but for it (the host's bpffs, pstore and FUSE control
+    file system, and its file systems' entries, are gone), and its other subtrees are empty. The private `/tmp`
+    has no size cap of its own: its pages are the run's memory, bounded by `MemoryMax`.
+  - The cage is measured on one runner image and kernel (FEEDBACK §0); another kernel or AppArmor policy is
+    another measurement.
 
 ## Modules
 
