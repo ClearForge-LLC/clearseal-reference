@@ -218,8 +218,9 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
   - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only). Measured on CI's
-    runner: inet and vsock pairs fail; a TIPC pair fails while the `tipc` module is not loaded (the run did not load
-    it), and once it is loaded a run gets a working pair of TIPC sockets. They live in the run's own network
+    runner: inet and vsock pairs fail; a TIPC pair fails while the `tipc` module is not loaded, and once it is loaded
+    a run gets a working pair of TIPC sockets. Neither the caged run nor the one with the cage off loaded the module
+    there, so whether a run can make a host load one is not measured. They live in the run's own network
     namespace, with no bearer (adding one needs a capability the run lacks), so by TIPC's design they reach nothing
     outside it (not measured); they do put the TIPC code within a run's reach. Node
     needs `socketpair` to start a child, so the unit cannot deny it. Blocking unused protocol modules at install

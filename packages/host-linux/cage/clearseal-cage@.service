@@ -51,7 +51,7 @@ BindLogSockets=no
 BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64
 TemporaryFileSystem=/usr/local:ro
 # A second layer: the API file systems RootDirectory= brings already make /run an empty tmpfs (measured, a file in
-# the root's run/ stays hidden without this line). It holds if that ever changes.
+# the root's run/ stays hidden without this line). Whether this line would hold alone is not measured.
 TemporaryFileSystem=/run
 TemporaryFileSystem=/var
 TemporaryFileSystem=/dev/shm

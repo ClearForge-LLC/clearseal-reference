@@ -677,6 +677,7 @@ a build host. Runs, by head:
 | 51804009440 | the adversarial pass's fixes | failed: two rows' planted files sat in the wrong directory, and the open run had none to reach |
 | 51805823203 | `/sys/fs` emptied whole, the static group | failed: with `/sys/fs` empty, a unit without `ProtectControlGroups=` does not start, so its two rows now delete both |
 | 51807471546 | the close-out | green; the Windows `test` job failed from the round's first commit on: the pin's swap check assumed LF line ends, now normalized |
+| 51811290716 | the line-end fix | green, every job |
 
 The round's last head and run are in the PR's description.
 
@@ -744,7 +745,8 @@ The round's last head and run are in the PR's description.
 - **R2-7: `socketpair(2)` is not filtered by the address-family list.** No unit fix: Node needs it to start a child.
   - Measured:
     - A run tried inet, vsock and TIPC pairs. The inet and vsock pairs gave EOPNOTSUPP.
-    - With the `tipc` module unloaded first, the TIPC pair gave EAFNOSUPPORT, and the run did not load the module.
+    - With the `tipc` module unloaded first, the TIPC pair gave EAFNOSUPPORT. Neither the caged run nor the run with
+      the cage off loaded the module, so whether a run can make the host load one is not measured here.
     - With the module loaded, a run got a working TIPC pair, in its own network namespace with no bearer.
   - The README states this as a limit.
   - The mitigations:
@@ -763,7 +765,8 @@ The round's last head and run are in the PR's description.
       `var-emptied`).
     - `/run`: the same with `run/`. With the line deleted the file stays hidden: the API file systems that
       `RootDirectory=` brings already make `/run` an empty tmpfs. The unit says the line is a second layer (row
-      `run-emptied`, stays). A row with a root of its own fails if no planted file is there.
+      `run-emptied`, stays). Whether the line would hold alone is not measured: no row deletes both. A row with a
+      root of its own fails if no planted file is there.
   - The run's `/run` and `/var` are asserted to hold exactly what systemd puts there.
   - `service_manager` now matches the cage's reason: with `/run` empty, `systemctl` stops at "not booted", before
     any bus.
@@ -775,7 +778,7 @@ The round's last head and run are in the PR's description.
 - **R2-11 (Info): sizing, for `-3001` and `-3005`.** The unit sets no total across runs and no I/O limit: eight runs at
   once may use eight times its memory and CPU. A slice with its own limits is theirs. No change here.
 
-**Change review** (one read-only reviewer, at the change review's head, before the last two commits)
+**Change review** (one read-only reviewer, of the round's diff as it stood at the second temporary measurement)
 
 - No Critical or High.
 - One Low, **fixed and then superseded**: the host check counted the host's bpffs as covered without looking at it.
@@ -784,11 +787,12 @@ The round's last head and run are in the PR's description.
   - The client no longer checks the probe helper. The real test does, since it never ships.
   - The `/sys/fs` check read the client's own mount view (moot now).
 - **Threat-model updates, for the gate:**
+  - The per-file-system entries under `/sys/fs` were in view. That is fixed now, by the empty `/sys/fs`.
   - Per-uid kernel quotas are shared across runs (R2-6).
   - `socketpair` can reach a protocol module's code (R2-7).
   - The memory bound depends on a host check for huge pages (R2-1).
 
-**Adversarial pass** (the adversarial subagent, at the change review's head)
+**Adversarial pass** (the adversarial subagent, at the change review's fix)
 
 - No Critical or High.
 - **Medium, measured and documented:** `socketpair` with TIPC. Its measurement is in R2-7.
@@ -810,6 +814,13 @@ The round's last head and run are in the PR's description.
   - Locks a run can hold on files under `/usr`.
   - Another unit could share the dynamic user's name.
   - The manager's other defaults (descriptor limit, OOM settings) are not pinned in the unit.
+- **Reviewed at an earlier head.** Neither review saw the commits after the change review's fix. Not read by an independent reviewer,
+  though measured on CI with rows:
+  - the empty `/sys/fs` line, and the removal of the `/sys/fs` host check;
+  - CAGE-16's rewrite for the static group;
+  - the planted `/run` and `/var` rows, and `pressure-both`;
+  - the run with the TIPC module loaded;
+  - the pin's line-end fix.
 
 **Reduction pass (diff): −4 net · 1 duplicate removed · 2 dead paths removed · 2 protected kept · 2 findings below**
 
