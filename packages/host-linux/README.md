@@ -225,8 +225,9 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     family or protocol whose module is not loaded makes the host load it. That is measured for phonet, caif, kcm and
     smc, and through the inet family for sctp and l2tp_ip, none of which the runner turns off. tipc has no family
     alias there, so no run loaded it. A check at preflight does not stop a later load. Node needs
-    `socketpair` to start a child, so the unit cannot deny it. Blocking unused protocol modules at install
-    (`install <module> /bin/false`) is an install requirement for `-3001`.
+    `socketpair` to start a child, so the unit cannot deny it whole: the launcher's filter allows `AF_UNIX` only (see
+    the stated limits below). Until then, blocking unused protocol modules at install (`install <module> /bin/false`)
+    is the operator's defence, and an install requirement for `-3001`.
   - **Kernel memory a run pins that its memory limit is not charged for.** `MemoryMax` bounds what is charged to
     the run's cgroup, and some kernel objects are not. Measured on CI's runner (kernel 7.0, cgroup v2):
     - Byte-range locks are not charged. Without the descriptor limit, 2,048,000 locks pinned about 393 MB of
@@ -242,11 +243,21 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       there). A seccomp filter outside the runs still installed at every size measured. More, or larger, filters
       could use the budget up for everyone; that is not measured.
     - Data queued in Unix socket buffers is charged: a run that filled them was OOM-killed at its own memory limit.
-    - Closing the first two needs an argument-checking system-call filter (the lock commands, `flock`, the
-      socket-filter options). That is the operator's decision, and a requirement before `-3005` runs a hostile child.
+  - **Stated limits, by operator ruling (FEEDBACK §0.17).** The fixture merges with these kernel routes open. A
+    launcher with an argument-checking system-call filter of our own is a requirement before `-3005` runs any
+    hostile child. It must close all three routes:
+    - **Uncharged lock memory:** the byte-range lock commands and the open-file-description ones (`fcntl`'s
+      `F_SETLK`, `F_SETLKW`, `F_OFD_SETLK`, `F_OFD_SETLKW`), and `flock`.
+    - **Partly uncharged filter memory, and the host's shared filter budget:** the socket-filter options
+      `SO_ATTACH_FILTER` and `SO_ATTACH_REUSEPORT_CBPF`.
+    - **Protocol-module autoload** (measured in R3): `socketpair` for any family but `AF_UNIX`.
+
+    Until then, blocking unused protocol modules at install is the operator's defence for `-3001`. The lock and
+    filter routes have no install-time defence; the bounds above (`LimitNOFILE=64`, at most four runs) are all
+    there is.
   - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
-    its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice with its own
-    limits is a sizing question for `-3001` and `-3005`.
+    its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice
+    with its own limits is a sizing question for `-3001` and `-3005`.
   - A run's completion frame does not mean it ended: a run may close its write side and hold its slot until
     `RuntimeMaxSec`.
   - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its

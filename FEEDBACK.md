@@ -991,6 +991,30 @@ sum of the runs' own `memory.current` at its greatest, sampled every 100 ms with
 - Client: `tipc-judged`. All 22 client rows fail by assertion under their stubs.
 - Directive rows on CI: `nofile-limit`.
 
+### 0.17 Operator ruling on R3: the kernel-memory routes are stated limits, and the launcher comes before -3005
+
+The operator ruled on R3's result (2026-12-25). The fixture merges with the remaining kernel-memory routes as stated
+limits. An argument-checking launcher of our own, a system-call filter that checks arguments, becomes a requirement
+before `CSR-WO-3005` runs any hostile child. This ruling is not the merge's approval: the operator approves that
+separately.
+
+What the launcher must close, all three (the README's stated limits):
+
+| Route | What it costs the host (§0.16) | What the filter denies |
+|---|---|---|
+| Lock memory, uncharged | lock objects outside the run's memory limit, about 513 MB in one run under the shipped bounds | the byte-range and open-file-description lock commands (`F_SETLK`, `F_SETLKW`, `F_OFD_SETLK`, `F_OFD_SETLKW`), and `flock` |
+| Socket-filter memory, partly uncharged, and the host's shared compiled-filter budget | about 1,063 MB of free memory with 793 MB charged, four runs at once | the socket options `SO_ATTACH_FILTER` and `SO_ATTACH_REUSEPORT_CBPF` |
+| Protocol-module autoload, measured in R3 | the host loads a module's code into its kernel for a caged run | `socketpair` for any family but `AF_UNIX` |
+
+- **Until the launcher:**
+  - Blocking unused protocol modules at install is the operator's defence for `-3001`.
+  - The lock and filter routes have no install-time defence. `LimitNOFILE=64` and at most four runs at once are the
+    bounds there are.
+- **Not covered by the ruling:**
+  - The CAGE-19 ruling (TIPC refused at preflight) is still the architect's, for the operator to confirm or reverse.
+  - So are the R1 rulings (piped core dumps refused; x86-64 only).
+- **This section is docs only.** No code or test changed.
+
 ## 1. Gates
 
 - The leak gate's `--tree` and `--history` ran clean on every commit before its push.
