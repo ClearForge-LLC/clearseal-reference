@@ -118,15 +118,18 @@ export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: st
 
 /** CAGE-7: the cgroup controllers the unit's limits need, which the host must enforce. */
 export const CONTROLLERS = Object.freeze(["memory", "pids", "cpu"]);
-/** CAGE-7: the host's cgroup.controllers holds every controller the unit's limits need. Returns what is wrong. */
-export function judgeControllers(text: string): string[] {
+/** CAGE-7: the host's cgroup.controllers holds every controller the unit's limits need, and the host accounts swap
+ *  (system.slice has a memory.swap.max: without it MemorySwapMax does nothing). Returns what is wrong. */
+export function judgeControllers(text: string, swapAccounted: boolean): string[] {
   const have = text.trim().split(/\s+/);
   const missing = CONTROLLERS.filter((c) => !have.includes(c));
-  return missing.length === 0 ? [] : [`the host's cgroup has no ${missing.join(", ")} controller: the unit's MemoryMax, MemorySwapMax, TasksMax and CPUQuota would do nothing`];
+  const out = missing.length === 0 ? [] : [`the host's cgroup has no ${missing.join(", ")} controller: the unit's MemoryMax, MemorySwapMax, TasksMax and CPUQuota would do nothing`];
+  if (!swapAccounted) out.push("the host does not account swap (no memory.swap.max): the unit's MemorySwapMax would do nothing");
+  return out;
 }
 
 /** What systemd says of clearseal-cage.socket: `systemctl show -p ActiveState,SubState,Listen,Accept`. */
-export interface SocketUnitFacts { activeState: string; subState: string; listen: string; accept: string }
+export interface SocketUnitFacts { activeState: string; subState: string; listen: string; accept: string; listeners: number }
 /** CAGE-8: the socket on CAGE_SOCKET is clearseal-cage.socket's own, listening, one run a connection. Returns what is
  *  wrong; empty means it holds. */
 export function judgeSocketUnit(f: SocketUnitFacts): string[] {
@@ -134,6 +137,7 @@ export function judgeSocketUnit(f: SocketUnitFacts): string[] {
   if (f.activeState !== "active" || f.subState !== "listening") out.push(`clearseal-cage.socket is not active and listening (${shown(f.activeState)}, ${shown(f.subState)}): what listens on ${CAGE_SOCKET} is not the cage`);
   if (f.listen !== `${CAGE_SOCKET} (Stream)`) out.push(`clearseal-cage.socket does not listen on exactly ${CAGE_SOCKET} (Listen=${shown(f.listen)})`);
   if (f.accept !== "yes") out.push(`clearseal-cage.socket does not start one run a connection (Accept=${shown(f.accept)})`);
+  if (f.listeners !== 1) out.push(`${String(f.listeners)} sockets listen on ${CAGE_SOCKET}, not one: another unit may have taken the path over`);
   return out;
 }
 
@@ -329,6 +333,20 @@ const show = (unit: string, properties = "FragmentPath,DropInPaths,LoadState,Nee
 
 /** Every check before a run, against this host. Throws a CageRefusal naming everything wrong. */
 export function preflight(): void {
+  try {
+    checkHost();
+  } catch (e) {
+    if (e instanceof CageRefusal) throw e;
+    // Anything else, a program that failed or a file that vanished, is a refusal too: bounded, with its code only.
+    const code = (e as NodeJS.ErrnoException | null)?.code;
+    throw new CageRefusal(`the cage is not available: its checks could not read the host's state${typeof code === "string" ? ` (${shown(code)})` : ""}`);
+  }
+}
+
+/** The listening Unix sockets bound to `path`, from /proc/net/unix (state 01, flags __SO_ACCEPTCON). */
+const listenersOn = (path: string): number => readFileSync("/proc/net/unix", "utf8").split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c.length >= 8 && c[3] === "00010000" && c[7] === path).length;
+
+function checkHost(): void {
   const uid = process.getuid?.() ?? -1;
   const user = userInfo().username;
   const sock = lstatOr(CAGE_SOCKET);
@@ -342,9 +360,9 @@ export function preflight(): void {
   let corePattern: string | null = null;
   try { corePattern = readFileSync("/proc/sys/kernel/core_pattern", "utf8"); } catch { /* unreadable: refused below */ }
   problems.push(...judgeCorePattern(corePattern));
-  problems.push(...judgeControllers(readOr("/sys/fs/cgroup/cgroup.controllers")));
+  problems.push(...judgeControllers(readOr("/sys/fs/cgroup/cgroup.controllers"), readOr("/sys/fs/cgroup/system.slice/memory.swap.max") !== "absent"));
   const su = show("clearseal-cage.socket", "ActiveState,SubState,Listen,Accept");
-  problems.push(...judgeSocketUnit({ activeState: su["ActiveState"] ?? "", subState: su["SubState"] ?? "", listen: su["Listen"] ?? "", accept: su["Accept"] ?? "" }));
+  problems.push(...judgeSocketUnit({ activeState: su["ActiveState"] ?? "", subState: su["SubState"] ?? "", listen: su["Listen"] ?? "", accept: su["Accept"] ?? "", listeners: listenersOn(CAGE_SOCKET) }));
   // An instance name loads the template; systemd says where it found the unit and every drop-in it applies.
   const facts: UnitFacts[] = UNITS.map((u) => {
     const s = show(u.name.replace("@.service", "@preflight.service"));
@@ -356,7 +374,7 @@ export function preflight(): void {
   });
   problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
   const NODE = "/usr/local/libexec/clearseal-cage/node";
-  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, PROBE, ROOT_SKELETON].flatMap((p) => visited(p));
+  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, PROBE, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
   problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
   // An absent root is refused by the walk above.
   problems.push(...judgeSkeleton(skeleton(ROOT_SKELETON)));

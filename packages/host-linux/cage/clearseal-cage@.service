@@ -31,7 +31,7 @@ RestrictAddressFamilies=AF_UNIX
 
 # File system: an allow-list. The root is an empty root-owned directory (the client checks it stays empty) with the
 # kernel's API file systems, and only the system's programs bound in, read-only: /usr and the top-level links into it.
-# /usr/local, /run, /var and the shared memory are empty again over that, and only the fixture's own directory is bound
+# /usr/local, /run, /var, the shared memory and the huge pages are empty again over that, and only the fixture's own directory is bound
 # back in, read-only. Nothing else of the host's tree exists inside, so a socket or a FIFO left open to anyone in a
 # directory this file does not name is out of reach. The journal's sockets are not bound in (StandardError=null closed
 # that channel). /sys keeps only what Node and the cgroup view need. /dev is private, and the device policy opens only
@@ -42,7 +42,7 @@ RootDirectory=/usr/local/lib/clearseal-cage-root
 MountAPIVFS=yes
 BindLogSockets=no
 BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64
-TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue
+TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue /dev/hugepages
 BindReadOnlyPaths=/usr/local/libexec/clearseal-cage
 ProtectSystem=strict
 ProtectHome=tmpfs

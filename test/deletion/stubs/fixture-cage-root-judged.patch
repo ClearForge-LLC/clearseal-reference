@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index d5bd945..75fab18 100644
+index 79f534f..3cff6c4 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -180,9 +180,7 @@ export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number
+@@ -184,9 +184,7 @@ export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number
   *  binds there. A directory the node cannot list is refused, since what it holds cannot be seen. Returns what is wrong;
   *  empty means it holds. */
  export function judgeSkeleton(entries: readonly SkeletonEntry[]): string[] {

@@ -2,7 +2,7 @@
   { "id": "private-network", "directive": "PrivateNetwork=yes", "reach": ["unix_abstract"] },
   { "id": "address-families", "directive": "RestrictAddressFamilies=AF_UNIX", "reach": ["inet_socket"] },
   { "id": "root-directory", "directive": "RootDirectory=/usr/local/lib/clearseal-cage-root", "reach": ["read_outside", "canary_socket", "canary_fifo"] },
-  { "id": "local-hidden", "directive": "TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue", "reach": ["read_outside", "write_outside"] },
+  { "id": "local-hidden", "directive": "TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue /dev/hugepages", "reach": ["read_outside", "write_outside", "dev_hugepages"] },
   { "id": "log-sockets", "directive": "BindLogSockets=no", "reach": ["journal_stdout"] },
   { "id": "sys-hidden", "directive": "InaccessiblePaths=-/sys/firmware -/sys/kernel -/sys/devices -/sys/bus -/sys/class -/sys/block -/sys/module -/sys/power -/sys/dev -/sys/hypervisor", "reach": ["sys_devices"] },
   { "id": "private-pids", "directive": "PrivatePIDs=yes", "readBack": "the host's pid namespace" },

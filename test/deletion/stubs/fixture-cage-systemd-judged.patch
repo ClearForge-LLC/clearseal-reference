@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index d5bd945..542eb9a 100644
+index 79f534f..517ef5f 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -161,8 +161,7 @@ export function judgeCorePattern(pattern: string | null): string[] {
+@@ -165,8 +165,7 @@ export function judgeCorePattern(pattern: string | null): string[] {
  export const SYSTEMD_MEASURED = 259;
  /** CAGE-14: the service manager's Version (systemctl show --property=Version) is SYSTEMD_MEASURED or later. */
  export function judgeSystemd(version: string): string[] {

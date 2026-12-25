@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index d5bd945..a83754f 100644
+index 79f534f..bcde016 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -230,9 +230,7 @@ export function visited(path: string, stat: (p: string) => Pick<Stats, "uid" | "
+@@ -234,9 +234,7 @@ export function visited(path: string, stat: (p: string) => Pick<Stats, "uid" | "
      out.push({ path: p, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode });
      if (!st.isSymbolicLink()) { real.push(c); continue; }
      if (++links > 16) { out.push({ path: `${p} (more than 16 links)`, isLink: false, uid: -1, mode: 0o777 }); return out; }

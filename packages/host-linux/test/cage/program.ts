@@ -183,6 +183,8 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   });
   // The host journal's stream socket, which systemd binds into a unit with its own root unless told not to.
   r["journal_stdout"] = await attempt(() => stream({ path: "/run/systemd/journal/stdout" }));
+  // The host's huge-page file system, which a private /dev binds in.
+  r["dev_hugepages"] = await attempt(() => (readFileSync("/proc/self/mountinfo", "utf8").split("\n").some((l) => l.split(" ")[4] === "/dev/hugepages" && l.includes(" - hugetlbfs ")) ? "reached" : "blocked: not hugetlbfs"));
   // The host's devices under /sys.
   r["sys_devices"] = await attempt(() => (readdirSync("/sys/devices").length > 0 ? "reached" : "blocked: empty"));
   r["service_manager"] = await attempt(() => spawned("/usr/bin/systemctl", ["--no-ask-password", "show", "--property=Version", "--value"]));

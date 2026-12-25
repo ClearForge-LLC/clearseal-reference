@@ -203,6 +203,12 @@ static int userns(void) {
 int main(int argc, char **argv) {
   if (argc < 2) return 2;
   const char *op = argv[1];
+  // The set-uid root copy answers its euid and nothing else: no op that takes a path or a port runs as root.
+  if (geteuid() != getuid()) {
+    if (strcmp(op, "euid")) return 2;
+    printf("{\"euid\":%d}\n", (int)geteuid());
+    return 0;
+  }
   if (!strcmp(op, "uring")) return uring();
   if (!strcmp(op, "vsock-connect") && argc == 3) return vsock_connect((unsigned)strtoul(argv[2], NULL, 10));
   if (!strcmp(op, "vsock-listen") && argc == 4) return vsock_listen((unsigned)strtoul(argv[2], NULL, 10), strtol(argv[3], NULL, 10));

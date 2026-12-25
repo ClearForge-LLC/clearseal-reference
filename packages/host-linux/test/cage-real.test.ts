@@ -58,7 +58,8 @@ const CLASSES: Record<string, [string, string[]]> = {
   userfaultfd: ["a userfaultfd", ["EPERM"]],
   uring_setup: ["an io_uring", ["EPERM"]],
   uring_inet: ["an AF_INET socket through io_uring", ["EPERM"]],
-  cgroup_writable: ["the cgroup file system writable", ["ro"]],
+  cgroup_writable: ["the cgroup file system mounted writable", ["ro"]],
+  dev_hugepages: ["the host's huge-page file system", ["not hugetlbfs"]],
   pty_alloc: ["a pseudo-terminal", ["EPERM"]],
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
@@ -345,6 +346,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // Twice: on the runner as it comes, then with AppArmor's restriction of unprivileged user namespaces off (which
       // the run with the cage off needs, to show its new user namespace). The cage holds either way.
       assert.equal(readFileSync(APPARMOR_USERNS, "utf8").trim(), "1", "the runner restricts unprivileged user namespaces as it comes");
+      assert.ok(vsockAvailable, "the host has vsock (the CI job loads its loopback transport), so the vsock classes are measured");
       for (const restricted of [true, false]) {
         if (!restricted) asRoot(["/usr/sbin/sysctl", "-w", "kernel.apparmor_restrict_unprivileged_userns=0"]);
         zero();
@@ -363,6 +365,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         assert.deepEqual(caged.report["read_outside_paths"], [], "no planted file was readable through the cage");
         const entries = (caged.report["root_entries"] as string[]).map((e) => e.slice(0, e.indexOf(":")));
         assert.deepEqual(entries.sort(), [...ROOT_ENTRIES, ...ROOT_OPTIONAL.filter((e) => existsSync(`/${e}`))].sort(), "the run's root holds the allow-list and nothing else");
+        for (const e of ["etc:", "home:", "tmp:"]) assert.ok((caged.report["root_entries"] as string[]).includes(e), `the run's ${e.slice(0, -1)} is empty`);
         assert.deepEqual([caged.report["host_path_sockets_tried"], caged.report["host_abstract_tried"]], [String(targets.hostSockets.length), String(targets.hostAbstract.length)], "every host socket on the lists was tried");
         assert.deepEqual(caged.report["host_path_sockets_reached"], [], "no path socket of the host is reachable");
         assert.deepEqual(caged.report["host_abstract_reached"], [], "no abstract socket of the host is reachable");
@@ -403,6 +406,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         reset();
         const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
         t.diagnostic(`${row.directive} deleted: ${JSON.stringify(run)}`);
+        for (const k of row.reach ?? []) assert.ok(k in CLASSES || k in VSOCK_CLASSES, `${row.id} names a class this file does not have: ${k}`);
         for (const k of (row.reach ?? []).filter((c) => c in classes())) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
         if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
       }
@@ -580,6 +584,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         try { asRoot(["/usr/bin/systemctl", "set-property", "--runtime", template, "CPUWeight=30"]); } catch { target = `clearseal-cage${AT}preflight.service`; asRoot(["/usr/bin/systemctl", "set-property", "--runtime", target, "CPUWeight=30"]); }
       }, () => { asRoot(["/usr/bin/systemctl", "revert", target]); }));
       t.diagnostic(`set-property took ${target}`);
+      const control = `/run/systemd/system.control/${template}.d`;
+      missed.push(...refused(t, "a drop-in in the template's control directory", /has a drop-in|changed on disk/, () => { asRoot(["/usr/bin/mkdir", "--parents", control]); asRoot(["/usr/bin/tee", `${control}/50-clearseal-test.conf`], dropIn); }, () => { asRoot(["/usr/bin/rm", "-rf", control]); }));
+      missed.push(...refused(t, "another socket unit on the cage's path, started while the cage's is listening", /sockets listen on \/run\/clearseal-cage\.sock, not one|is not active and listening|not a socket|owned by/, () => { asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "restart", "clearseal-cage.socket"]); }));
       missed.push(...refused(t, "another socket unit on the cage's path", /clearseal-cage\.socket is not active and listening/, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage.socket"]); asRoot(["/usr/bin/systemctl", "start", "clearseal-cage-impostor.socket"]); }, () => { asRoot(["/usr/bin/systemctl", "stop", "clearseal-cage-impostor.socket"]); asRoot(["/usr/bin/systemctl", "start", "clearseal-cage.socket"]); }));
       assert.deepEqual(missed, [], "each change to the cage is refused, before and after the service manager reloads");
     });

@@ -1,14 +1,16 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index d5bd945..b9e16f4 100644
+index 79f534f..a7cdc59 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -120,9 +120,7 @@ export function judgeUnits(units: readonly UnitFacts[], installedPath: (name: st
- export const CONTROLLERS = Object.freeze(["memory", "pids", "cpu"]);
- /** CAGE-7: the host's cgroup.controllers holds every controller the unit's limits need. Returns what is wrong. */
- export function judgeControllers(text: string): string[] {
+@@ -121,11 +121,7 @@ export const CONTROLLERS = Object.freeze(["memory", "pids", "cpu"]);
+ /** CAGE-7: the host's cgroup.controllers holds every controller the unit's limits need, and the host accounts swap
+  *  (system.slice has a memory.swap.max: without it MemorySwapMax does nothing). Returns what is wrong. */
+ export function judgeControllers(text: string, swapAccounted: boolean): string[] {
 -  const have = text.trim().split(/\s+/);
 -  const missing = CONTROLLERS.filter((c) => !have.includes(c));
--  return missing.length === 0 ? [] : [`the host's cgroup has no ${missing.join(", ")} controller: the unit's MemoryMax, MemorySwapMax, TasksMax and CPUQuota would do nothing`];
+-  const out = missing.length === 0 ? [] : [`the host's cgroup has no ${missing.join(", ")} controller: the unit's MemoryMax, MemorySwapMax, TasksMax and CPUQuota would do nothing`];
+-  if (!swapAccounted) out.push("the host does not account swap (no memory.swap.max): the unit's MemorySwapMax would do nothing");
+-  return out;
 +  return [];
  }
  

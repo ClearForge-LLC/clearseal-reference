@@ -89,7 +89,7 @@ const PINNED: Record<string, string[]> = {
     "[Service] SystemCallFilter=@system-service",
     "[Service] SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd",
     "[Service] TasksMax=64",
-    "[Service] TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue",
+    "[Service] TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue /dev/hugepages",
     "[Service] UMask=0077",
     "[Unit] CollectMode=inactive-or-failed",
     "[Unit] Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)",
@@ -187,20 +187,23 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
   });
 
   void it("CAGE-7: a host without the memory, pids or cpu controller is refused by name", () => {
-    assert.deepEqual(judgeControllers("cpuset cpu io memory hugetlb pids rdma misc\n"), []);
-    for (const c of ["memory", "pids", "cpu"]) assert.match(judgeControllers(`cpuset ${["cpu", "io", "memory", "pids"].filter((x) => x !== c).join(" ")}\n`).join(), new RegExp(`has no ${c} controller`));
-    assert.match(judgeControllers("absent").join(), /has no memory, pids, cpu controller/);
-    assert.match(judgeControllers("").join(), /has no memory, pids, cpu controller/);
+    assert.deepEqual(judgeControllers("cpuset cpu io memory hugetlb pids rdma misc\n", true), []);
+    for (const c of ["memory", "pids", "cpu"]) assert.match(judgeControllers(`cpuset ${["cpu", "io", "memory", "pids"].filter((x) => x !== c).join(" ")}\n`, true).join(), new RegExp(`has no ${c} controller`));
+    assert.match(judgeControllers("absent", true).join(), /has no memory, pids, cpu controller/);
+    assert.match(judgeControllers("", true).join(), /has no memory, pids, cpu controller/);
+    assert.match(judgeControllers("cpu memory pids", false).join(), /does not account swap/);
   });
 
   void it("CAGE-8: a socket unit that is not active and listening, listens elsewhere or does not accept each connection is refused", () => {
-    const good = { activeState: "active", subState: "listening", listen: "/run/clearseal-cage.sock (Stream)", accept: "yes" };
+    const good = { activeState: "active", subState: "listening", listen: "/run/clearseal-cage.sock (Stream)", accept: "yes", listeners: 1 };
     assert.deepEqual(judgeSocketUnit(good), []);
     assert.match(judgeSocketUnit({ ...good, activeState: "inactive", subState: "dead" }).join(), /is not active and listening \("inactive", "dead"\)/);
     assert.match(judgeSocketUnit({ ...good, subState: "running" }).join(), /is not active and listening/);
     assert.match(judgeSocketUnit({ ...good, listen: "/run/clearseal-cage.sock (Stream) /run/other.sock (Stream)" }).join(), /does not listen on exactly \/run\/clearseal-cage\.sock/);
     assert.match(judgeSocketUnit({ ...good, listen: "" }).join(), /does not listen on exactly/);
     assert.match(judgeSocketUnit({ ...good, accept: "no" }).join(), /does not start one run a connection \(Accept="no"\)/);
+    assert.match(judgeSocketUnit({ ...good, listeners: 2 }).join(), /2 sockets listen on \/run\/clearseal-cage\.sock, not one/);
+    assert.match(judgeSocketUnit({ ...good, listeners: 0 }).join(), /0 sockets listen/);
   });
 
   void it("CAGE-9: a path the cage depends on that is absent, not root's, or under a directory others may write is refused", () => {
