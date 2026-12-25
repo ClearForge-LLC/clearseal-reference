@@ -845,6 +845,145 @@ The round's last head and run are in the PR's description.
   `mqueue-both`, `hugepages-hidden`, `pts-hidden`, `pty-both`, `sys-fs-hidden`, `memory-pressure`, `pressure-both`.
   `local-hidden` is split into these.
 
+### 0.16 Part B fix round R3: kernel memory a run pins, the bounds, what remains, and the Lows
+
+The second external re-test (of R2) found no Critical and no High. It found two Medium of one class (kernel memory a
+run pins that its memory cgroup is not charged for) and some Lows, numbered R3-1 to R3-7 here. The full closure of
+the Mediums, an argument-checking system-call filter of our own, is the operator's decision and is not in this round.
+Everything was measured in the `cage` job on CI's runner (systemd 259.9, kernel 7.0, x86-64, cgroup v2), straight
+to the socket. Each measurement was sized to about half a GiB of host cost, about 1 GiB at most, if nothing stopped
+it. The round builds on `a862b3c`, which is the re-tested `fde0698` plus a docs-and-comments commit. Runs, by head:
+
+| Run | Head | `cage` |
+|---|---|---|
+| 51817256693 | the measurements, the bounds, and the Lows | green; its two-run "charged" figures read one run only (fixed below) |
+| 51821093116 | the adversarial pass's measurements, and the sampling fix | one failure: the fifth connection's refusal came as EPIPE, not the reset the assert pinned; both are now accepted |
+
+The round's last head and run are in the PR's description. The figures below are from 51821093116. "Charged" is the
+sum of the runs' own `memory.current` at its greatest, sampled every 100 ms with the host's `MemFree` and
+`SUnreclaim`.
+
+- **R3-1 (Medium): byte-range locks are not charged to the run.** Probe ops `locks` (memfds, a lock on every second
+  byte, highest first, then held) and `ofdlocks` (open-file-description locks on a mapped memfd, then its descriptor
+  closed):
+
+  | Through | Asked | Held | Unreclaimable slab | Host free memory | Charged |
+  |---|---|---|---|---|---|
+  | the unit without `LimitNOFILE` (row variant) | 4 processes × 2000 memfds × 256 locks | 2,048,000 | +393 MB | −389 MB | ≤ 44 MB |
+  | the unit with `LimitNOFILE=64` | the same | 62,464 (EMFILE in each process) | +12 MB | −10 MB | ≤ 36 MB |
+  | the unit with `LimitNOFILE=64` | 20,000 mapped memfds × 128 locks, each descriptor closed | 2,560,000 | +513 MB | −492 MB | ≤ 63 MB |
+
+  - The lock slab's objects are 192 bytes, and the slab's rise matches the count: CI's kernel does not charge them.
+    Whether another kernel does is kernel-dependent, and only kernel 7.0 is measured here.
+  - The descriptor limit stops one shape and not the class. A mapped file keeps its locks with no descriptor, so
+    only the run's CPU quota, its 10 s, and the host's map count bound them. Four runs at once can each do as much.
+- **R3-2 (Medium): classic socket filters are only partly charged, and share a host-wide budget.** Probe op
+  `filters` (AF_UNIX datagram sockets, a filter each, then held). Two runs at once, except the last row:
+
+  | Through | Each run | Attached | Host free memory | Unreclaimable slab | Charged, all runs |
+  |---|---|---|---|---|---|
+  | without `LimitNOFILE` | 1 process × 3000 filters of 4096 length loads | 3000 each | −586 MB | +214 MB | ≤ 321 MB |
+  | with `LimitNOFILE=64` | the same | 61 each (EMFILE) | −88 MB | +4 MB | ≤ 76 MB |
+  | with `LimitNOFILE=64` | 40 processes × 60 | 60 each | −453 MB | +170 MB | ≤ 285 MB |
+  | with `LimitNOFILE=64`, four runs | 24 processes × 60 filters of 1024 absolute loads | 60 each | −1063 MB | +65 MB | ≤ 793 MB |
+
+  - The runner's user installed a 3000-instruction seccomp filter outside the runs before, during and after every
+    hold, and each install succeeded. CI's budget, `net.core.bpf_jit_limit`, is 528,482,304 bytes, and these sizes
+    did not use it up. Larger filters, or more, could use it up for every unprivileged process on the host. That is
+    not measured.
+- **Socket buffers, measured for completeness (the adversarial pass's lead):** a run that filled raised Unix send
+  buffers unread (24 processes × 30 pairs, the host's `wmem_max` 4 MiB) was charged to its full 256 MiB and ended
+  there, without its frame. That allocation is charged.
+- **The bounds, in the unit and measured:**
+  - `LimitNOFILE=64`, beside `TasksMax=64`. The run's soft and hard limits read 64. Node starts, spawns its child,
+    and every class runs under it. Row `nofile-limit`: with the line deleted, the run's limit is not 64.
+  - The socket's `MaxConnections=4` (from 8), which is what the fixture needs. With four runs held, a fifth
+    connection is dropped (the socket's journal says "Too many incoming connections (4)"). Pinned.
+  - What they bound: at most four runs at once, each of at most 64 tasks with 64 descriptors each. That caps
+    filters per run, but nothing caps locks per run beyond its CPU and time.
+- **What remains, stated in the README:**
+  - `MemoryMax` does not bound byte-range locks or a large part of socket-filter memory, with the numbers above.
+  - The compiled-filter budget is shared with the whole host.
+  - Closing both needs an argument-checking filter, which denies the lock commands (including the
+    open-file-description ones), `flock`, and the socket-filter options. That filter is the operator's decision,
+    and a requirement before `-3005` runs a hostile child.
+  - R2-11's sizing note, which counted only charged memory, now says four runs at once, with the uncharged kernel
+    memory on top.
+- **R3-3: CAGE-15 and a hidden `/sys/kernel`.** With no huge-page sizes directory in view, or an empty one, a host
+  passes only if `/proc/filesystems` lists no hugetlbfs. Hermetic cases: hugetlbfs listed is refused, an unreadable
+  list is refused, and neither passes. Row `hugepages-judged`.
+- **R3-4: the read-back's uid.**
+  - The run's uid must be a dynamic user's (61184 to 65519). Hermetic: 998 refuses, 63107 passes. Row
+    `readback-judged`.
+  - Measured with a lone static group of the dynamic user's name: systemd starts no run ("User or group with
+    specified name already exists"). CAGE-16's message for a group now says that, and the test asserts it.
+- **R3-5: TIPC and protocol modules.**
+  - The README no longer says the run did not load TIPC. On the runner TIPC's family has no module alias, so
+    neither run could.
+  - Ruling (the architect's, for the operator to confirm or reverse): preflight refuses a host with the TIPC module
+    loaded, naming it (CAGE-19, pure judge, row `tipc-judged`). It reads `/sys/module/tipc` and the protocol list,
+    which also shows a built-in TIPC, and refuses if that list cannot be read. The CI case loads TIPC, expects the
+    refusal before and after a reload, and unloads it.
+  - Measured on modules the runner has and does not turn off. Each was unloaded, then a caged run tried a
+    `socketpair` for its family or protocol:
+    - **phonet, caif, kcm and smc, and through the inet family sctp and l2tp_ip, were each loaded on the host by
+      the caged run.**
+    - qrtr was already loaded. No pair worked.
+  - A run can therefore put any autoloadable protocol module's code into the host's kernel, and a check at
+    preflight does not stop a later load. Blocking unused protocol modules at install is an install requirement for
+    `-3001`, in the README.
+  - This is R2-7's class, now measured, not a new one. The stop rule was considered: no pair reached beyond the
+    run's own namespaces.
+- **R3-6: rows that could pass without proving their edit.**
+  - A hermetic test requires every directive row's variant to differ from the shipped service by exactly the lines
+    it names, with the lines it leaves in their order. A variant that changes nothing, or reorders, fails it.
+  - The memory-pressure row now asserts the file's measured owner (a uid in the dynamic range) and EROFS, not only
+    records them.
+  - The host's empty `/sys` subtrees must be exactly the measured set (`sys_hypervisor`).
+- **R3-7: CAGE-17 says what it checks.** It refuses the CI job's set-uid probe copy only. Extending it to the job's
+  open and minus units would refuse the CI host itself, which keeps them installed while every test runs, so the
+  job would have to install them per test. That is recorded for the gate, not done.
+
+**Adversarial pass** (the adversarial subagent, at the round's first head)
+
+- No Critical or High.
+- **Fixed, or measured:**
+  - **The descriptor limit does not bound locks.** Medium. Open-file-description locks on mapped files outlive their
+    descriptors. Measured above; the README no longer credits the limit for locks.
+  - **The round's earlier "few descriptors" figure** was the program's 9 s wait for its helper, not a bound. That
+    shape is replaced.
+  - **The filter evidence used the cheapest filter to compile.** Medium. Absolute loads at four runs at once are
+    measured above. Whether larger filters could use up the budget is still not measured.
+  - **Unix socket buffers.** Medium if uncharged. Measured: charged.
+  - **The two-run "charged" figures read one run.** Low. The sampler now sums every run's cgroup; the figures above
+    are re-measured.
+  - CAGE-19 did not cover a view that hides `/sys/module` (Low). It now reads the protocol list too.
+  - **Smaller fixes:**
+    - CAGE-15 passed an empty sizes listing.
+    - The fifth-connection assert was loose.
+    - The variant test was blind to order.
+    - The memory-pressure pattern was wider than the dynamic range.
+    - A "not" limit row passed on an unread value.
+- **Recorded, not changed:**
+  - A client check that refuses unless the host's module loading is off (`kernel.modules_disabled`, or an empty
+    `kernel.modprobe`) would close module autoload at preflight. It would refuse stock hosts, the runner included,
+    so it is for `-3001` and the operator.
+  - Seccomp filters stacked inside a run use the same budget. Not measured.
+  - Runs share one uid, so a burst can race the per-uid in-flight descriptor cap. One more reason for a uid per run.
+
+**Reduction pass (diff): −6 net · 1 duplicate removed · 2 dead paths removed · 1 protected kept · 0 findings below**
+
+- Removed:
+  - a second copy of the `/proc/meminfo` reader;
+  - the row field that only recorded (its one use became an assertion);
+  - the CPU-bound lock shape.
+- **Protected:** the measurement tests themselves. They assert the bounds and record the class's numbers, which the
+  README and this section cite.
+
+**Rows added this round.**
+- Client: `tipc-judged`. All 22 client rows fail by assertion under their stubs.
+- Directive rows on CI: `nofile-limit`.
+
 ## 1. Gates
 
 - The leak gate's `--tree` and `--history` ran clean on every commit before its push.

@@ -163,7 +163,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
 - **Shape.** `cage/` ships two unit files: a socket (`/run/clearseal-cage.sock`, `Accept=yes`, mode 0600, owned by the
   node's user through one install drop-in) and a template service. Each connection is one run of one fixed program
   (`test/cage/program.ts`) under the template's sandbox: §0.2's full set, with a dynamic user and a private PID
-  namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task and CPU limits, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
+  namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task, descriptor and CPU limits, at most four runs at once, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
   an allow-list: the root is an empty root-owned directory (`/usr/local/lib/clearseal-cage-root`, which the client
   checks stays empty), with the kernel's API file systems and only the system's programs bound in read-only (`/usr`
   and the links into it). `/usr/local`, `/run`, `/var`, the shared memory, the message queues, the huge pages, the
@@ -178,8 +178,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     there too;
   - the host is not x86-64, its service manager is older than systemd 259, it lacks the memory, pids or cpu
     controller, it does not account swap, its `kernel.core_pattern` hands core dumps to a program or a socket, it has
-    huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), or it has a static account or group named
-    `clearseal-cage`;
+    huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), it has a static account or group named
+    `clearseal-cage`, or it has the TIPC protocol module loaded;
   - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
     the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
@@ -219,14 +219,34 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
   - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only). Measured on CI's
     runner: inet and vsock pairs fail; a TIPC pair fails while the `tipc` module is not loaded, and once it is loaded
-    a run gets a working pair of TIPC sockets. Neither the caged run nor the one with the cage off loaded the module
-    there, so whether a run can make a host load one is not measured. They live in the run's own network
-    namespace, with no bearer (adding one needs a capability the run lacks), so by TIPC's design they reach nothing
-    outside it (not measured); they do put the TIPC code within a run's reach. Node
-    needs `socketpair` to start a child, so the unit cannot deny it. Blocking unused protocol modules at install
-    (`install tipc /bin/false`, and the like) is `-3001`'s mitigation.
-  - The unit sets no total across runs and no I/O limit: eight runs at once may use eight times its memory and CPU.
-    A slice with its own limits is a sizing question for `-3001` and `-3005`.
+    a run gets a working pair of TIPC sockets. They live in the run's own network namespace, with no bearer (adding
+    one needs a capability the run lacks), so by TIPC's design they reach nothing outside it (not measured); they do
+    put the TIPC code within a run's reach, and the client refuses a host with it loaded. A caged `socketpair` for a
+    family or protocol whose module is not loaded makes the host load it. That is measured for phonet, caif, kcm and
+    smc, and through the inet family for sctp and l2tp_ip, none of which the runner turns off. tipc has no family
+    alias there, so no run loaded it. A check at preflight does not stop a later load. Node needs
+    `socketpair` to start a child, so the unit cannot deny it. Blocking unused protocol modules at install
+    (`install <module> /bin/false`) is an install requirement for `-3001`.
+  - **Kernel memory a run pins that its memory limit is not charged for.** `MemoryMax` bounds what is charged to
+    the run's cgroup, and some kernel objects are not. Measured on CI's runner (kernel 7.0, cgroup v2):
+    - Byte-range locks are not charged. Without the descriptor limit, 2,048,000 locks pinned about 393 MB of
+      unreclaimable kernel memory, with the run charged at most 44 MB. `LimitNOFILE=64` stopped that request at
+      62,464 locks. It does not bound the class: open-file-description locks on mapped memfds, each descriptor
+      closed, held 2,560,000 locks under the limit, about 513 MB, with at most 63 MB charged, in one run. Only the
+      run's CPU quota, its 10 s, and the host's map count bound them.
+    - Classic socket filters are only partly charged. Two runs of 3,000 each took about 586 MB of the host's free
+      memory, with at most 321 MB charged. The descriptor limit stopped each at 61, but forty processes of 60 still
+      took about 453 MB, with 285 MB charged. Four runs at once of filters with absolute loads, which compile larger,
+      took about 1,063 MB, with 793 MB charged.
+    - The compiled filters count against a budget the whole host shares (`net.core.bpf_jit_limit`, about 504 MiB
+      there). A seccomp filter outside the runs still installed at every size measured. More, or larger, filters
+      could use the budget up for everyone; that is not measured.
+    - Data queued in Unix socket buffers is charged: a run that filled them was ended at its memory limit.
+    - Closing the first two needs an argument-checking system-call filter (the lock commands, `flock`, the
+      socket-filter options). That is the operator's decision, and a requirement before `-3005` runs a hostile child.
+  - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
+    its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice with its own
+    limits is a sizing question for `-3001` and `-3005`.
   - A run's completion frame does not mean it ended: a run may close its write side and hold its slot until
     `RuntimeMaxSec`.
   - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its

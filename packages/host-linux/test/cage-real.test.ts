@@ -112,6 +112,8 @@ function assertVariant(row: DirectiveRow): void {
 }
 
 /** The cgroup directory of the instance holding `pid`. */
+/** A field of /proc/meminfo, in kB (-1 when absent). */
+const meminfo = (k: string): number => Number(new RegExp(`^${k}:\\s+(\\d+)`, "m").exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? -1);
 const cgroupOf = (pid: number): string => `/sys/fs/cgroup${(/^0::(\S+)$/m.exec(readFileSync(`/proc/${String(pid)}/cgroup`, "utf8"))?.[1] ?? "").replace(/\/$/, "")}`;
 
 /** The loaded instance units of `prefix` that this process's connections started. */
@@ -484,7 +486,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.equal(readFileSync(knob, "utf8").trim(), "0", "the runner gives no surplus huge pages as it comes");
       assert.equal(refusal(), "", "and passes preflight");
       const num = (p: string): number => { try { return Number(readFileSync(p, "utf8").trim()); } catch { return -1; } };
-      const meminfo = (k: string): number => Number(new RegExp(`^${k}:\\s+(\\d+)`, "m").exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? -1);
       try {
         asRoot(["/usr/sbin/sysctl", "-w", "vm.nr_overcommit_hugepages=256"]);
         assert.match(refusal(), /nr_overcommit_hugepages "256"/, "the client refuses a host that gives surplus huge pages, naming the setting");
@@ -520,7 +521,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
   });
 
   void describe("kernel memory the memory limit does not bound", () => {
-    const meminfo = (k: string): number => Number(new RegExp(`^${k}:\\s+(\\d+)`, "m").exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? -1);
     /** Runs `act` while sampling every 100 ms: the host's MemFree fall and SUnreclaim rise (kB), and the runs' summed
      *  memory.current (bytes) at its greatest, over the instances of `prefixes`. */
     const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; charged: number }> => {
@@ -682,7 +682,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         let fifth: string;
         try { fifth = JSON.stringify(readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "spin", hostNs: hostNamespaces(), ms: 10 }))).report); } catch (e) { fifth = `refused: ${String(e).slice(0, 120)}`; }
         t.diagnostic(`with four runs held, a fifth connection: ${fifth}`);
-        assert.match(fifth, /^refused: CageRefusal: the cage's socket refused the connection \(ECONNRESET\)/, "a fifth run at once is not started: the socket closes the connection");
+        // The socket accepts and drops it ("Too many incoming connections" in its journal): the client sees a reset, or
+        // a broken pipe if its request was not yet written (both measured).
+        assert.match(fifth, /^refused: CageRefusal: the cage's socket refused the connection \((ECONNRESET|EPIPE)\)/, "a fifth run at once is not started: the socket closes the connection");
       } finally {
         for (let i = 0; i < 60 && instancePids("clearseal-cage").length > 0 && performance.now() - t0 < (RUNTIME_MAX_SEC + 6) * 1000; i++) await sleep(250);
       }
