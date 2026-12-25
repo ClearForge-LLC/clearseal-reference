@@ -27,18 +27,26 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 
-# File system: read-only, and everything but the system's programs hidden. /usr and the top-level links into it stay;
-# /etc, /var, /opt, /usr/local, /boot, /run, /srv, /mnt, /media, the homes and the host's shared memory are empty, and
-# only the fixture's own directory is bound back in, read-only. /dev is private, and no pseudo-terminal can be opened.
-# /tmp and /var/tmp are a fresh file system of the run's own, in its memory, not on the host's disk.
+# File system: an allow-list. The root is an empty root-owned directory (the client checks it stays empty) with the
+# kernel's API file systems, and only the system's programs bound in, read-only: /usr and the top-level links into it.
+# /usr/local, /run, /var and the shared memory are empty again over that, and only the fixture's own directory is bound
+# back in, read-only. Nothing else of the host's tree exists inside, so a socket or a FIFO left open to anyone in a
+# directory this file does not name is out of reach. The journal's sockets are not bound in (StandardError=null closed
+# that channel). /sys keeps only what Node and the cgroup view need. /dev is private, and no pseudo-terminal can be
+# opened. /tmp and /var/tmp are a fresh file system of the run's own, in its memory, not on the host's disk.
+# (TemporaryFileSystem=/ was measured first: on systemd 259 it left the host's whole tree in place.)
+RootDirectory=/usr/local/lib/clearseal-cage-root
+MountAPIVFS=yes
+BindLogSockets=no
+BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64
+TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue
+BindReadOnlyPaths=/usr/local/libexec/clearseal-cage
 ProtectSystem=strict
-ProtectHome=yes
+ProtectHome=tmpfs
 PrivateTmp=disconnected
 PrivateDevices=yes
 InaccessiblePaths=/dev/ptmx /dev/pts
-TemporaryFileSystem=/run /srv /mnt /media
-TemporaryFileSystem=/etc:ro /var /opt:ro /usr/local:ro /boot:ro /dev/shm /dev/mqueue
-BindReadOnlyPaths=/usr/local/libexec/clearseal-cage
+InaccessiblePaths=-/sys/firmware -/sys/kernel -/sys/devices -/sys/bus -/sys/class -/sys/block -/sys/module -/sys/power -/sys/dev -/sys/hypervisor
 
 # Privilege.
 NoNewPrivileges=yes

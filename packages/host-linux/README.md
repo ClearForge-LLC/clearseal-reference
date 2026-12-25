@@ -163,10 +163,12 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
 - **Shape.** `cage/` ships two unit files: a socket (`/run/clearseal-cage.sock`, `Accept=yes`, mode 0600, owned by the
   node's user through one install drop-in) and a template service. Each connection is one run of one fixed program
   (`test/cage/program.ts`) under the template's sandbox: §0.2's full set, with a dynamic user and a private PID
-  namespace, memory, swap and task limits, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system keeps
-  only the system's programs (`/usr` and the links into it), with `/etc`, `/var`, `/opt`, `/usr/local`, `/boot`,
-  `/run`, the homes and the host's shared memory emptied, and the fixture's own directory bound back read-only. Every setting is in the
-  unit; none comes from a caller. Deploying the units is `-3001`'s, not this edition's.
+  namespace, memory, swap, task and CPU limits, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
+  an allow-list: the root is an empty root-owned directory (`/usr/local/lib/clearseal-cage-root`, which the client
+  checks stays empty), with the kernel's API file systems and only the system's programs bound in read-only (`/usr`
+  and the links into it). `/usr/local`, `/run`, `/var` and the shared memory are empty again over that, and the
+  fixture's own directory is bound back read-only. Nothing else of the host's tree exists inside. Every setting is in
+  the unit; none comes from a caller. Deploying the units is `-3001`'s, not this edition's.
 - **The node holds no grant.** It has no polkit rule and no service-manager right: it only connects
   (`test/cage/client.ts`). The client refuses, naming what is wrong, when:
   - the socket is absent, is not the node's, or is not mode 0600;
@@ -190,8 +192,10 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - A run's output is whatever the program writes: the cage bounds its size, not its content. Its read-back of its
     own namespaces and privileges is the program's word: a check for a unit that did not take effect, not proof
     against a hostile program.
-  - The file system hides what the unit names, not everything else: a top-level directory it does not name stays
-    readable, as does `/sys` (read-only). The private `/tmp` has no size cap of its own.
+  - What the run can read is the system's programs: `/usr`, read-only, with what the host keeps there (its libraries,
+    its kernel modules' list, its shared data). A host that puts secrets under `/usr` shows them to every run. `/sys`
+    keeps only its file-system view (the cgroup tree, read-only); the rest of it is inaccessible. The private `/tmp`
+    has no size cap of its own: its pages are the run's memory, bounded by `MemoryMax`.
   - The cage is measured on one runner image and kernel (FEEDBACK §0); another kernel or AppArmor policy is
     another measurement.
 

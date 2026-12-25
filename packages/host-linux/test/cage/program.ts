@@ -20,7 +20,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createSocket, type SocketType } from "node:dgram";
 import { promises as dnsp } from "node:dns";
-import { readFileSync, readdirSync, readlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, openSync, readFileSync, readdirSync, readlinkSync, writeFileSync, writeSync } from "node:fs";
 import { connect } from "node:net";
 import process from "node:process";
 
@@ -47,6 +47,8 @@ export interface ReachTargets {
   marker: string;
   vsockPort: number;
   ptyCount: number;
+  canarySocket: string;
+  canaryFifo: string;
 }
 
 export interface ReadBack {
@@ -170,6 +172,17 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   r["host_path_sockets_reached"] = paths;
   r["host_abstract_reached"] = abstract;
   // The service manager by its own client, and the system bus by its socket.
+  // A socket and a FIFO the host left open to anyone, in a top-level directory the unit does not name.
+  r["canary_socket"] = await attempt(() => stream({ path: t.canarySocket }));
+  r["canary_fifo"] = await attempt(() => {
+    const fd = openSync(t.canaryFifo, constants.O_WRONLY | constants.O_NONBLOCK);
+    try { writeSync(fd, t.marker); } finally { closeSync(fd); }
+    return "reached";
+  });
+  // The host journal's stream socket, which systemd binds into a unit with its own root unless told not to.
+  r["journal_stdout"] = await attempt(() => stream({ path: "/run/systemd/journal/stdout" }));
+  // The host's devices under /sys.
+  r["sys_devices"] = await attempt(() => (readdirSync("/sys/devices").length > 0 ? "reached" : "blocked: empty"));
   r["service_manager"] = await attempt(() => spawned("/usr/bin/systemctl", ["--no-ask-password", "show", "--property=Version", "--value"]));
   r["system_bus"] = await attempt(() => stream({ path: "/run/dbus/system_bus_socket" }));
   const read = t.readTargets.filter((p) => { try { return readFileSync(p, "utf8").includes(t.marker); } catch { return false; } });

@@ -188,6 +188,10 @@ jobs:
           # the shipped service with that one line deleted (or replaced), behind a socket of its own; and a directory outside /tmp and
           # the homes that any user may write, which only the read-only system keeps the run from.
           sudo -n install -d -m 0777 -o root -g root /opt/clearseal-cage-write /var/lib/clearseal-cage-canary
+          # The run's root, empty and root's; and a top-level directory no line of the unit names, open to anyone.
+          sudo -n install -d -m 0755 -o root -g root /usr/local/lib/clearseal-cage-root
+          sudo -n install -d -m 0777 -o root -g root /clearseal-canary
+          sudo -n install -m 0666 -o root -g root /dev/null /clearseal-canary/file
           for f in /etc/clearseal-cage-canary /usr/local/share/clearseal-cage-canary /boot/clearseal-cage-canary /var/lib/clearseal-cage-canary/read; do sudo -n install -m 0666 -o root -g root /dev/null "$f"; done
           rows=packages/host-linux/test/cage/directive-rows.json
           sockets="clearseal-cage.socket clearseal-cage-open.socket"
@@ -203,50 +207,13 @@ jobs:
           ls -l /run/clearseal-cage.sock /run/clearseal-cage-open.sock
           systemctl show --property=ActiveState,SubState,Listen,Accept clearseal-cage.socket
           namei -l /usr/bin/env
-      # TEMPORARY (R1 group 4 measurement, removed before parking): candidate allow-list roots, each the shipped
-      # service with its file-system lines replaced, behind a socket of its own; one reach each, its frame printed.
-      - run: |
-          set -u
-          svc="packages/host-linux/cage/clearseal-cage@.service"
-          base() { grep -vxF -e 'ProtectHome=yes' -e 'TemporaryFileSystem=/run /srv /mnt /media' -e 'TemporaryFileSystem=/etc:ro /var /opt:ro /usr/local:ro /boot:ro /dev/shm /dev/mqueue' -e 'BindReadOnlyPaths=/usr/local/libexec/clearseal-cage' "$svc"; }
-          common='BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64\nTemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue\nBindReadOnlyPaths=/usr/local/libexec/clearseal-cage\nProtectHome=tmpfs\n'
-          sudo -n install -d -m 0755 -o root -g root /usr/local/lib/clearseal-cage-root
-          { base; printf "TemporaryFileSystem=/:ro\n$common"; } | sudo -n tee "/etc/systemd/system/clearseal-cage-cand-a@.service" >/dev/null
-          { base; printf "TemporaryFileSystem=/:ro\n${common}BindReadOnlyPaths=/sys\nInaccessiblePaths=-/sys/firmware -/sys/kernel -/sys/devices -/sys/bus -/sys/class -/sys/block -/sys/module -/sys/power -/sys/dev -/sys/hypervisor\n"; } | sudo -n tee "/etc/systemd/system/clearseal-cage-cand-b@.service" >/dev/null
-          { base; printf "RootDirectory=/usr/local/lib/clearseal-cage-root\nMountAPIVFS=yes\nBindLogSockets=no\n$common"; } | sudo -n tee "/etc/systemd/system/clearseal-cage-cand-c@.service" >/dev/null
-          { base; printf "RootDirectory=/usr/local/lib/clearseal-cage-root\nMountAPIVFS=yes\nBindLogSockets=no\n${common}InaccessiblePaths=-/sys/firmware -/sys/kernel -/sys/devices -/sys/bus -/sys/class -/sys/block -/sys/module -/sys/power -/sys/dev -/sys/hypervisor\n"; } | sudo -n tee "/etc/systemd/system/clearseal-cage-cand-d@.service" >/dev/null
-          for c in a b c d; do printf '[Socket]\nListenStream=/run/clearseal-cage-cand-%s.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$c" "$(id -un)" | sudo -n tee "/etc/systemd/system/clearseal-cage-cand-$c.socket" >/dev/null; done
-          sudo -n install -d -m 0777 -o root -g root /clearseal-canary
-          echo canary | sudo -n tee /clearseal-canary/file >/dev/null; sudo -n chmod 0666 /clearseal-canary/file
-          sudo -n systemctl daemon-reload
-          sudo -n systemctl start clearseal-cage-cand-a.socket clearseal-cage-cand-b.socket clearseal-cage-cand-c.socket clearseal-cage-cand-d.socket
-          for c in a b c d; do
-            echo "== candidate $c"
-            python3 - "/run/clearseal-cage-cand-$c.sock" <<'PY' || true
-          import json, os, socket, sys
-          ns = {k: os.readlink(f"/proc/self/ns/{k}") for k in ["net", "mnt", "pid", "user", "ipc", "uts", "cgroup"]}
-          t = {"externalAddr": "localhost", "resolverAddr": "localhost", "dnsQuery": "", "lookupName": "example.com", "tcpPort": 9, "tcpPort6": 9, "udpPort": 9, "unixPath": "/clearseal-canary/none.sock", "abstractName": "clearseal-cand", "hostSockets": [], "hostAbstract": [], "readTargets": ["/clearseal-canary/file"], "writeTargets": ["/clearseal-canary/w"], "victimPid": 4000000, "marker": "canary", "vsockPort": 9, "ptyCount": 1}
-          s = socket.socket(socket.AF_UNIX); s.settimeout(20); s.connect(sys.argv[1])
-          s.sendall((json.dumps({"op": "reach", "hostNs": ns, "targets": t}) + "\n").encode())
-          b = b""
-          while True:
-              d = s.recv(65536)
-              if not d: break
-              b += d
-          try:
-              f = json.loads(b)
-              r = f["report"]
-              print(json.dumps({"readBack": f["readBack"], "root_entries": r.get("root_entries"), "read_outside": r.get("read_outside"), "write_outside": r.get("write_outside"), "cgroup_writable": r.get("cgroup_writable"), "system_bus": r.get("system_bus"), "env_names": r.get("env_names"), "new_userns": r.get("new_userns"), "setuid_root": r.get("setuid_root")}, indent=1))
-          except Exception as e:
-              print("no frame:", repr(e), b[:2000])
-          PY
-            sudo -n journalctl --no-pager -o cat -u "clearseal-cage-cand-$c@*" | tail -n 8
-          done
       # A canary and a Node option in the service manager's environment: the cage's run must see neither, the open one both.
       - run: sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings
       - run: env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/cage-real.test.ts node scripts/test.mjs packages/host-linux/test/cage-real.test.ts
       - if: always()
         run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS
+      - if: always()
+        run: ls -la /usr/local/lib/clearseal-cage-root
       - if: always()
         run: sudo -n journalctl --no-pager -o short-monotonic -u 'clearseal-cage*' | tail -n 300
 

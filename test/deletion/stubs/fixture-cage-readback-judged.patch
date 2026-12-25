@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 5922fc7..1579b19 100644
+index 482cb5b..168d762 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -194,17 +194,7 @@ export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<s
+@@ -207,17 +207,7 @@ export function readFrame(bytes: Buffer): { readBack: ReadBack; report: Record<s
  
  /** CAGE-6: the run was caged, by its own read-back. Returns what is wrong; empty means it holds. */
  export function judgeReadBack(rb: ReadBack, uid: number): string[] {

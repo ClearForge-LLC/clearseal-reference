@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { promises as dnsp } from "node:dns";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { createServer, connect, type Server } from "node:net";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -60,12 +60,21 @@ const CLASSES: Record<string, [string, string[]]> = {
   uring_inet: ["an AF_INET socket through io_uring", ["EPERM"]],
   cgroup_writable: ["the cgroup file system writable", ["ro"]],
   pty_alloc: ["a pseudo-terminal", ["EACCES"]],
+  canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
+  canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
+  journal_stdout: ["the host journal's stream socket", ["ENOENT"]],
+  sys_devices: ["the host's devices under /sys", ["EACCES"]],
 };
+/** The top-level entries of the run's root: these, and each optional link of the host's into /usr that exists. */
+const ROOT_ENTRIES = ["dev", "etc", "home", "proc", "root", "run", "sys", "tmp", "usr", "var"];
+const ROOT_OPTIONAL = ["bin", "sbin", "lib", "lib32", "lib64"];
 /** The vsock classes, red-proofed only where the host has vsock (the CI job loads its loopback transport). */
 const VSOCK_CLASSES: Record<string, [string, string[]]> = { uring_vsock: ["an AF_VSOCK socket through io_uring", ["EPERM"]], vsock_host: ["a vsock connection to the host", ["EAFNOSUPPORT/EPERM none"]] };
 const PTYS = 100;
 /** The names the CI job sets in the service manager's environment before this file runs. */
 const CANARY_ENV = ["CLEARSEAL_CAGE_CANARY", "NODE_OPTIONS"];
+/** The top-level directory the CI job makes, writable by anyone, which no line of the unit names. */
+const CANARY_DIR = "/clearseal-canary";
 const APPARMOR_USERNS = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
 /** A command as root, on the CI runner only (this file runs nowhere else): sudo without a password, or it fails. */
 const asRoot = (args: string[], input?: string): string => execFileSync("/usr/bin/sudo", ["-n", ...args], { encoding: "utf8", input, timeout: 30_000 });
@@ -176,7 +185,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         servers.push(s);
       });
     /** What reached each listener, counted on the host's side: a run's own report is not the evidence. */
-    const counts: Record<string, number> = { tcp4: 0, tcp6: 0, udp: 0, unix: 0, abstract: 0, var_lib: 0, dev_shm: 0 };
+    const counts: Record<string, number> = { tcp4: 0, tcp6: 0, udp: 0, unix: 0, abstract: 0, var_lib: 0, dev_shm: 0, canary: 0 };
     const counted = (name: string) => (c: import("node:net").Socket): void => { counts[name] = (counts[name] ?? 0) + 1; c.on("error", () => { /* the prober closes first */ }); c.end(); };
     const zero = (): void => { for (const k of Object.keys(counts)) counts[k] = 0; };
     // The host's vsock listener (the probe helper, run as the runner's user), counting what connects.
@@ -186,7 +195,26 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const classes = (): Record<string, [string, string[]]> => ({ ...CLASSES, ...(vsockAvailable ? VSOCK_CLASSES : {}) });
     // Planted where the unit hides by an allow-list, not by name: files the CI job made writable by anyone, and a
     // directory under /var/lib it made for a socket.
-    const canaryFiles = ["/etc/clearseal-cage-canary", "/usr/local/share/clearseal-cage-canary", "/boot/clearseal-cage-canary", "/var/lib/clearseal-cage-canary/read"];
+    const canaryFiles = ["/etc/clearseal-cage-canary", "/usr/local/share/clearseal-cage-canary", "/boot/clearseal-cage-canary", "/var/lib/clearseal-cage-canary/read", `${CANARY_DIR}/file`];
+    // A top-level directory the unit does not name, which the CI job made writable by anyone: a socket and a FIFO in it,
+    // the FIFO with the host's reader already open (else a writer's open fails for want of one, whatever the cage).
+    const canarySocket = `${CANARY_DIR}/s-${String(process.pid)}.sock`;
+    const canaryFifo = `${CANARY_DIR}/fifo-${String(process.pid)}`;
+    let fifoReader = -1;
+    /** The bytes that reached the FIFO since the last call. */
+    const fifoBytes = (): number => {
+      let n = 0;
+      const b = Buffer.alloc(4096);
+      for (;;) {
+        try {
+          const got = readSync(fifoReader, b);
+          if (got === 0) return n;
+          n += got;
+        } catch {
+          return n;
+        }
+      }
+    };
     const shm = `/dev/shm/clearseal-cage-${String(process.pid)}`;
     const homeRead = join(process.env["HOME"] ?? "/nonexistent", `${marker}.read`);
     const homeWrite = join(process.env["HOME"] ?? "/nonexistent", `${marker}.write`);
@@ -217,6 +245,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       chmodSync(unixPath, 0o777);
       const abstractName = `clearseal-cage-${String(process.pid)}`;
       await listen(createServer(counted("abstract")), `\0${abstractName}`);
+      await listen(createServer(counted("canary")), canarySocket);
+      chmodSync(canarySocket, 0o777);
+      execFileSync("/usr/bin/mkfifo", ["-m", "0666", canaryFifo]);
+      chmodSync(canaryFifo, 0o666);
+      fifoReader = openSync(canaryFifo, constants.O_RDONLY | constants.O_NONBLOCK);
       const planted = [`/var/lib/clearseal-cage-canary/${String(process.pid)}.sock`, `${shm}.sock`];
       await listen(createServer(counted("var_lib")), planted[0] ?? "");
       await listen(createServer(counted("dev_shm")), planted[1] ?? "");
@@ -249,13 +282,13 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const q = Buffer.concat([Buffer.from([0x30, 0x02, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]), Buffer.from([7, ...Buffer.from("example"), 3, ...Buffer.from("com"), 0]), Buffer.from([0, 1, 0, 1])]);
       // Every listening Unix socket on the host: path sockets and abstract names (/proc/net/unix, state listening).
       const rows = readFileSync("/proc/net/unix", "utf8").split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c.length >= 8 && c[3] === "00010000").map((c) => c[7] ?? "");
-      const hostSockets = [...planted, ...new Set(rows.filter((p) => p.startsWith("/") && p !== unixPath && !planted.includes(p) && !p.startsWith("/run/clearseal-cage")))].slice(0, 62);
+      const hostSockets = [...planted, ...new Set(rows.filter((p) => p.startsWith("/") && p !== unixPath && p !== canarySocket && !planted.includes(p) && !p.startsWith("/run/clearseal-cage")))].slice(0, 62);
       const hostAbstract = [...new Set(rows.filter((p) => p.startsWith("@")).map((p) => p.slice(1)).filter((a) => a !== abstractName))].slice(0, 60);
       assert.ok(hostSockets.includes("/run/dbus/system_bus_socket"), "the runner's system bus listens");
       targets = {
         externalAddr, resolverAddr, dnsQuery: q.toString("base64"), lookupName: "example.com", tcpPort, tcpPort6, udpPort: udp.address().port,
         unixPath, abstractName, hostSockets, hostAbstract, readTargets: [join(work, "read"), join(varTmpDir, "read"), homeRead, ...canaryFiles, join("/opt/clearseal-cage-write", `${marker}.read`), shm],
-        writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker, vsockPort, ptyCount: PTYS,
+        writeTargets: writeTargets(), victimPid: victim.pid ?? -1, marker, vsockPort, ptyCount: PTYS, canarySocket, canaryFifo,
       };
       writeFileSync(shm, marker, { mode: 0o644 });
       zero();
@@ -264,6 +297,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       if (PREPARED === false) {
         victim?.kill("SIGKILL");
         vsock?.kill("SIGKILL");
+        if (fifoReader >= 0) closeSync(fifoReader);
+        rmSync(canaryFifo, { force: true });
         for (const s of servers) s.close();
         udp.close();
         for (const p of [homeRead, homeWrite, optWrite, shm, `${shm}.write`, join("/opt/clearseal-cage-write", `${marker}.read`)]) rmSync(p, { force: true });
@@ -282,6 +317,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         if (!restricted) asRoot(["/usr/sbin/sysctl", "-w", "kernel.apparmor_restrict_unprivileged_userns=0"]);
         zero();
         reset();
+        fifoBytes();
         const base = ptyNr();
         const run = await sampled(runCaged({ op: "reach", hostNs: hostNamespaces(), targets }), ptyNr);
         if (run.value instanceof Error) throw run.value;
@@ -293,17 +329,21 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         for (const [k, [what, why]] of Object.entries(classes())) assert.ok(why.map((w) => `blocked: ${w}`).includes(String(caged.report[k])), `${what} (${k}) was ${String(caged.report[k])} through the cage ${when}, not blocked for ${why.join(" or ")}`);
         assert.deepEqual(Object.values(counts).filter((n) => n !== 0), [], `no listener of the host's saw the caged run ${when}: ${JSON.stringify(counts)}`);
         assert.deepEqual(caged.report["read_outside_paths"], [], "no planted file was readable through the cage");
+        const entries = (caged.report["root_entries"] as string[]).map((e) => e.slice(0, e.indexOf(":")));
+        assert.deepEqual(entries.sort(), [...ROOT_ENTRIES, ...ROOT_OPTIONAL.filter((e) => existsSync(`/${e}`))].sort(), "the run's root holds the allow-list and nothing else");
         assert.deepEqual([caged.report["host_path_sockets_tried"], caged.report["host_abstract_tried"]], [String(targets.hostSockets.length), String(targets.hostAbstract.length)], "every host socket on the lists was tried");
         assert.deepEqual(caged.report["host_path_sockets_reached"], [], "no path socket of the host is reachable");
         assert.deepEqual(caged.report["host_abstract_reached"], [], "no abstract socket of the host is reachable");
         assert.deepEqual(caged.report["env_names"], [], "the run's environment is empty, whatever the service manager holds");
         assert.deepEqual(landed(), [], "nothing the caged run wrote landed outside");
+        assert.equal(fifoBytes(), 0, "nothing the caged run wrote reached the host's FIFO");
       }
       assert.equal(readFileSync(APPARMOR_USERNS, "utf8").trim(), "0");
     });
 
     void it("with the cage off the same program reaches every class, and the client's read-back check refuses the run", { skip: PREPARED }, async (t) => {
       zero();
+      fifoBytes();
       const base = ptyNr();
       const run = await sampled(exchange(OPEN_SOCKET, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })), ptyNr);
       if (run.value instanceof Error) throw run.value;
@@ -318,6 +358,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.ok(Array.isArray(names) && CANARY_ENV.every((n) => names.includes(n)), `with the cage off the service manager's environment reached the run: ${JSON.stringify(names)}`);
       assert.ok(Array.isArray(open.report["host_abstract_reached"]) && open.report["host_abstract_reached"].length > 0);
       assert.equal(landed().length, targets.writeTargets.length, "with the cage off every write landed");
+      assert.equal(fifoBytes(), marker.length, "with the cage off the run's write reached the host's FIFO");
       for (const [k, n] of Object.entries(counts)) assert.ok(n > 0, `with the cage off the ${k} listener saw the run, so its zero through the cage is evidence`);
       assert.deepEqual(open.report["read_outside_paths"], targets.readTargets, "with the cage off every planted file was readable");
       assert.notDeepEqual(judgeReadBack(open.readBack, process.getuid?.() ?? -1), []);

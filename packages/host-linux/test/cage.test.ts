@@ -10,7 +10,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeControllers, judgeInterpreter, judgeReadBack, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -36,6 +36,8 @@ const PINNED: Record<string, string[]> = {
   ],
   "clearseal-cage@.service": [
     "[Service] AmbientCapabilities=",
+    "[Service] BindLogSockets=no",
+    "[Service] BindReadOnlyPaths=/usr -/bin -/sbin -/lib -/lib32 -/lib64",
     "[Service] BindReadOnlyPaths=/usr/local/libexec/clearseal-cage",
     "[Service] CPUQuota=50%",
     "[Service] CPUWeight=20",
@@ -43,12 +45,14 @@ const PINNED: Record<string, string[]> = {
     "[Service] DynamicUser=yes",
     "[Service] ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
     "[Service] IPAddressDeny=any",
+    "[Service] InaccessiblePaths=-/sys/firmware -/sys/kernel -/sys/devices -/sys/bus -/sys/class -/sys/block -/sys/module -/sys/power -/sys/dev -/sys/hypervisor",
     "[Service] InaccessiblePaths=/dev/ptmx /dev/pts",
     "[Service] KillSignal=SIGKILL",
     "[Service] LimitCORE=0",
     "[Service] LockPersonality=yes",
     "[Service] MemoryMax=256M",
     "[Service] MemorySwapMax=0",
+    "[Service] MountAPIVFS=yes",
     "[Service] NoNewPrivileges=yes",
     "[Service] PrivateDevices=yes",
     "[Service] PrivateIPC=yes",
@@ -59,7 +63,7 @@ const PINNED: Record<string, string[]> = {
     "[Service] ProcSubset=pid",
     "[Service] ProtectClock=yes",
     "[Service] ProtectControlGroups=strict",
-    "[Service] ProtectHome=yes",
+    "[Service] ProtectHome=tmpfs",
     "[Service] ProtectHostname=yes",
     "[Service] ProtectKernelLogs=yes",
     "[Service] ProtectKernelModules=yes",
@@ -70,6 +74,7 @@ const PINNED: Record<string, string[]> = {
     "[Service] RestrictNamespaces=yes",
     "[Service] RestrictRealtime=yes",
     "[Service] RestrictSUIDSGID=yes",
+    "[Service] RootDirectory=/usr/local/lib/clearseal-cage-root",
     "[Service] RuntimeMaxSec=10",
     "[Service] StandardError=null",
     "[Service] StandardInput=socket",
@@ -79,8 +84,7 @@ const PINNED: Record<string, string[]> = {
     "[Service] SystemCallFilter=@system-service",
     "[Service] SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register @keyring userfaultfd",
     "[Service] TasksMax=64",
-    "[Service] TemporaryFileSystem=/etc:ro /var /opt:ro /usr/local:ro /boot:ro /dev/shm /dev/mqueue",
-    "[Service] TemporaryFileSystem=/run /srv /mnt /media",
+    "[Service] TemporaryFileSystem=/usr/local:ro /run /var /dev/shm /dev/mqueue",
     "[Service] UMask=0077",
     "[Unit] CollectMode=inactive-or-failed",
     "[Unit] Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)",
@@ -216,6 +220,17 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeTrust(visited("/usr/bin/env", stat, readlink)).join(), /"\/opt" is not root's alone/, "a directory reached only through a link is judged");
     assert.deepEqual(visited("/usr/none/x", stat, readlink).map((f) => [f.path, f.uid]), [["/", 0], ["/usr", 0], ["/usr/none", -1]]);
     assert.match(visited("/loop", stat, readlink).at(-1)?.path ?? "", /more than 16 links/);
+  });
+
+  void it("CAGE-11: a root that holds a file, a link, a directory with something in it, or one others may write is refused", () => {
+    const d = { name: "usr", isDirectory: true, uid: 0, mode: 0o40755, entries: 0 };
+    assert.deepEqual(judgeSkeleton([]), []);
+    assert.deepEqual(judgeSkeleton([d, { ...d, name: "proc" }]), []);
+    assert.match(judgeSkeleton([{ ...d, name: "planted", isDirectory: false, mode: 0o100644 }]).join(), /holds "planted", not an empty directory only root may write/);
+    assert.match(judgeSkeleton([{ ...d, entries: 1 }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ ...d, entries: -1 }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ ...d, uid: NODE_UID }]).join(), /holds "usr"/);
+    assert.match(judgeSkeleton([{ ...d, mode: 0o40777 }]).join(), /holds "usr"/);
   });
 
   void it("CAGE-10: an installed interpreter that is absent or not the running node's bytes is refused", () => {

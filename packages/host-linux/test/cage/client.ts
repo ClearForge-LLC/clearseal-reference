@@ -18,13 +18,14 @@
 // - CAGE-8 judgeSocketUnit: the socket on the path is clearseal-cage.socket's, active, listening, one run a connection;
 // - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, env, the interpreter, the program
 //   and the probe is root's, and no directory on the way is writable by others;
-// - CAGE-10 judgeInterpreter: the installed interpreter is the node running this client, byte for byte.
+// - CAGE-10 judgeInterpreter: the installed interpreter is the node running this client, byte for byte;
+// - CAGE-11 judgeSkeleton: the run's root (the unit's RootDirectory) holds only empty directories only root writes.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readlinkSync, type Stats } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
 import { connect } from "node:net";
 import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -141,6 +142,18 @@ export function judgeTrust(visited: readonly InstalledFile[]): string[] {
 /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
 export function judgeInterpreter(installed: string, running: string): string[] {
   return installed !== "" && installed === running ? [] : ["the installed interpreter /usr/local/libexec/clearseal-cage/node is absent or not the node running this client"];
+}
+
+/** The run's root: an empty directory, which the unit's RootDirectory names. */
+export const ROOT_SKELETON = "/usr/local/lib/clearseal-cage-root";
+/** One entry of the root, as lstat gives it, and how many entries it holds itself. */
+export interface SkeletonEntry { name: string; isDirectory: boolean; uid: number; mode: number; entries: number }
+/** CAGE-11: the run's root holds only empty directories only root may write (the mount points systemd makes), so
+ *  nothing of the host's is inside but what the unit binds there. Returns what is wrong; empty means it holds. */
+export function judgeSkeleton(entries: readonly SkeletonEntry[]): string[] {
+  const out: string[] = [];
+  for (const e of entries) if (!e.isDirectory || e.uid !== 0 || (e.mode & 0o022) !== 0 || e.entries !== 0) out.push(`the run's root ${ROOT_SKELETON} holds ${shown(e.name)}, not an empty directory only root may write: what is in the root is in every run`);
+  return out;
 }
 
 /** Every path the kernel visits resolving an absolute `path`: each directory, each link (followed as the kernel follows
@@ -288,8 +301,16 @@ export function preflight(): void {
   });
   problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
   const NODE = "/usr/local/libexec/clearseal-cage/node";
-  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, PROBE].flatMap((p) => visited(p));
+  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, PROBE, ROOT_SKELETON].flatMap((p) => visited(p));
   problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
+  let names: string[] = [];
+  try { names = readdirSync(ROOT_SKELETON); } catch { /* absent: the walk above refuses it */ }
+  problems.push(...judgeSkeleton(names.map((name): SkeletonEntry => {
+    const st = lstatSync(`${ROOT_SKELETON}/${name}`);
+    let entries = 0;
+    if (st.isDirectory()) { try { entries = readdirSync(`${ROOT_SKELETON}/${name}`).length; } catch { entries = -1; } }
+    return { name, isDirectory: st.isDirectory(), uid: st.uid, mode: st.mode, entries };
+  })));
   const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
   problems.push(...judgeInterpreter(digest(NODE), digest(process.execPath)));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
