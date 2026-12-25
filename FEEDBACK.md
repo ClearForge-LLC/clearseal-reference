@@ -613,8 +613,8 @@ not yet confirmed them.
   - the README's list of refusals was out of date, now rewritten;
   - the controllers check reads availability at the root, not enablement at the unit.
 
-**Adversarial pass** (an Opus subagent, at the group 5 head, before the `/sys` fix; its report also describes a line the
-group 4 fix had removed, so parts of it read an earlier state)
+**Adversarial pass** (the adversarial subagent, at the group 5 head, before the `/sys` fix; its report also describes a
+line the group 4 fix had removed, so parts of it read an earlier state)
 
 - **Fixed:**
   - **The set-uid root copy of the probe ran every op as root, path-taking ones included.** Medium: a local root
