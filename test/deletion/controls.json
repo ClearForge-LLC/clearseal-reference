@@ -21559,6 +21559,21 @@
       ]
     },
     {
+      "id": "fixture-cage-sys-fs-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3002 part B, CAGE-18 (test/cage/client.ts, judgeSysFs): a host with a mount under /sys/fs the unit does not account for is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-sys-fs-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-18: a host with a mount under /sys/fs the unit does not account for is refused by name"
+      ]
+    },
+    {
       "id": "fixture-cage-root-listed",
       "section8": "Linux per-process cage (fixture)",
       "control": "CSR-WO-3002 part B, CAGE-11 (test/cage/client.ts, skeleton): a run's root the node cannot list is refused, not read as empty (the stub reads a failed listing as an empty root)",

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeSysFs, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -71,6 +71,7 @@ const PINNED: Record<string, string[]> = {
     "[Service] DeviceAllow=/dev/random r",
     "[Service] DeviceAllow=/dev/urandom r",
     "[Service] TemporaryFileSystem=/sys/firmware:ro /sys/kernel:ro /sys/devices:ro /sys/bus:ro /sys/class:ro /sys/block:ro /sys/module:ro /sys/power:ro /sys/dev:ro /sys/hypervisor:ro",
+    "[Service] TemporaryFileSystem=/sys/fs/pstore:ro /sys/fs/fuse:ro",
     "[Service] NoNewPrivileges=yes",
     "[Service] CapabilityBoundingSet=",
     "[Service] AmbientCapabilities=",
@@ -300,6 +301,12 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
   void it("CAGE-17: a host with the CI job's set-uid copy of the probe helper is refused by name", () => {
     assert.deepEqual(judgeCiOnly([]), []);
     assert.match(judgeCiOnly([SETUID]).join(), /has "\/usr\/libexec\/clearseal-cage-suid", a file of the fixture's CI measurement only/);
+  });
+
+  void it("CAGE-18: a host with a mount under /sys/fs the unit does not account for is refused by name", () => {
+    assert.deepEqual(judgeSysFs(["/", "/sys", "/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/bpf", "/sys/fs/fuse/connections", "/sys/kernel/debug"]), []);
+    assert.match(judgeSysFs(["/sys/fs/cgroup", "/sys/fs/selinux"]).join(), /mounts "\/sys\/fs\/selinux" under \/sys\/fs/);
+    assert.match(judgeSysFs(["/sys/fs/bpfx"]).join(), /"\/sys\/fs\/bpfx"/, "a prefix is not a path");
   });
 
   void it("CAGE-14: a service manager older than the measured systemd, or one whose version cannot be read, is refused", () => {

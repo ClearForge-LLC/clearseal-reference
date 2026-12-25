@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 1eb430f..0752644 100644
+index fde8962..bc0e2bd 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -172,11 +172,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
+@@ -173,11 +173,7 @@ const DYNAMIC_UIDS = [61184, 65519] as const;
  export type Account = { line: string } | "none" | "unknown";
  /** CAGE-16: the host has no account named DYNAMIC_USER, or only the dynamic user itself (while a run holds it). */
  export function judgeAccount(a: Account): string[] {

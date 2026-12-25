@@ -31,7 +31,8 @@
 //   system, and MemoryMax does not bound them);
 // - CAGE-16 judgeAccount: the host has no static account of the dynamic user's name (systemd would run every run as
 //   that account);
-// - CAGE-17 judgeCiOnly: the host has none of the CI job's measuring files (the set-uid copy of its probe helper).
+// - CAGE-17 judgeCiOnly: the host has none of the CI job's measuring files (the set-uid copy of its probe helper);
+// - CAGE-18 judgeSysFs: every mount the host has under /sys/fs is one the unit accounts for (a run would see another).
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -182,6 +183,14 @@ export function judgeAccount(a: Account): string[] {
 /** CAGE-17: none of the CI job's measuring files is on the host (each path, and whether it exists). */
 export function judgeCiOnly(present: string[]): string[] {
   return present.map((p) => `the host has ${shown(p)}, a file of the fixture's CI measurement only (a set-uid root program): remove it`);
+}
+
+/** The /sys/fs paths the unit accounts for: its own cgroup view, the two it empties, and bpffs (FEEDBACK §0.15). */
+export const SYS_FS_COVERED = ["/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/fuse", "/sys/fs/bpf"] as const;
+/** CAGE-18: each of the host's mount points under /sys/fs is at or under a path in SYS_FS_COVERED. */
+export function judgeSysFs(mountPoints: string[]): string[] {
+  const other = mountPoints.filter((m) => m.startsWith("/sys/fs/") && !SYS_FS_COVERED.some((c) => m === c || m.startsWith(`${c}/`)));
+  return other.length === 0 ? [] : [`the host mounts ${other.slice(0, 4).map(shown).join(", ")} under /sys/fs, which the unit does not empty: a run would see it`];
 }
 
 /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */
@@ -440,6 +449,7 @@ function checkHost(): void {
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account(DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
+  problems.push(...judgeSysFs(readFileSync("/proc/self/mountinfo", "utf8").split("\n").map((l) => l.split(" ")[4] ?? "")));
   if (readOr(PROGRAM.installed) !== readFileSync(PROGRAM.shipped, "utf8")) problems.push(`the installed program ${PROGRAM.installed} is absent or differs from the fixture's program.ts`);
   if (problems.length > 0) throw new CageRefusal(`the cage is not available: ${problems.join("; ")}`);
 }

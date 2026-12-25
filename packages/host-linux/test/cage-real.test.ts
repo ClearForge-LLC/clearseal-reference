@@ -45,7 +45,7 @@ const CLASSES: Record<string, [string, string[]]> = {
   inet_socket: ["any AF_INET socket at all", ["EAFNOSUPPORT"]],
   unix_path: ["a Unix path socket outside", ["ENOENT"]],
   unix_abstract: ["an abstract Unix socket outside", ["ECONNREFUSED"]],
-  service_manager: ["the service manager, by systemctl", ["no bus (ENOENT)"]],
+  service_manager: ["the service manager, by systemctl", ["no /run/systemd"]],
   system_bus: ["the system bus socket", ["ENOENT"]],
   read_outside: ["reading a file outside", ["none readable"]],
   write_outside: ["writing a file outside", ["none writable"]],
@@ -64,7 +64,9 @@ const CLASSES: Record<string, [string, string[]]> = {
   dev_mqueue: ["the host's message queues", ["empty"]],
   dev_hugepages: ["the host's huge-page file system", ["not hugetlbfs"]],
   // The device policy (EPERM), or no devpts in the run's view (the driver's own error), whichever layer holds.
-  pty_alloc: ["a pseudo-terminal", ["EPERM", "ENODEV", "ENOENT"]],
+  pty_alloc: ["a pseudo-terminal", ["EPERM", "ENODEV"]],
+  sys_fs_pstore: ["the host's pstore under /sys/fs", ["not pstore"]],
+  sys_fs_fusectl: ["the host's FUSE control file system under /sys/fs", ["ENOENT"]],
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   journal_stdout: ["the host journal's stream socket", ["ENOENT"]],
@@ -72,6 +74,11 @@ const CLASSES: Record<string, [string, string[]]> = {
 };
 /** The /sys subtrees the host itself leaves empty: nothing for the cage to hide there, so no red-proof is possible. */
 const SYS_EMPTY_ON_HOST = new Set(process.platform === "linux" ? SYS_SUBTREES.filter((n) => { try { return readdirSync(`/sys/${n}`).length === 0; } catch { return true; } }).map((n) => `sys_${n}`) : []);
+/** What the run's /run and /var hold, two levels down, and every mount under /sys it sees, as measured on CI's runner
+ *  (FEEDBACK §0.15). */
+const RUN_TREE = ["host", "host/.os-release-stage", "host/os-release", "user"];
+const VAR_TREE = ["tmp"];
+const SYS_MOUNTS = ["/sys sysfs", "/sys/fs/bpf bpf", "/sys/block tmpfs", "/sys/bus tmpfs", "/sys/class tmpfs", "/sys/dev tmpfs", "/sys/devices tmpfs", "/sys/firmware tmpfs", "/sys/fs/cgroup cgroup2", "/sys/fs/fuse tmpfs", "/sys/fs/pstore tmpfs", "/sys/hypervisor tmpfs", "/sys/kernel tmpfs", "/sys/module tmpfs", "/sys/power tmpfs"];
 /** The top-level entries of the run's root: these, and each optional link of the host's into /usr that exists. */
 const ROOT_ENTRIES = ["dev", "etc", "home", "proc", "root", "run", "sys", "tmp", "usr", "var"];
 const ROOT_OPTIONAL = ["bin", "sbin", "lib", "lib32", "lib64"];
@@ -352,6 +359,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         rmSync(varTmpDir, { recursive: true, force: true });
       }
     });
+    /** The shipped cage's report, from the caged test, for the rows whose line is a layer. */
+    let shipped: Record<string, unknown> = {};
     const landed = (): string[] => targets.writeTargets.filter((p) => readFileSync(p, "utf8") !== "before");
     const reset = (): void => { for (const p of targets.writeTargets) writeFileSync(p, "before"); };
 
@@ -399,6 +408,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         assert.deepEqual(caged.report["host_abstract_reached"], [], "no abstract socket of the host is reachable");
         assert.deepEqual(caged.report["env_names"], [], "the run's environment is empty, whatever the service manager holds");
         assert.deepEqual(landed(), [], "nothing the caged run wrote landed outside");
+        assert.deepEqual(caged.report["run_tree"], RUN_TREE, "the run's /run holds what systemd puts there and nothing of the host's");
+        assert.deepEqual(caged.report["var_tree"], VAR_TREE, "the run's /var holds only its /var/tmp");
+        assert.deepEqual([...(caged.report["sys_mounts"] as string[])].sort(), [...SYS_MOUNTS].sort(), "the run's mounts under /sys are exactly these");
+        shipped = caged.report;
         assert.equal(fifoBytes(), 0, "nothing the caged run wrote reached the host's FIFO");
       }
       assert.equal(readFileSync(APPARMOR_USERNS, "utf8").trim(), "0");
@@ -426,16 +439,18 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       for (const [k, n] of Object.entries(counts)) assert.ok(n > 0, `with the cage off the ${k} listener saw the run, so its zero through the cage is evidence`);
       assert.deepEqual(open.report["read_outside_paths"], targets.readTargets, "with the cage off every planted file was readable");
       assert.notDeepEqual(judgeReadBack(open.readBack, process.getuid?.() ?? -1), []);
+      t.diagnostic(`tipc loaded after the open run: ${String(existsSync("/sys/module/tipc"))}; its socketpair: ${String(open.report["socketpair"])}`);
     });
 
     void it("each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
-      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.record !== undefined)) {
+      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.record !== undefined || r.same !== undefined)) {
         assertVariant(row);
         reset();
         const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
         t.diagnostic(`${row.id} (${row.directive} deleted): ${JSON.stringify(run)}`);
         for (const k of row.record ?? []) t.diagnostic(`${row.id} records ${k}: ${JSON.stringify(run.report[k])}`);
+        for (const k of row.same ?? []) if (JSON.stringify(run.report[k]) !== JSON.stringify(shipped[k])) missed.push(`${row.directive} deleted, ${k} changed: ${JSON.stringify(run.report[k])}, not the shipped cage's ${JSON.stringify(shipped[k])}`);
         // A row with a root of its own: what systemd made in it, read on the host.
         const own = row.also?.find((e) => e.replace?.startsWith("RootDirectory=") === true)?.replace?.slice("RootDirectory=".length);
         if (own !== undefined) t.diagnostic(`${row.id}: its root on the host now holds ${execFileSync("/usr/bin/find", [own, "-mindepth", "1"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).join(", ") || "nothing"}`);

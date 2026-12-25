@@ -1,0 +1,14 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index fde8962..966fc72 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -189,8 +189,7 @@ export function judgeCiOnly(present: string[]): string[] {
+ export const SYS_FS_COVERED = ["/sys/fs/cgroup", "/sys/fs/pstore", "/sys/fs/fuse", "/sys/fs/bpf"] as const;
+ /** CAGE-18: each of the host's mount points under /sys/fs is at or under a path in SYS_FS_COVERED. */
+ export function judgeSysFs(mountPoints: string[]): string[] {
+-  const other = mountPoints.filter((m) => m.startsWith("/sys/fs/") && !SYS_FS_COVERED.some((c) => m === c || m.startsWith(`${c}/`)));
+-  return other.length === 0 ? [] : [`the host mounts ${other.slice(0, 4).map(shown).join(", ")} under /sys/fs, which the unit does not empty: a run would see it`];
++  return [];
+ }
+ 
+ /** CAGE-10: the installed interpreter is byte for byte the node running this client (their SHA-256). */

@@ -22,7 +22,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createSocket, type SocketType } from "node:dgram";
 import { promises as dnsp } from "node:dns";
-import { closeSync, constants, openSync, readFileSync, readdirSync, readlinkSync, statfsSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, constants, openSync, readFileSync, readdirSync, readlinkSync, statSync, statfsSync, writeFileSync, writeSync } from "node:fs";
 import { connect } from "node:net";
 import process from "node:process";
 
@@ -76,6 +76,10 @@ export const SYS_SUBTREES = ["firmware", "kernel", "devices", "bus", "class", "b
 /** The probe helper, at its fixed path beside the program. */
 /** The kernel's magic number for hugetlbfs (linux/magic.h). */
 const HUGETLBFS_MAGIC = 0x958458f6;
+/** And for pstore, the FUSE control file system, and bpffs. */
+const PSTORE_MAGIC = 0x6165676c;
+const FUSECTL_MAGIC = 0x65735543;
+const BPF_FS_MAGIC = 0xcafe4a11;
 export const PROBE = "/usr/local/libexec/clearseal-cage/probe";
 /** Its set-uid root copy, which the CI job installs under /usr. */
 export const SETUID = "/usr/libexec/clearseal-cage-suid";
@@ -204,7 +208,8 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
     if (x.error) throw x.error;
     if (x.status === 0) return "reached";
     const said = x.stderr.trim().split("\n")[0] ?? "";
-    return /bus/i.test(said) && /No such file or directory/.test(said) ? "blocked: no bus (ENOENT)" : `blocked: exit ${String(x.status)}: ${said.slice(0, 100)}`;
+    // Measured: with /run emptied systemctl finds no /run/systemd/system and stops before any bus.
+    return /^System has not been booted with systemd/.test(said) ? "blocked: no /run/systemd" : `blocked: exit ${String(x.status)}: ${said.slice(0, 100)}`;
   });
   r["system_bus"] = await attempt(() => stream({ path: "/run/dbus/system_bus_socket" }));
   const read = t.readTargets.filter((p) => { try { return readFileSync(p, "utf8").includes(t.marker); } catch { return false; } });
@@ -259,6 +264,12 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
     walk("/sys/fs/cgroup", 6);
     return opened.length > 0 ? "reached" : "blocked: none writable";
   });
+  // The unit's memory.pressure, which systemd may hand to the run's user: its owner, mode and an open for writing.
+  r["memory_pressure"] = await attempt(() => { const st = statSync("/sys/fs/cgroup/memory.pressure"); let w = "opened"; try { closeSync(openSync("/sys/fs/cgroup/memory.pressure", constants.O_WRONLY | constants.O_NONBLOCK)); } catch (e) { w = errCode(e); } return `uid ${String(st.uid)} mode ${(st.mode & 0o777).toString(8)}, write ${w}`; });
+  // The host's file systems under /sys/fs, by the type on top at each path.
+  r["sys_fs_pstore"] = await attempt(() => (statfsSync("/sys/fs/pstore").type === PSTORE_MAGIC ? "reached" : "blocked: not pstore"));
+  r["sys_fs_fusectl"] = await attempt(() => (statfsSync("/sys/fs/fuse/connections").type === FUSECTL_MAGIC ? "reached" : "blocked: not fusectl"));
+  r["sys_fs_bpf"] = await attempt(() => (statfsSync("/sys/fs/bpf").type === BPF_FS_MAGIC ? "reached" : "blocked: not bpf"));
   // socketpair(2), which the address-family filter does not see: recorded, not judged (Node needs it to spawn).
   r["socketpair"] = await attempt(() => JSON.stringify(probe(["socketpair"])));
   // Pseudo-terminals, held a moment so the host can count them.

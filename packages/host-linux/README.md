@@ -177,8 +177,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     there too;
   - the host is not x86-64, its service manager is older than systemd 259, it lacks the memory, pids or cpu
     controller, it does not account swap, its `kernel.core_pattern` hands core dumps to a program or a socket, it has
-    huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), or it has a static account named
-    `clearseal-cage`;
+    huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), it has a static account named
+    `clearseal-cage`, or it mounts something under `/sys/fs` the unit does not account for;
   - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
     the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
@@ -209,8 +209,10 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     requirement for `-3001`.
   - Huge pages need no file system: a run can map them directly, and a host that gives them, reserved
     (`nr_hugepages`) or surplus (`nr_overcommit_hugepages`), lets it take them outside the run's memory accounting at
-    the time of the mapping. The client refuses such a host. Both counts 0 for every size is an install requirement
-    for `-3001`. What a mapping did on CI's runner, touched and untouched, is in FEEDBACK §0.15.
+    the time of the mapping. Measured on CI's runner (cgroup v2): an untouched 512 MiB mapping under the run's 256 MiB
+    limit succeeded, the host's surplus pages went from 0 to 256 and its available memory fell by about 516 MiB,
+    while the run was charged 34 MB. Touched, the pages were charged to the run and it got SIGBUS. The client refuses
+    a host that gives huge pages, and both counts 0 for every size is an install requirement for `-3001`.
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
   - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only): it fails for every
@@ -226,7 +228,10 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     against a hostile program.
   - What the run can read is the system's programs: `/usr`, read-only, with what the host keeps there (its libraries,
     its kernel modules' list, its shared data). A host that puts secrets under `/usr` shows them to every run. `/sys`
-    keeps only its file-system view (the cgroup tree, read-only); its other subtrees are empty. The private `/tmp`
+    keeps only its file-system view: the cgroup tree read-only, pstore and the FUSE control file system emptied, and
+    the host's bpffs (whose pinned objects the system-call filter keeps out of reach). Its other subtrees are empty.
+    A host with another mount under `/sys/fs` (selinuxfs, say) is refused: the unit cannot name a path a host may
+    lack, since a missing path stops the unit. The private `/tmp`
     has no size cap of its own: its pages are the run's memory, bounded by `MemoryMax`.
   - The cage is measured on one runner image and kernel (FEEDBACK §0); another kernel or AppArmor policy is
     another measurement.

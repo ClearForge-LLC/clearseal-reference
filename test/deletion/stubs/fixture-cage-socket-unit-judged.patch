@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 1eb430f..c147272 100644
+index fde8962..01dec75 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -139,12 +139,7 @@ export interface SocketUnitFacts { activeState: string; subState: string; listen
+@@ -140,12 +140,7 @@ export interface SocketUnitFacts { activeState: string; subState: string; listen
  /** CAGE-8: the socket on CAGE_SOCKET is clearseal-cage.socket's own, listening, one run a connection. Returns what is
   *  wrong; empty means it holds. */
  export function judgeSocketUnit(f: SocketUnitFacts): string[] {
