@@ -106,7 +106,7 @@ function instancePids(prefix: string): number[] {
 
 void describe("CSR-WO-3002 part B: the per-process cage on a real service manager", () => {
   void it("the CI job installs the shipped units verbatim, as root, and requires this test to run there", () => {
-    const ci = readFileSync(join(REPO, ".github", "workflows", "ci.yml"), "utf8");
+    const ci = readFileSync(join(REPO, ".github", "workflows", "ci.yml"), "utf8").replace(/\r\n/g, "\n");
     assert.match(ci, /sudo -n install -m 0644 -o root -g root packages\/host-linux\/cage\/clearseal-cage\.socket \/etc\/systemd\/system\/clearseal-cage\.socket\n/);
     assert.ok(ci.includes(`sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage${AT}.service" "/etc/systemd/system/clearseal-cage${AT}.service"\n`));
     assert.match(ci, /env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages\/host-linux\/test\/cage-real\.test\.ts node scripts\/test\.mjs packages\/host-linux\/test\/cage-real\.test\.ts\n/);
