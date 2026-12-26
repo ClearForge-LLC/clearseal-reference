@@ -193,7 +193,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     assert.match(ci, /sudo -n install -m 0644 -o root -g root packages\/host-linux\/cage\/clearseal-cage\.socket \/etc\/systemd\/system\/clearseal-cage\.socket\n/);
     assert.ok(ci.includes(`sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage${AT}.service" "/etc/systemd/system/clearseal-cage${AT}.service"\n`));
     assert.match(ci, /env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages\/host-linux\/test\/cage-real\.test\.ts node scripts\/test\.mjs packages\/host-linux\/test\/cage-real\.test\.ts\n/);
-    assert.ok(ci.includes("sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings\n"), "the job plants the service manager's environment before the run");
+    // Fix round R4: CI and GITHUB_ACTIONS too, for the open units' host-budget ops, and each taken out again after.
+    assert.ok(ci.includes("sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings CI=true GITHUB_ACTIONS=true\n"), "the job plants the service manager's environment before the run");
+    assert.ok(ci.includes("sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS CI GITHUB_ACTIONS\n"), "the job takes the planted environment out after the run");
     assert.ok(!ci.includes("apparmor_restrict_unprivileged_userns=0"), "the job leaves AppArmor's restriction on: the caged test measures with it on first");
     assert.ok(RUNTIME_MAX_SEC > 0 && RUNTIME_MAX_SEC <= 30, `the service's RuntimeMaxSec is short: ${String(RUNTIME_MAX_SEC)}`);
     assert.ok(ci.includes("sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount\n"));
