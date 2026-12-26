@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index f696564..c63795f 100644
+index 62d32ff..1328444 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -672,7 +672,7 @@ export function linkEnd(path: string): LinkEnd {
+@@ -692,7 +692,7 @@ export function linkEnd(path: string): LinkEnd {
    try { st = lstatSync(path); } catch { return "absent"; }
    if (!st.isSymbolicLink()) return "not a link";
    try {

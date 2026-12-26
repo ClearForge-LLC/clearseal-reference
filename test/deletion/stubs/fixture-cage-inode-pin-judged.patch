@@ -1,12 +1,12 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index f696564..aa7a937 100644
+index 62d32ff..0ee59af 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -721,7 +721,7 @@ export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit
+@@ -742,7 +742,7 @@ export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit
    const max = onlySetting(serviceUnit, "MemoryMax", /^(\d+)([KMG])$/);
    const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
    if (!Number.isInteger(runs) || max === undefined || !Number.isFinite(total)) return ["the host's MemTotal, or the units' one MaxConnections (at least 1) or MemoryMax line, could not be read"];
--  const pinned = pinTerm(usr, ext4);
+-  const pinned = pinTerm(pins);
 +  const pinned = 0;
    if (typeof pinned === "string") return [pinned];
    const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + pinned + HOST_MARGIN;

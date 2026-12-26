@@ -1403,3 +1403,6 @@ fixture-cage-ext4-device-checked
 fixture-cage-fill-judged-per-run
 fixture-cage-fill-runs-counted
 runner-removal-reported
+fixture-cage-dentry-page-judged
+fixture-cage-slab-cmdline-refused
+fixture-cage-link-local-refused

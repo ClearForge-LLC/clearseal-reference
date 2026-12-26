@@ -1,0 +1,12 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 62d32ff..d02f412 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -118,7 +118,6 @@ export function dentryPage(possible: string, cmdline: string): number | string {
+   const cpus = /^0(?:-(\d{1,5}))?\n?$/.exec(possible);
+   if (cpus === null || cmdline === "absent") return "the host's possible CPUs or kernel command line could not be read: the dentry cache's slab size follows them";
+   const set = /(?:^|\s)(sl[au]b_(?:min_order|max_order|min_objects|debug))(?:[=\s]|$)/.exec(cmdline);
+-  if (set !== null) return `the kernel command line sets ${String(set[1])}: the dentry cache's slab size is not the one CAGE-24 computes`;
+   const n = Number(cpus[1] ?? 0) + 1;
+   const want = 4 * (32 - Math.clz32(n) + 1);
+   let order = 0;

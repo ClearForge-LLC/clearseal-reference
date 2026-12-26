@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index f696564..bc3cffd 100644
+index 62d32ff..82bab6f 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -790,7 +790,7 @@ export function judgeFill(m: FillMeasurement): string[] {
+@@ -812,7 +812,7 @@ export function judgeFill(m: FillMeasurement): string[] {
    if (!Number.isInteger(m.counted) || m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
    if (m.bound === undefined) return missed;
    if (m.runs.length !== m.count) missed.push(`${m.name}: ${String(m.runs.length)} of ${String(m.count)} runs answered`);

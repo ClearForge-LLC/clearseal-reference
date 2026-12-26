@@ -1,10 +1,10 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index f696564..9d4871f 100644
+index 62d32ff..1f12d18 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -695,18 +695,7 @@ function usrPath(): UsrPath {
-  *  system is mounted below it but under /usr/local, which the unit hides, and each of USR_LINKS is absent or ends,
-  *  however many links on, inside /usr on /usr's own device. */
+@@ -716,18 +716,7 @@ function usrPath(): UsrPath {
+  *  however many links on, inside /usr on /usr's own device and not under /usr/local, whose mounts are not judged
+  *  (fix round R5's review). */
  export function judgeUsrLayout(mountinfo: string, usr: UsrPath, links: Record<string, LinkEnd>): string[] {
 -  const mounts = mountsOf(mountinfo);
 -  if (mounts === undefined) return ["the host's mount table could not be read"];
@@ -14,7 +14,7 @@ index f696564..9d4871f 100644
 -  for (const l of USR_LINKS) {
 -    const t = links[l];
 -    if (t === "absent") continue;
--    const into = typeof t === "object" && t.real.startsWith(`${usr.real}/`) && t.dev === usr.dev;
+-    const into = typeof t === "object" && t.real.startsWith(`${usr.real}/`) && t.dev === usr.dev && t.real !== `${usr.real}/local` && !t.real.startsWith(`${usr.real}/local/`);
 -    if (!into) problems.push(`${l} is ${t === undefined || t === "unresolved" ? "a link that does not resolve" : t === "not a link" ? "not a link" : `a link to ${t.real} on ${t.dev}`}, not a link into /usr on its device: a run sees inodes CAGE-24's inode term does not count`);
 -  }
 -  return problems;

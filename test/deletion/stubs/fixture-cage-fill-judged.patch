@@ -1,8 +1,8 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index f696564..1c1cc7f 100644
+index 62d32ff..dd54811 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -785,25 +785,5 @@ export interface FillMeasurement {
+@@ -807,25 +807,5 @@ export interface FillMeasurement {
  }
  
  export function judgeFill(m: FillMeasurement): string[] {

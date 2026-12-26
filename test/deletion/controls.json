@@ -21877,7 +21877,7 @@
     {
       "id": "fixture-cage-dentry-term-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3005a R5-2, CAGE-24 (test/cage/client.ts, pinTerm): the inodes in use on /usr's file system count at DENTRY_PIN for their dentries' pages (the stub counts no dentry)",
+      "control": "CSR-WO-3005a R5-2, CAGE-24 (test/cage/client.ts, pinTerm): the inodes in use on /usr's file system count at the dentry cache's slab size for their dentries' slabs (the stub counts no dentry)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21977,6 +21977,51 @@
       ],
       "mustFail": [
         "fix round R4: the slab shape's verdict fails a measurement that filled nothing, lost a run, kept nothing, fired the watchdog or counted too few samples, as well as one over the bound"
+      ]
+    },
+    {
+      "id": "fixture-cage-dentry-page-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5 change review, CAGE-24 (test/cage/client.ts, dentryPage): the dentry term counts the dentry cache's slab as SLUB sizes it for the host's possible CPUs, not a page (the stub gives a page)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-dentry-page-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "fix round R5: the dentry cache's slab size is SLUB's for the host's possible CPUs, and a command line that changes it, or input that does not parse, is refused"
+      ]
+    },
+    {
+      "id": "fixture-cage-slab-cmdline-refused",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5 change review, CAGE-24 (test/cage/client.ts, dentryPage): a kernel command line that sets the slab order, its object count or slab debugging is refused (the stub does not look)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-slab-cmdline-refused.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "fix round R5: the dentry cache's slab size is SLUB's for the host's possible CPUs, and a command line that changes it, or input that does not parse, is refused"
+      ]
+    },
+    {
+      "id": "fixture-cage-link-local-refused",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5 change review, CAGE-24 (test/cage/client.ts, judgeUsrLayout): a bound link that ends under /usr/local, whose mounts are not judged, is refused (the stub allows it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-link-local-refused.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R4 and R5: a host with a file system mounted below /usr, /usr not a directory, or a bound path that does not end inside /usr on its device, is refused by name: the inode term would not count what a run sees"
       ]
     }
   ]
