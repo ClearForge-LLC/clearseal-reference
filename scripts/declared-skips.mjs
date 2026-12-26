@@ -185,7 +185,7 @@ export const DECLARED_SKIPS = Object.freeze({
     ),
     // Calls that can make the kernel load a module (CSR-WO-3005a R1): CI's runners only, never a developer's host.
     group(
-      () => process.platform !== "linux" || process.arch !== "x64" || process.env["GITHUB_ACTIONS"] !== "true",
+      () => process.platform !== "linux" || process.arch !== "x64" || process.env["CLEARSEAL_MODULE_CALLS"] !== "1",
       "on CI's runners only: the socket families other than AF_UNIX, both ways, and under the launcher the bridging and VLAN ioctls and a vsock socket (each would ask the kernel for a module)",
     ),
   ),

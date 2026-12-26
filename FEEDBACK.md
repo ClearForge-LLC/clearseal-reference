@@ -288,7 +288,10 @@ Through the shipped unit, every new shape's slab and vmalloc stayed within the e
   - **On a developer's or build host, no test reaches the module loader** (an architect's ruling, after an earlier
     sweep's `ioctl`-branch mutant let the hermetic caged-only VLAN call load the VLAN module on the build host).
     Every socket and pair of a family other than `AF_UNIX`, and the bridging, VLAN and vsock calls, caged and uncaged
-    halves alike, now run in one test on CI's runners only, declared as a skip elsewhere. The probe's `routes-local`
+    halves alike, now run in one test on CI's runners only, declared as a skip elsewhere. It runs where
+    `CLEARSEAL_MODULE_CALLS=1`, which `ci.yml`'s Linux test job sets, and that job must run all of the file's tests.
+    The first push gated it on a variable the check does not pass through, so the job skipped it as declared. Its
+    log showed that. The probe's `routes-local`
     leaves them out. A trace of `launcher.test.ts` on the build host shows `AF_UNIX` sockets only and no socket
     ioctl. Local sweeps run that way, none left out: 33 of the 46 killed on the build host. The 13 that survive there
     are the `ioctl`, socket and family mutants, whose test is CI's only, and the emulator kills each. The build host

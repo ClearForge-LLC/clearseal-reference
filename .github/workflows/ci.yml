@@ -91,7 +91,11 @@ jobs:
       # CSR-WO-3003 R7: on this job the real-device tests must run, not skip: the runner fails the run if any declared
       # test of these files skipped here, and names every declared test that ran.
       - if: runner.os == 'Linux'
-        run: echo "CLEARSEAL_MUST_RUN=packages/core/test/containment/systemd-real.test.ts,packages/core/test/containment/systemd.test.ts,packages/core/test/audit/tmpfs-real.test.ts,packages/core/test/audit/writeback-real.test.ts" >> "$GITHUB_ENV"
+        run: echo "CLEARSEAL_MUST_RUN=packages/core/test/containment/systemd-real.test.ts,packages/core/test/containment/systemd.test.ts,packages/core/test/audit/tmpfs-real.test.ts,packages/core/test/audit/writeback-real.test.ts,packages/host-linux/test/launcher.test.ts" >> "$GITHUB_ENV"
+      # CSR-WO-3005a R1: calls that can make the kernel load a module (sockets of families other than AF_UNIX, the
+      # bridging and VLAN ioctls) run on this disposable runner only, never on a developer's or a build host.
+      - if: runner.os == 'Linux'
+        run: echo "CLEARSEAL_MODULE_CALLS=1" >> "$GITHUB_ENV"
       # CSR-WO-3003 R7: the gates run with Node directly, never through npm, whose own configuration (a script shell, a
       # workspaces setting, a shell taken from PATH or ComSpec) could make `npm run` exit 0 having run nothing.
       - run: node scripts/check.mjs

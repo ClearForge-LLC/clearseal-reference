@@ -7,8 +7,9 @@
 // ExecStart, is cage-real.test.ts (the CI `cage` job only). Linux on x86-64 only, as the launcher is.
 //
 // No call here may reach the kernel's module loader on a developer's or a build host. Every socket and pair of a
-// family other than AF_UNIX, and the bridging and VLAN ioctls, run only on CI's runners (GITHUB_ACTIONS), caged and
-// uncaged halves alike; elsewhere the probe's `routes-local` leaves them out, and their tests are declared skips.
+// family other than AF_UNIX, and the bridging and VLAN ioctls, caged and uncaged halves alike, run only where
+// CLEARSEAL_MODULE_CALLS=1: ci.yml's Linux test job, on a disposable runner, where this file's tests must all run.
+// Elsewhere the probe's `routes-local` leaves them out, and their test is a declared skip.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -23,7 +24,7 @@ import { ROUTES } from "./cage/program.ts";
 
 const SKIP = process.platform === "linux" && process.arch === "x64" ? false : "not run: the cage's launcher is for Linux on x86-64 only";
 /** The tests whose calls can ask the kernel for a module: CI's runners only. */
-const ON_CI = SKIP !== false ? SKIP : process.env["GITHUB_ACTIONS"] === "true" ? false : "not run: these calls can make the kernel load a module, so they run on CI's runners only";
+const ON_CI = SKIP !== false ? SKIP : process.env["CLEARSEAL_MODULE_CALLS"] === "1" ? false : "not run: these calls can make the kernel load a module, so they run on CI's runners only";
 const CAGE = join(import.meta.dirname, "..", "cage");
 const TEST_CAGE = join(import.meta.dirname, "cage");
 /** The probe's `routes` keys that must be answered the same with the launcher in front as without it. */
