@@ -4,11 +4,7 @@
 // classic socket-filter memory and the host's shared compiled-filter budget, and protocol-module autoload. The budget
 // is also spent by seccomp filters a program installs on itself, which systemd's filter allows (@system-service holds
 // @default, which holds @sandbox and its seccomp(2); prctl is in @process): this filter denies those too.
-// Fix round R1 added the other routes systemd's groups allow to the same classes: kernel memory a run's limit is not
-// charged for (POSIX ACLs and other extended attributes, shared memory policies, leases and delegations, mapping
-// names), the host's shared native-AIO
-// budget, and module autoload through the bridging and VLAN socket ioctls. Every deny the cage adds beyond systemd's
-// groups is here, in one reviewed place; the unit's own lines stay as they were.
+// Every deny the cage adds beyond systemd's groups is here, in one reviewed place, each block with its reason.
 //
 // What it does, and nothing else:
 //   1. takes the program to run, and its arguments, from its own argument vector (which only the shipped unit sets),

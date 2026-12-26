@@ -759,8 +759,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.deepEqual(allowLines, ["@system-service"], "the unit allows systemd's one group");
       const allowed = new Set(expand("@system-service"));
       for (const d of denyLines.flatMap((l) => l.split(/\s+/)).flatMap((g) => expand(g))) allowed.delete(d);
-      // The launcher's denies by number (cage/launcher.c's first block), restated here as its hermetic test does.
-      for (const d of ["flock", "seccomp", "setxattr", "lsetxattr", "fsetxattr", "setxattrat", "mbind", "set_mempolicy", "set_mempolicy_home_node", "io_setup"]) allowed.delete(d);
+      // The launcher's denies by number: its block of calls compared by number alone, read from its source.
+      const launcher = readFileSync(join(import.meta.dirname, "..", "cage", "launcher.c"), "utf8");
+      const byNumber = [...launcher.slice(launcher.indexOf("// By number, every call"), launcher.indexOf("    // fcntl:")).matchAll(/IF_EQ\(__NR_(\w+),/g)].map((m) => m[1] ?? "");
+      assert.ok(byNumber.length >= 10 && byNumber.includes("io_setup"), `the launcher's number-only denies were read: ${byNumber.join(" ")}`);
+      for (const d of byNumber) allowed.delete(d);
       const reviewed = readFileSync(join(import.meta.dirname, "cage", "allowed-calls.txt"), "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("#"));
       const now = [...allowed].sort();
       t.diagnostic(`systemd on the runner allows the unit ${String(now.length)} calls after the denies; the reviewed list has ${String(reviewed.length)}`);

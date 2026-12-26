@@ -411,20 +411,33 @@ static long i386_getpid(void) {
   return r;
 }
 
+// The second thread's call, for entry's two-thread form.
+static void *entry_thread(void *how) {
+  if (how) syscall(__X32_SYSCALL_BIT | __NR_getpid);
+  else i386_getpid();
+  return NULL;
+}
+
 // A call by the x32 (how 1) or i386 (how 0) entry point, in a child that leaves no core dump: how the child ended.
-static const char *entry(int how) {
-  static char b[2][48];
+// With thread set, the call is made by a second thread while the first waits: a filter that killed only the calling
+// thread would leave the process to exit by itself ("ran").
+static const char *entry(int how, int thread) {
+  static char b[4][48];
+  char *out = b[how + 2 * thread];
   pid_t c = fork();
   if (c == 0) {
     prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
-    long r = how ? syscall(__X32_SYSCALL_BIT | __NR_getpid) : i386_getpid();
-    _exit(r < 0 ? 2 : 0);
+    if (!thread) _exit((how ? syscall(__X32_SYSCALL_BIT | __NR_getpid) : i386_getpid()) < 0 ? 2 : 0);
+    pthread_t t;
+    if (pthread_create(&t, NULL, entry_thread, how ? (void *)1 : NULL) != 0) _exit(3);
+    sleep_ms(300);
+    _exit(0);
   }
   int st = 0;
   if (c < 0 || waitpid(c, &st, 0) != c) return "no child";
-  if (WIFSIGNALED(st)) snprintf(b[how], sizeof b[how], "signal %s", sigabbrev_np(WTERMSIG(st)) ? sigabbrev_np(WTERMSIG(st)) : "?");
-  else snprintf(b[how], sizeof b[how], "%s", WEXITSTATUS(st) == 0 ? "ran" : "failed");
-  return b[how];
+  if (WIFSIGNALED(st)) snprintf(out, 48, "signal %s", sigabbrev_np(WTERMSIG(st)) ? sigabbrev_np(WTERMSIG(st)) : "?");
+  else snprintf(out, 48, "%s", WEXITSTATUS(st) == 0 ? "ran" : "failed");
+  return out;
 }
 
 // A seccomp filter that allows everything, installed by how (0: seccomp(2), 1: prctl, 2: prctl with high bits set in its
@@ -461,30 +474,6 @@ static void stack_body(int k, long n, long unused, long ms) {
   printf("{\"proc\":%d,\"filters\":%ld,\"error\":\"%s\"}\n", k, installed, first ? err(first) : "none");
   fflush(stdout);
   sleep_ms(ms);
-}
-
-// The same kills in a process of two threads: the call is made by the second, while the first waits. A filter that
-// killed only the calling thread would leave the process to exit by itself ("ran").
-static void *entry_thread(void *how) {
-  if (how) syscall(__X32_SYSCALL_BIT | __NR_getpid);
-  else i386_getpid();
-  return NULL;
-}
-static const char *entry2(int how) {
-  static char b[2][48];
-  pid_t c = fork();
-  if (c == 0) {
-    prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
-    pthread_t t;
-    if (pthread_create(&t, NULL, entry_thread, how ? (void *)1 : NULL) != 0) _exit(3);
-    sleep_ms(300);
-    _exit(0);
-  }
-  int st = 0;
-  if (c < 0 || waitpid(c, &st, 0) != c) return "no child";
-  if (WIFSIGNALED(st)) snprintf(b[how], sizeof b[how], "signal %s", sigabbrev_np(WTERMSIG(st)) ? sigabbrev_np(WTERMSIG(st)) : "?");
-  else snprintf(b[how], sizeof b[how], "%s", WEXITSTATUS(st) == 0 ? "ran" : "failed");
-  return b[how];
 }
 
 // The calls the hermetic tests make only under the launcher: the ioctls, by their low word and with high bits set, on
@@ -850,8 +839,8 @@ static int routes(char **envp) {
   printf(",\"set_vma_name\":\"%s\"", res(prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)page, 4096, (unsigned long)"clearseal")));
   printf(",\"set_vma_name_high\":\"%s\"", res(syscall(SYS_prctl, (long)PR_SET_VMA | HIGH, (long)PR_SET_VMA_ANON_NAME, (long)(uintptr_t)page, 4096L, (long)(uintptr_t)"clearseal")));
   munmap(page, 4096);
-  printf(",\"x32\":\"%s\"", entry(1));
-  printf(",\"i386\":\"%s\"", entry(0));
+  printf(",\"x32\":\"%s\"", entry(1, 0));
+  printf(",\"i386\":\"%s\"", entry(0, 0));
   int env = 0;
   for (char **e = envp; *e; e++) env++;
   char line[256];
@@ -921,7 +910,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "routes") && argc == 2) return routes(envp);
   if (!strcmp(op, "stack") && argc == 5) return in_procs(atoi(argv[3]), stack_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "caged") && argc == 2) return caged();
-  if (!strcmp(op, "threads") && argc == 2) { printf("{\"x32_thread\":\"%s\"", entry2(1)); printf(",\"i386_thread\":\"%s\"}\n", entry2(0)); return 0; }
+  if (!strcmp(op, "threads") && argc == 2) { printf("{\"x32_thread\":\"%s\"", entry(1, 1)); printf(",\"i386_thread\":\"%s\"}\n", entry(0, 1)); return 0; }
   if ((!strcmp(op, "acl") || !strcmp(op, "memfdacl")) && argc == 5) { acls(!strcmp(op, "memfdacl"), strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10)); return 0; }
   if (!strcmp(op, "policy") && argc == 4) return policy(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10));
   if (!strcmp(op, "leases") && argc == 5) return in_procs(atoi(argv[3]), leases_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
