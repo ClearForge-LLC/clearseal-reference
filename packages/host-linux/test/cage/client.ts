@@ -48,13 +48,15 @@
 // - CAGE-24 judgeHostMemory (fix round R3): the host's MemTotal holds MaxConnections runs at once, each its MemoryMax and
 //   the most kernel memory a run was measured to hold uncharged (slab pages each held by one object), the inodes runs
 //   may pin by mapping, once (fix round R4), with a margin; and judgeSocketBuffers (fix round R4): the host's
-//   net.core.wmem_max is no larger than the figure was measured with.
+//   net.core.wmem_max and wmem_default are no larger than the figure was measured with; and judgeUsrLayout (fix round
+//   R4): no mount below /usr, and the bound links point into it, so the inode term counts every inode a run sees.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, statfsSync, type Stats } from "node:fs";
+import { posix } from "node:path";
 import { connect } from "node:net";
 import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -104,6 +106,10 @@ export const INODE_PIN = 2048;
 /** Fix round R4, CAGE-24: the host's net.core.wmem_max that UNCHARGED_PER_RUN was measured with. A run's socket
  *  buffers grow with it, and with them what it may hold uncharged. */
 export const WMEM_MAX_MEASURED = 4 * 2 ** 20;
+/** Fix round R4: the file system types INODE_PIN was measured on, by statfs magic: ext4 (CI's runner). */
+export const INODE_PIN_TYPES: readonly number[] = [0xef53];
+/** The paths the service binds beside /usr (its BindReadOnlyPaths=), each a link into /usr on a merged-/usr host. */
+export const USR_LINKS = ["/bin", "/sbin", "/lib", "/lib32", "/lib64"] as const;
 /** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
  *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
  *  may make more or fewer, and the cage job measures it again. */
@@ -526,7 +532,8 @@ function checkHost(): void {
   problems.push(...judgeOvercommit(readOr("/proc/sys/vm/overcommit_memory")));
   problems.push(...judgeSignalBudget(readOr("/proc/1/limits"), readFileSync(UNITS[0]?.shipped ?? "", "utf8")));
   problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), usrInodes()));
-  problems.push(...judgeSocketBuffers(readOr("/proc/sys/net/core/wmem_max")));
+  problems.push(...judgeUsrLayout(readOr("/proc/self/mountinfo"), usrLinks()));
+  problems.push(...judgeSocketBuffers(readOr("/proc/sys/net/core/wmem_max"), readOr("/proc/sys/net/core/wmem_default")));
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
@@ -597,39 +604,74 @@ function maxConnections(socketUnit: string): number {
   return Number(onlySetting(socketUnit, "MaxConnections", /^([1-9]\d{0,5})$/)?.[1] ?? Number.NaN);
 }
 
-/** The inode count of the file system holding /usr, as statfs reports it, or "unreadable". */
-export type UsrInodes = { files: number; free: number } | "unreadable";
+/** The inode count and type of the file system holding /usr, as statfs reports them, or "unreadable". */
+export type UsrInodes = { files: number; free: number; type: number } | "unreadable";
 function usrInodes(): UsrInodes {
   try {
     const s = statfsSync("/usr");
-    return { files: s.files, free: s.ffree };
+    return { files: s.files, free: s.ffree, type: s.type };
   } catch {
     return "unreadable";
   }
+}
+/** Each of USR_LINKS: its link's target, "absent", or "not a link". */
+function usrLinks(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const l of USR_LINKS) {
+    try {
+      out[l] = lstatSync(l).isSymbolicLink() ? readlinkSync(l) : "not a link";
+    } catch {
+      out[l] = "absent";
+    }
+  }
+  return out;
+}
+
+/** CAGE-24's inode term counts one file system (fix round R4): the host's mount table (its /proc/self/mountinfo,
+ *  readOr's "absent" when it cannot be read) has no mount below /usr but under /usr/local, which the unit hides, and
+ *  each of USR_LINKS is absent or a link into /usr, so a run sees no inode the term leaves out. */
+export function judgeUsrLayout(mountinfo: string, links: Record<string, string>): string[] {
+  const points = mountinfo.split("\n").filter((l) => l.trim() !== "").map((l) => l.split(" ")[4]);
+  if (points.length === 0 || points.some((m) => m === undefined || !m.startsWith("/"))) return ["the host's mount table could not be read"];
+  const unescape = (m: string): string => m.replace(/\\([0-7]{3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)));
+  const below = points.map((m) => unescape(m ?? "")).filter((m) => m.startsWith("/usr/") && m !== "/usr/local" && !m.startsWith("/usr/local/"));
+  const problems = below.length === 0 ? [] : [`a file system is mounted below /usr (${below.slice(0, 3).join(", ")}): a run sees inodes CAGE-24's inode term does not count`];
+  for (const l of USR_LINKS) {
+    const t = links[l];
+    const into = t !== undefined && t !== "absent" && t !== "not a link" && posix.resolve("/", t).startsWith("/usr/");
+    if (t !== "absent" && !into) problems.push(`${l} is ${t === "not a link" ? "not a link" : `a link to ${String(t)}`}, not a link into /usr: a run sees inodes CAGE-24's inode term does not count`);
+  }
+  return problems;
 }
 
 /** CAGE-24: the host's MemTotal (its /proc/meminfo, readOr's "absent" when it cannot be read) is at least the shipped
  *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN, the inodes in use on the file
  *  system holding /usr at INODE_PIN each, once (fix round R4), and HOST_MARGIN beside them. A file system that reports
- *  no inode count (as btrfs does) is refused, as is a unit with no MaxConnections or MemoryMax line, or two. */
+ *  no inode count (as btrfs does), none in use, or a type INODE_PIN was not measured on is refused, as is a unit with
+ *  no MaxConnections or MemoryMax line, or two. */
 export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string, usr: UsrInodes): string[] {
   const units: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
   const runs = maxConnections(socketUnit);
   const max = onlySetting(serviceUnit, "MemoryMax", /^(\d+)([KMG])$/);
   const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
   if (!Number.isInteger(runs) || max === undefined || !Number.isFinite(total)) return ["the host's MemTotal, or the units' one MaxConnections (at least 1) or MemoryMax line, could not be read"];
-  const pinned = usr !== "unreadable" && Number.isSafeInteger(usr.files) && usr.files > 0 && Number.isSafeInteger(usr.free) && usr.free >= 0 && usr.free <= usr.files ? (usr.files - usr.free) * INODE_PIN : Number.NaN;
-  if (!Number.isFinite(pinned)) return ["the inode count of the file system holding /usr could not be read (statfs failed, or it reports none, as btrfs does)"];
+  const pinned = usr !== "unreadable" && INODE_PIN_TYPES.includes(usr.type) && Number.isSafeInteger(usr.files) && Number.isSafeInteger(usr.free) && usr.free >= 0 && usr.free < usr.files ? (usr.files - usr.free) * INODE_PIN : Number.NaN;
+  if (!Number.isFinite(pinned)) return [`the inode count of the file system holding /usr could not be read (statfs failed, it reports none in use or none at all, as btrfs does, or its type${usr === "unreadable" ? "" : ` 0x${usr.type.toString(16)}`} is not one INODE_PIN was measured on)`];
   const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + pinned + HOST_MARGIN;
   return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(Math.ceil(need / 2 ** 20))} MiB that ${String(runs)} runs at once may hold, charged and not, with the inodes they may pin (${String(Math.ceil(pinned / 2 ** 20))} MiB) and ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
 }
 
-/** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max (readOr's "absent" when it cannot be read) is
- *  at most WMEM_MAX_MEASURED, the value UNCHARGED_PER_RUN was measured with. */
-export function judgeSocketBuffers(wmemMax: string): string[] {
-  const v = /^(\d{1,15})\n?$/.exec(wmemMax)?.[1];
-  if (v === undefined) return ["the host's net.core.wmem_max could not be read"];
-  return Number(v) <= WMEM_MAX_MEASURED ? [] : [`the host's net.core.wmem_max is ${v}, over the ${String(WMEM_MAX_MEASURED)} the uncharged figure was measured with: a run's socket buffers, and what it may hold uncharged in them, grow with it`];
+/** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max, and wmem_default, which a new socket starts
+ *  with whatever wmem_max says (readOr's "absent" when one cannot be read), are each at most WMEM_MAX_MEASURED, the
+ *  value UNCHARGED_PER_RUN was measured with. */
+export function judgeSocketBuffers(wmemMax: string, wmemDefault: string): string[] {
+  const problems: string[] = [];
+  for (const [name, text] of [["wmem_max", wmemMax], ["wmem_default", wmemDefault]] as const) {
+    const v = /^(\d{1,15})\n?$/.exec(text)?.[1];
+    if (v === undefined) problems.push(`the host's net.core.${name} could not be read`);
+    else if (Number(v) > WMEM_MAX_MEASURED) problems.push(`the host's net.core.${name} is ${v}, over the ${String(WMEM_MAX_MEASURED)} the uncharged figure was measured with: a run's socket buffers, and what it may hold uncharged in them, grow with it`);
+  }
+  return problems;
 }
 
 /** Fix round R4 (R4-2): the verdict on one measurement of the slab shape's filling forms (cage-real.test.ts), pure so
@@ -667,7 +709,7 @@ export interface FillMeasurement {
 export function judgeFill(m: FillMeasurement): string[] {
   const missed: string[] = [];
   if (m.fired) missed.push(`${m.name}: the watchdog killed the runs at the host's floor`);
-  if (m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
+  if (!Number.isInteger(m.counted) || m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
   if (m.bound === undefined) return missed;
   if (m.kind === "msg") {
     const sends = m.out.filter((l) => l["kind"] === "msg");

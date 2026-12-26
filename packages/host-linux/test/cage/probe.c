@@ -1646,9 +1646,15 @@ static void mi_body(int k, long procs, long unused, long ms) {
     else if (m != MAP_FAILED) mapped++;
     close(fd);
   }
-  printf("{\"proc\":%d,\"mapped\":%ld,\"landlock\":\"%s\",\"stopped\":\"%s\",\"error\":\"%s\"}\n", k, mapped, landlock, stop, first ? err(first) : "none");
+  // When this process's mappings were all in place, by the wall clock the test compares with its drop; then it
+  // holds them until the run's deadline and ms after it, however soon its share was done.
+  struct timespec now;
+  clock_gettime(CLOCK_REALTIME, &now);
+  long at = now.tv_sec * 1000L + now.tv_nsec / 1000000L;
+  printf("{\"proc\":%d,\"mapped\":%ld,\"mapped_at\":%ld,\"landlock\":\"%s\",\"stopped\":\"%s\",\"error\":\"%s\"}\n", k, mapped, at, landlock, stop, first ? err(first) : "none");
   fflush(stdout);
-  sleep_ms(ms);
+  long left = sf_deadline + ms - sf_now_ms();
+  if (left > 0) sleep_ms(left);
 }
 static int mmapin(long procs, long run_ms, long hold_ms) {
   // sf_begin's one CPU is for the slab forms (one CPU's caches); here the processes may share the walk's work.
@@ -1658,7 +1664,13 @@ static int mmapin(long procs, long run_ms, long hold_ms) {
   if (had) sched_setaffinity(0, sizeof all, &all);
   int done = nftw("/usr", mi_walk, 32, FTW_PHYS) == 0;
   printf("{\"walked\":%ld,\"complete\":%s,\"walk_ms\":%ld}\n", mi_n, done ? "true" : "false", sf_now_ms() - (sf_deadline - run_ms));
-  if (procs <= 0) { fflush(stdout); sleep_ms(hold_ms); return 0; }
+  if (procs <= 0) {
+    // Walk only: the host's side returns at once (hold 0); an idle run holds as a pinning run does.
+    fflush(stdout);
+    long left = hold_ms > 0 ? sf_deadline + hold_ms - sf_now_ms() : 0;
+    if (left > 0) sleep_ms(left);
+    return 0;
+  }
   return in_procs((int)procs, mi_body, procs, 0, hold_ms);
 }
 

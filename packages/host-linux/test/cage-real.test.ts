@@ -953,24 +953,26 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const st = statfsSync("/usr");
       const inUse = st.files - st.ffree;
       const parse = (text: string): Record<string, unknown>[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
-      const measure = async (procs: number): Promise<{ slab: number; own: number; least: number; host: Record<string, unknown>[]; out: Record<string, unknown>[]; fired: boolean }> => {
+      const measure = async (procs: number): Promise<{ slab: number; own: number; pids: number; dropAt: number; least: number; host: Record<string, unknown>[]; out: Record<string, unknown>[]; fired: boolean }> => {
         // The host walks /usr first, so the inodes and dentries the run reaches are cached already, charged to the
         // runner's own cgroup; the idle run's drop empties the caches, so each measure walks again.
         const host = parse(spawnSync(PROBE, ["mmapin", "0", "60000", "0"], { encoding: "utf8", timeout: 90_000 }).stdout);
-        let slab = -1, own = -1;
+        let slab = -1, own = -1, pids = 0, dropAt = 0;
         const w = await watched(() => kernelSampled(["clearseal-cage"], async () => {
           const p = said(shipped, { op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS });
           await sleep(DROP_AT);
+          dropAt = Date.now();
           asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
           await sleep(300);
           slab = (meminfo("SReclaimable") + meminfo("SUnreclaim")) * 1024;
           own = 0;
+          pids = instancePids("clearseal-cage").length;
           for (const pid of instancePids("clearseal-cage")) {
             try { own = Math.max(own, Number(/^slab (\d+)$/m.exec(readFileSync(`${cgroupOf(pid)}/memory.stat`, "utf8"))?.[1] ?? 0)); } catch { /* gone */ }
           }
           return p;
         }));
-        return { slab, own, least: w.value.availMin, host, out: lines(w.value.value), fired: w.fired };
+        return { slab, own, pids, dropAt, least: w.value.availMin, host, out: lines(w.value.value), fired: w.fired };
       };
       const idle = await measure(0);
       await sleep(1500);
@@ -982,14 +984,17 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       t.diagnostic(`inodes pinned by mapping: the file system holding /usr has ${String(st.files)} inodes, ${String(inUse)} in use (CAGE-24's term ${String(Math.ceil((inUse * INODE_PIN) / 2 ** 20))} MiB at ${String(INODE_PIN)} B each); the host walked ${JSON.stringify(pin.host[0] ?? {})}; the idle run walked ${walk(idle)}, the pinning run ${walk(pin)} and mapped ${String(mapped)} in ${String(procLines.length)} processes (${JSON.stringify(procLines).slice(0, 600)}); slab after the drop ${String(idle.slab)} B idle (its own ${String(idle.own)} B), ${String(pin.slab)} B pinning (its own ${String(pin.own)} B); held beyond the charge ${String(held)} B, ${mapped > 0 ? (held / mapped).toFixed(0) : "-"} B an inode mapped; MemAvailable least ${String(Math.min(idle.least, pin.least))} kB`);
       assert.ok(Math.min(idle.least, pin.least) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
       assert.deepEqual([idle.fired, pin.fired], [false, false], "the watchdog never fired");
-      assert.ok(idle.slab > 0 && pin.slab > 0 && idle.own >= 0 && pin.own >= 0, "both measures were read during the hold");
+      // Not vacuous: each was read while its run was there, and every pinning process had its mappings in place before
+      // the drop and held them past it (each holds until the run's deadline and HOLD_MS after).
+      assert.ok(idle.slab > 0 && pin.slab > 0 && idle.pids > 0 && pin.pids >= 9 && pin.own > 0, `both measures were read during the hold (${String(idle.pids)} and ${String(pin.pids)} processes, the pinning run's own slab ${String(pin.own)} B)`);
+      assert.ok(procLines.every((l) => typeof l["mapped_at"] === "number" && l["mapped_at"] < pin.dropAt), `every pinning process had mapped before the drop: ${JSON.stringify(procLines.map((l) => Number(l["mapped_at"]) - pin.dropAt))} ms from it`);
       assert.equal(procLines.length, 8, `every pinning process reported: ${JSON.stringify(pin.out).slice(0, 400)}`);
       // The launcher denies Landlock: process 0's ruleset is refused.
       assert.deepEqual(procLines.map((l) => l["landlock"]).sort(), ["EPERM", ...Array<string>(7).fill("not tried")].sort(), "Landlock is refused through the shipped unit");
       assert.ok(procLines.every((l) => l["error"] === "none"), "no mapping failed but for a file that cannot be mapped");
       // Not vacuous: the walk ran, and the mapping pinned enough inodes to see the cost of one.
       assert.ok(mapped >= 50_000, `the run mapped at least 50,000 inodes (${String(mapped)})`);
-      assert.ok(held > 0, `the drop left more slab with the inodes mapped than idle (${String(held)} B)`);
+      assert.ok(held >= mapped * 512, `the drop left at least 512 B an inode mapped more slab than idle (${String(held)} B)`);
       assert.ok(held <= mapped * INODE_PIN, `held ${String(held)} B, at most INODE_PIN (${String(INODE_PIN)} B) an inode mapped: ${(held / mapped).toFixed(0)} B`);
       assert.ok(held <= inUse * INODE_PIN, `held ${String(held)} B, within CAGE-24's term for the inodes in use on /usr's file system (${String(inUse * INODE_PIN)} B)`);
     });
