@@ -1379,3 +1379,5 @@ fixture-cage-tipc-judged
 fixture-cage-root-listed
 fixture-cage-errors-bounded
 fixture-cage-refusal-capped
+fixture-cage-launcher-judged
+fixture-cage-filters-judged

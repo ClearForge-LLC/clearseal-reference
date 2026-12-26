@@ -21617,6 +21617,36 @@
       "mustFail": [
         "every refusal is at most REFUSAL_MAX characters, and text from the host is quoted and cut short"
       ]
+    },
+    {
+      "id": "fixture-cage-launcher-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a, CAGE-20 (test/cage/client.ts, judgeLauncher): the installed launcher's digest is the one its install recorded beside it (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-launcher-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-20: a launcher that is absent, or whose digest is not the one its install recorded beside it, is refused"
+      ]
+    },
+    {
+      "id": "fixture-cage-filters-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a, CAGE-21 (test/cage/client.ts, judgeFilters): the run's read-back shows at least systemd's seccomp filters and the launcher's one, by a strict pattern (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-filters-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-21: a run that shows fewer seccomp filters than systemd's and the launcher's, or no well-formed count, is refused without echoing it"
+      ]
     }
   ]
 }
