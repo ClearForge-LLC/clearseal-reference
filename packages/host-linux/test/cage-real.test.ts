@@ -545,17 +545,25 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
      *  memory.current (bytes) at its greatest, over the instances of `prefixes`. Fix round R3 (R3-4): `uncharged` is
      *  the greatest, over the samples, of one sample's SUnreclaim rise less the unreclaimable slab charged to the runs
      *  at that sample (bytes), and `unchargedSlab` the same for all slab (SUnreclaim and SReclaimable, against the runs'
-     *  slab charge). A sample counts toward those two only while every run seen so far is there to read: once a run's
-     *  processes are gone its charge reads 0 while the kernel frees its slab pages late. `availMin` is MemAvailable's
-     *  least (kB). */
-    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number; uncharged: number; unchargedSlab: number; availMin: number }> => {
+     *  slab charge). Only this act's runs count: a run still there when it starts, an earlier act's, is left out. A
+     *  sample counts toward those two only while every run of this act seen so far is there to read (once a run's
+     *  processes are gone its charge reads 0 while the kernel frees its slab pages late), and `counted` is how many
+     *  did. `availMin` is MemAvailable's least (kB). */
+    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number; uncharged: number; unchargedSlab: number; availMin: number; counted: number }> => {
       const free0 = meminfo("MemFree");
       const sun0 = meminfo("SUnreclaim");
       const srec0 = meminfo("SReclaimable");
       const avail0 = meminfo("MemAvailable");
       const vm0 = meminfo("VmallocUsed");
-      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0, uncharged: 0, unchargedSlab: 0, availMin: avail0 };
+      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0, uncharged: 0, unchargedSlab: 0, availMin: avail0, counted: 0 };
       let runs = 0;
+      // Every run's own cgroup once: all the instances' processes, by the cgroup each is in.
+      const groupsNow = (): Set<string> => {
+        const g = new Set<string>();
+        for (const pid of prefixes.flatMap((p) => instancePids(p))) { try { g.add(cgroupOf(pid)); } catch { /* gone */ } }
+        return g;
+      };
+      const earlier = groupsNow();
       const take = (): void => {
         m.memFreeFall = Math.max(m.memFreeFall, free0 - meminfo("MemFree"));
         const sun = meminfo("SUnreclaim");
@@ -566,9 +574,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         // Compiled filters live in vmalloc space, outside the slab.
         m.vmallocRise = Math.max(m.vmallocRise, meminfo("VmallocUsed") - vm0);
         let sum = 0;
-        // Every run's own cgroup once: all the instances' processes, by the cgroup each is in.
-        const groups = new Set<string>();
-        for (const pid of prefixes.flatMap((p) => instancePids(p))) { try { groups.add(cgroupOf(pid)); } catch { /* gone */ } }
+        const groups = new Set([...groupsNow()].filter((g) => !earlier.has(g)));
         let slab = 0, slabAll = 0;
         for (const cg of groups) {
           try { sum += Number(readFileSync(`${cg}/memory.current`, "utf8")); } catch { /* gone */ }
@@ -583,6 +589,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         m.slabCharged = Math.max(m.slabCharged, slab);
         runs = Math.max(runs, groups.size);
         if (groups.size === 0 || groups.size < runs) return;
+        m.counted++;
         m.uncharged = Math.max(m.uncharged, (sun - sun0) * 1024 - slab);
         m.unchargedSlab = Math.max(m.unchargedSlab, (sun - sun0 + srec - srec0) * 1024 - slabAll);
       };
@@ -800,7 +807,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         await sleep(1500);
         for (const [how, r] of [["without the launcher", before], ["through the shipped unit", after]] as const) {
           if (r === undefined) continue;
-          t.diagnostic(`${shape.route}, ${how} (${JSON.stringify(shape.req)}): SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run's unreclaimable slab charged ${String(r.slabCharged)} B, the run charged at most ${String(r.charged)} B: uncharged ${String(uncharged(r))} B, ${(uncharged(r) / Math.max(1, r.charged)).toFixed(3)} of its charge; it said ${JSON.stringify(r.value).slice(0, 500)}`);
+          // A run that holds 3 s gives some 30 samples while it is there; fewer means the measure read nothing.
+          if (r.counted < 10) missed.push(`${shape.route}, ${how}: ${String(r.counted)} samples counted while the run was there`);
+          t.diagnostic(`${shape.route}, ${how} (${JSON.stringify(shape.req)}): SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run's unreclaimable slab charged ${String(r.slabCharged)} B, the run charged at most ${String(r.charged)} B: uncharged ${String(uncharged(r))} B, ${(uncharged(r) / Math.max(1, r.charged)).toFixed(3)} of its charge, over ${String(r.counted)} samples; it said ${JSON.stringify(r.value).slice(0, 500)}`);
         }
         // Fix round R3: against the measured worst a run holds uncharged (CAGE-24), not a ratio of its charge.
         if (uncharged(after) > UNCHARGED_PER_RUN) missed.push(`${shape.route}: through the shipped unit the run held ${String(uncharged(after))} B uncharged, over UNCHARGED_PER_RUN (${String(UNCHARGED_PER_RUN)} B)`);
@@ -872,12 +881,13 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           least = Math.min(least, r.availMin);
           const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}${"kept" in l ? `/kept ${String(l["kept"])}` : ""}${"sndbuf" in l ? `/sndbuf ${String(l["sndbuf"])}` : ""}`));
           const worst = Math.max(r.uncharged, r.unchargedSlab);
+          if (r.counted < 10) missed.push(`${name}: ${String(r.counted)} samples counted while the runs were there`);
           const out = r.value.flatMap((v) => lines(v));
           if (k.via !== ship) { /* the before: measured, not bounded */ } else if (k.kind === "msg") {
             // The launcher denies msgget: no message is sent.
             if (out.filter((l) => l["kind"] === "msg").length !== count || out.some((l) => l["kind"] === "msg" && (l["sent"] !== 0 || l["stopped"] !== "EPERM"))) missed.push(`SysV messages, ${name}: not refused with EPERM: ${JSON.stringify(out).slice(0, 300)}`);
           } else if (worst > count * UNCHARGED_PER_RUN) missed.push(`${name}: ${String(worst)} B uncharged, over ${String(count)} × UNCHARGED_PER_RUN`);
-          t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab); the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
+          t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
           await sleep(1000);
         }
       }

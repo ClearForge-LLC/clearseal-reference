@@ -4,7 +4,7 @@ Branch `wo/CSR-WO-3005a` (PR #174), from `main` at `0468492`. `main`'s FEEDBACK 
 it stays in `0468492`. Every commit's author and committer is the project bot's noreply address. Nothing in the core
 or the edition changed, no served tool uses the cage, and nothing else of `-3005` is built.
 
-**Decision-needed: yes, four items, and one closed** (§3, §6, §7). Fix round R1 is §5; fix round R2 is §6; fix
+**Decision-needed: yes, six items, and one closed** (§3, §6, §7). Fix round R1 is §5; fix round R2 is §6; fix
 round R3 is §7.
 - The filter denies more than the work order's table: it also denies a program's own seccomp filters, a route of the
   table's second row that the table did not list (§3.1). The external review's view: keep.
@@ -407,8 +407,7 @@ lines.
   requires the host root user's limit to hold four runs of that, twice over (15,872). `TasksMax` stays.
 - **Mapping splits.** The kernel does not charge a mapping tree's nodes to the run: at most 0.3 of its charge,
   asserted (0.163 and 0.196 measured in two runs). The README's sizing rule: memory beyond `MaxConnections` × `MemoryMax` by that ratio.
-  Replaced in R3 (§7): the ratio by a measured figure per run and CAGE-24, and the two runs' figures by a measure
-  that does not count samples after a run has gone.
+  Replaced in R3 (§7): the ratio by a measured figure per run and CAGE-24. R2's figures stand, by its measure.
 
 ### 6.3 Adversarial pass, change review and reduction pass (R2)
 
@@ -438,20 +437,21 @@ review (a fresh read-only reviewer) of R2's first part. Both traced every jump.
 
 ## 7. Fix round R3
 
-From R2's parked head `0aaf729`. R3's measurements are from run 51943786072 at `5f667ff`, on §0's runner (MemTotal
-16,077,508 kB, `net.core.wmem_max` 4 MiB), whose cage job was green; the first figures came from runs 51936860718
-(`ac84fb1`) and 51941388021 (`e0a2534`). Each heavy shape ran with a watchdog that kills every cage unit as root
+From R2's parked head `0aaf729`. R3's measurements are the highest of runs 51943786072 (`5f667ff`) and 51946221990
+(`f1cf9ae`), on §0's runner (MemTotal 16,077,508 kB, `net.core.wmem_max` 4 MiB), whose cage jobs were green; the
+first figures came from runs 51936860718 (`ac84fb1`) and 51941388021 (`e0a2534`). The residual shapes' figures by
+R3-4's measure are the parked head's, in the PR's description. Each heavy shape ran with a watchdog that kills every cage unit as root
 if the runner's MemAvailable comes within 128 MiB of 2 GiB; it never fired, and the least seen was 12.2 GB. The
 filter went from 75 to 83 instructions.
 
 | Id | What changed | Measured | Row or test |
 |---|---|---|---|
-| R3-1 | Slab pages each held by one object: a probe op fills a cache to the run's charge, keeps every Nth object (N, the cache's objects per slab page, read on the runner) and frees the rest, cache after cache. Forms: SysV messages in seven sizes; AF_UNIX datagrams in five, each size its own kept sockets; tmpfs files, then mappings; all those left, in one run | through the shipped unit, uncharged at the worst sample, one run / four: datagrams 450 / 1,613 MB; files then mappings 248 / 609 MB; all in one run 616 / 2,025 MB. SysV messages without the launcher 826 / 2,260 MB, shipped refused. Each run's memory came back when it ended | the slab shape |
+| R3-1 | Slab pages each held by one object: a probe op fills a cache to the run's charge, keeps every Nth object (N, the cache's objects per slab page, read on the runner) and frees the rest, cache after cache. Forms: SysV messages in seven sizes; AF_UNIX datagrams in five, each size its own kept sockets; tmpfs files, then mappings; all those left, in one run | through the shipped unit, uncharged at the worst sample, one run / four: datagrams 457 / 1,690 MB; files then mappings 248 / 609 MB; all in one run 618 / 2,041 MB (2,385 MB for four counting samples after the runs had gone, memory the host holds until the kernel frees it late). SysV messages without the launcher 826 / 2,501 MB, shipped refused. Each run's memory came back when it ended | the slab shape |
 | R3-1 | `msgget`, `msgsnd`, `semget`, `shmget` denied by number, each asserted (hardening; the residual's other forms stay). Node and the program make none (traced) | SysV messages shipped: EPERM, none sent | hermetic route keys; the slab shape |
 | R3-1 | the 0.3 ratio replaced by `UNCHARGED_PER_RUN`, 768 MiB, the worst measured rounded up, asserted for each form and in the residual shapes. CAGE-24: the client refuses a host whose MemTotal is under `MaxConnections` × (`MemoryMax` + 768 MiB) + 2 GiB (6 GiB shipped), or which it cannot read. README: uncharged kernel memory is bounded only by these figures and the host check; a shared kernel cannot bound it exactly; `-3005`'s long-lived child needs a VM or a dedicated host, recorded for `-3005` | | `fixture-cage-host-memory-judged` |
 | R3-2 | `splice`, `tee`, `vmsplice`, `sendfile` denied by number, each asserted. Node and the program make none (traced). The README's line on queued socket data: true for copied data only | read 256 MiB or 1 GiB of `/usr/lib` into the page cache, splice it into AF_UNIX sockets never read, drop the caches as root during the hold. Without the launcher, 265 MB (256 MiB) and 334 MB (1 GiB) more page cache stayed than after an idle run's; the 256 MiB run was charged 46 MB in all, the 1 GiB run charged to its limit and killed (it read 218 MB of file pages in itself). Shipped: EPERM, 20 kB over idle | hermetic route keys; the splice shape |
 | R3-3 | README install requirement: no uid-0 service whose own `LimitSIGPENDING` is under CAGE-23's 15,872 | during the ordinary-signal hold, a root `sigqueue` under a limit of 201 got EAGAIN | the ordinary-signal shape |
-| R3-4 | the residual's uncharged figure is the greatest per-sample (rise − charged). A sample counts only while every run is there to read: once a run's processes are gone its charge reads 0 while the kernel frees its slab pages late (the owners shape read 71 MB shipped that way in run 51941388021) | mapping splits 2.4 MB (0.013); owner records 69.5 MB without the launcher, 34.4 MB shipped | the residual shapes |
+| R3-4 | the residual's uncharged figure is the greatest per-sample (rise − charged), over this measurement's own runs only. A sample counts only while each of them is there to read: once a run's processes are gone its charge reads 0 while the kernel frees its slab pages late (the owners shape read 71 MB shipped that way in run 51941388021). Each measurement must count at least 10 samples | before the last two rules, mapping splits read 45.9 MB and 71.6 MB (runs 51936860718, 51941388021); with a run left from the shape before counted as one of the measurement's, the gate dropped every later sample and splits read 2.4 MB, then 0 (found in the close-out's check) | the residual shapes |
 | Info | the splits shape is asserted against `UNCHARGED_PER_RUN` | as above | the residual shapes |
 
 ### 7.1 Checks
@@ -470,8 +470,9 @@ filter went from 75 to 83 instructions.
 ### 7.2 Decision-needed
 
 - **The slab residual and CAGE-24's threshold.** `UNCHARGED_PER_RUN` (768 MiB) and `HOST_MARGIN` (2 GiB) are the
-  operator's to confirm. The figures are the worst of the forms driven, not a ceiling: the combined run ended with
-  time left, and the datagram forms scale with the host's `net.core.wmem_max`, which CAGE-24 does not read.
+  operator's to confirm. The figures are the worst of the forms driven in 7 s, not a ceiling: the combined run
+  filled until its time ran out, and the datagram forms scale with the host's `net.core.wmem_max`, which CAGE-24
+  does not read. Four runs' 2,385 MB, counted after they had gone, sits within 4 × 768 MiB.
 - **Landlock** (`landlock_create_ruleset`, `landlock_add_rule`, `landlock_restrict_self`) stays allowed. Its rules
   are accounted objects a run can make in bulk and free selectively: one more form of the same residual, slower
   than datagrams per byte. Not measured; a deny by number is a program decision, outside this round's list.
@@ -483,7 +484,7 @@ behaviour). No Critical or High.
 - **Medium, acted on:** the first per-run figure measured the probe's chosen caches, not a run's worst. Every
   datagram phase had stopped at its budget, and the kept sockets filled in the first one, so later sizes kept
   nothing. Now each size keeps to sockets of its own, the 8 KiB cache is added, the combined form runs in one run,
-  and the figure moved from 421 MB to 616 MB.
+  and the figure moved from 421 MB to 618 MB.
 - **Medium, fixed:** the probe's floor read the host's MemAvailable, which a run cannot see (`ProcSubset=pid`), so it
   never fired; it is gone, and the watchdog is the floor.
 - **Medium, fixed:** the watchdog's pattern missed the variant units the splice shape runs. It now covers them.
@@ -496,7 +497,12 @@ behaviour). No Critical or High.
   the jumps, and the pass traced each to the deny.
 - **No other route found** among the allowed calls that moves page-cache pages by reference and holds them.
 - **Found in the close-out's check, fixed:** the shipped splice assertion would also have passed if the walk found
-  no files. It now needs an EPERM.
+  no files. It now needs an EPERM. And R3-4's gate counted a run left from the shape before as one of the
+  measurement's, so every later sample was dropped: the splits shape read 0 at `f1cf9ae`, a pass that measured
+  nothing. Earlier runs are now left out, and each measurement must count at least 10 samples.
+- **Not this WO's, recorded:** a core test's stub (SYS-7, the process-group kill) lost the race its grandchild's
+  pid file runs against the kill in one CI shard (run 51943786072); the same shard was green at the next head. The
+  stub's race is the one a ready file closes; it is outside this WO's files.
 
 **Reduction pass (diff): −18 net · 3 duplicates removed · 2 dead paths removed · 3 protected kept · 5 findings below**
 (a fresh subagent's read of R3's diff; applied and checked by the hermetic files, the rows and the full check; the

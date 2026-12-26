@@ -261,11 +261,11 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     | Queued real-time signals and timers, counted the same way | the unit's `LimitSIGPENDING=64` | 58,064 queued in one run, the whole of root's limit: a root `sigqueue` outside got EAGAIN | at most 64; root's call succeeded |
     | Ordinary signals queued to a thread with a code the caller names | `rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `pidfd_send_signal` (EPERM) | 60 processes: the host root user's queued count +3,136 | +1,599: the residual, below |
     | POSIX message-queue bytes, counted the same way | the unit's `LimitMSGQUEUE=0` | 9 queues of the default size, then EMFILE: a root `mq_open` outside got EMFILE | none made; root's call succeeded |
-    | Locked memory, counted the same way | the unit's `LimitMEMLOCK=0` | `mlock` and `shmctl` `SHM_LOCK` succeeded | both EPERM |
+    | Locked memory, counted the same way | the unit's `LimitMEMLOCK=0` | `mlock` and `shmctl` `SHM_LOCK` succeeded | both EPERM (and since fix round R3 `shmget` itself) |
     | Connections queued on a listener after their clients close | `listen` (EPERM) | 30 listeners filled to their backlog: 95 MB held uncharged, 0.367 of the run's charge | none listened; 0 uncharged |
-    | Owner records of open files, kept through a mapping after the descriptor closes | `fcntl` `F_SETOWN`, `F_SETOWN_EX`, `F_SETSIG`, `F_NOTIFY`; `ioctl` `FIOSETOWN`, `SIOCSPGRP`, and `FIOASYNC` with them (its own allocation is charged) (EPERM) | 400,000 owned, mapped, closed opens: 69.5 MB uncharged, 0.380 of the charge (fix round R3's measure, below) | none owned; 34.4 MB (0.199), the mappings' own residual (below) |
+    | Owner records of open files, kept through a mapping after the descriptor closes | `fcntl` `F_SETOWN`, `F_SETOWN_EX`, `F_SETSIG`, `F_NOTIFY`; `ioctl` `FIOSETOWN`, `SIOCSPGRP`, and `FIOASYNC` with them (its own allocation is charged) (EPERM) | 400,000 owned, mapped, closed opens: 38.6 MB uncharged, 0.230 of the charge | none owned; 0.104, the mappings' own residual (below) |
     | Pages of the host's page cache moved by reference into a socket the run never reads, which stay charged to whoever read them first and cannot be reclaimed while held | `splice`, `tee`, `vmsplice`, `sendfile` (EPERM) | 256 MiB of cached files: after the page cache was dropped during the hold, 265 MB more stayed than after an idle run's, while the run was charged 46 MB in all (1.8 MB of it file pages). 1 GiB: 334 MB more stayed; that run was charged to its limit (218 MB of file pages it read in itself) and killed. So the route is partly charged: pages already cached are not | none moved (EPERM); the drop left the cache as an idle run's (20 kB over it) |
-    | System V messages, semaphores and shared memory: messages in seven caches, each freed but one in every slab page, the cheapest form of the slab residual below | `msgget`, `msgsnd`, `semget`, `shmget` (EPERM) | one run: 826 MB uncharged for 233 MB charged; four at once: 2,260 MB | none sent (EPERM). This is hardening, not a closure: the residual's other forms stay (below) |
+    | System V messages, semaphores and shared memory: messages in seven caches, each freed but one in every slab page, the cheapest form of the slab residual below | `msgget`, `msgsnd`, `semget`, `shmget` (EPERM) | one run: 826 MB uncharged for 233 MB charged; four at once: 2,501 MB | none sent (EPERM). This is hardening, not a closure: the residual's other forms stay (below) |
     | File-system encryption keys, kept on the host's super block after the run | `ioctl` `FS_IOC_ADD_ENCRYPTION_KEY` (EPERM) | not measured: it needs a file system with the feature, and the test runs only on CI's runners (its code may ask for a module) | EPERM |
 
     During every hold, a seccomp filter outside the runs still installed, and during the AIO one an outside
@@ -314,28 +314,31 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       A run that fills a cache's pages, then frees all but one object in each, is refunded the freed objects while
       the pages stay; it repeats in the next cache. No filter closes this: every allocation the run may make is one.
       Measured through the shipped unit, each run on one CPU, filling to its charge for 7 s of its 10, then holding.
-      A sample counts only while every run can be read: once a run's processes are gone its charge reads 0 while the
-      kernel frees its slab pages late. Uncharged slab, at the worst sample:
+      A sample counts only while every run of the measurement can be read (once a run's processes are gone its
+      charge reads 0 while the kernel frees its slab pages late), and a run left from an earlier measurement is not
+      counted. Uncharged slab, at the worst sample, the highest of two runs:
 
       | Form | One run | Four at once |
       |---|---|---|
-      | System V messages, seven sizes, without the launcher (denied, above) | 826 MB | 2,260 MB |
-      | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 450 MB | 1,613 MB |
+      | System V messages, seven sizes, without the launcher (denied, above) | 826 MB | 2,501 MB |
+      | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,690 MB |
       | tmpfs files, then mappings | 248 MB | 609 MB |
-      | All of those that are left, one after another in one run | 616 MB | 2,025 MB |
+      | All of those that are left, one after another in one run | 618 MB | 2,041 MB |
 
-      Mapping splits alone, the form R2 stated, held 2.4 MB (0.013 of the charge) by this measure; R2's 31.7 to
-      39.9 MB counted samples after the run had gone. Each run's memory came back when it ended (SUnreclaim within
-      12 MB of its start, 4 s after). The figures depend on the host: a run's socket buffers are as large as the
-      host's `net.core.wmem_max` lets them be (4 MiB on the runner; each kept socket had 8 MiB), and CAGE-24 does not
-      read it. The combined run ended with time left, so these are the worst of the forms driven, not a ceiling.
-      The job asserts each form at most 768 MiB a run (`UNCHARGED_PER_RUN`, the worst measured rounded up). The
-      client refuses a host whose `MemTotal` is under `MaxConnections` × (`MemoryMax` + 768 MiB) + 2 GiB: 6 GiB for
-      the shipped units (CAGE-24). Both figures are the operator's to confirm.
+      Counting the samples after the runs had gone too, four combined runs read 2,385 MB: memory the host still holds
+      while the kernel frees it late, when the slots are free again. Mapping splits alone, the form R2 stated, held
+      31.7 to 39.9 MB by R2's measure (the greatest rise less the greatest charge). Each run's memory came back when
+      it ended (SUnreclaim within 12 MB of its start, 4 s after). The figures depend on the host: a run's socket
+      buffers are as large as the host's `net.core.wmem_max` lets them be (4 MiB on the runner; each kept socket had
+      8 MiB), and CAGE-24 does not read it. The combined run filled until its 7 s ran out: these are the worst of the
+      forms driven in that time, not a ceiling. The job asserts each form at most 768 MiB a run (`UNCHARGED_PER_RUN`,
+      the worst measured rounded up), and that each measurement counted samples. The client refuses a host whose
+      `MemTotal` is under `MaxConnections` × (`MemoryMax` + 768 MiB) + 2 GiB: 6 GiB for the shipped units (CAGE-24).
+      Both figures are the operator's to confirm.
   - **Uncharged kernel memory is bounded only by these measured figures and the host check.** A shared kernel cannot
-    bound it exactly: the figures are the forms measured, in a run's 10 s, on one runner's kernel and settings. For `-3005`'s
-    long-lived hostile child, with no 10 s limit, the bound needs its own design, a separate kernel (a virtual
-    machine) or a dedicated host. That is recorded for `-3005`.
+    bound it exactly: the figures are the forms measured, in a run's 10 s, on one runner's kernel and settings. For
+    `-3005`'s long-lived hostile child, with no 10 s limit, the bound needs its own design, a separate kernel (a
+    virtual machine) or a dedicated host. That is recorded for `-3005`.
   - **A root service's own signal limit (install requirement for `-3001`).** The kernel compares the host root
     user's shared count of queued signals with each caller's own limit, not PID 1's. A root service with a
     `LimitSIGPENDING` of its own under CAGE-23's 15,872 can still be refused while runs hold their residual
