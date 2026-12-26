@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index f6634a2..e6c2d19 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -618,7 +618,7 @@ export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit
+   const max = onlySetting(serviceUnit, "MemoryMax", /^(\d+)([KMG])$/);
+   const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
+   if (!Number.isInteger(runs) || max === undefined || !Number.isFinite(total)) return ["the host's MemTotal, or the units' one MaxConnections (at least 1) or MemoryMax line, could not be read"];
+-  const pinned = usr !== "unreadable" && Number.isSafeInteger(usr.files) && usr.files > 0 && Number.isSafeInteger(usr.free) && usr.free >= 0 && usr.free <= usr.files ? (usr.files - usr.free) * INODE_PIN : Number.NaN;
++  const pinned = 0;
+   if (!Number.isFinite(pinned)) return ["the inode count of the file system holding /usr could not be read (statfs failed, or it reports none, as btrfs does)"];
+   const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + pinned + HOST_MARGIN;
+   return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(Math.ceil(need / 2 ** 20))} MiB that ${String(runs)} runs at once may hold, charged and not, with the inodes they may pin (${String(Math.ceil(pinned / 2 ** 20))} MiB) and ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];

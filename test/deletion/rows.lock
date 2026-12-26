@@ -1384,6 +1384,10 @@ fixture-cage-launcher-source-judged
 fixture-cage-overcommit-judged
 fixture-cage-signal-budget-judged
 fixture-cage-host-memory-judged
+fixture-cage-inode-pin-judged
+fixture-cage-one-setting-judged
+fixture-cage-socket-buffers-judged
+fixture-cage-fill-judged
 fixture-cage-filters-judged
 fixture-cage-lock-judged
 fixture-cage-lock-applied

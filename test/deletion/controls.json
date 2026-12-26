@@ -21681,7 +21681,7 @@
     {
       "id": "fixture-cage-host-memory-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3005a R3, CAGE-24 (test/cage/client.ts, judgeHostMemory): a host whose MemTotal is under MaxConnections runs of MemoryMax plus UNCHARGED_PER_RUN, and HOST_MARGIN, or unreadable, is refused (the stub judges nothing)",
+      "control": "CSR-WO-3005a R3 and R4, CAGE-24 (test/cage/client.ts, judgeHostMemory): a host whose MemTotal is under MaxConnections runs of MemoryMax plus UNCHARGED_PER_RUN, the inodes in use on /usr's file system at INODE_PIN, and HOST_MARGIN, or unreadable, is refused (the stub judges nothing)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21690,7 +21690,68 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "CAGE-24, fix round R3: a host whose memory is under what MaxConnections runs may hold, charged and not, with the margin, or unreadable, is refused by name"
+        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-inode-pin-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-1, CAGE-24 (test/cage/client.ts, judgeHostMemory's pinned term): the inodes in use on the file system holding /usr count at INODE_PIN each, and a file system that reports no inode count, or a failed statfs, is refused (the stub counts none)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-inode-pin-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-one-setting-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-3, CAGE-23 and CAGE-24 (test/cage/client.ts, onlySetting): a unit with two MaxConnections= or MemoryMax= lines is refused, since systemd takes the last (the stub takes the last)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-one-setting-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-23, fix round R2: a host whose root pending-signal limit is under what MaxConnections runs may hold, twice over, or unreadable, is refused by name",
+        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-socket-buffers-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-4, CAGE-24 (test/cage/client.ts, judgeSocketBuffers): a host whose net.core.wmem_max is over WMEM_MAX_MEASURED, or unreadable, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-socket-buffers-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix round R4: a host whose net.core.wmem_max is over the value the uncharged figure was measured with, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-2 (test/cage/client.ts, judgeFill): the slab shape fails a measurement that filled nothing, lost a run's frame, kept nothing in a phase, fired the watchdog or counted too few samples (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "fix round R4: the slab shape's verdict fails a measurement that filled nothing, lost a run, kept nothing, fired the watchdog or counted too few samples, as well as one over the bound"
       ]
     },
     {
