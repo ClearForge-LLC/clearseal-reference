@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -406,25 +406,29 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     const need = 4 * (256 * 2 ** 20 + UNCHARGED_PER_RUN) + 524_288 * (INODE_PIN + DENTRY_PIN) + HOST_MARGIN;
     assert.equal(need, 12 * 2 ** 30);
     const mem = (kb: number): string => `MemTotal:       ${String(kb)} kB\nMemFree:        1000 kB\nMemAvailable:   1000 kB\n`;
-    for (const kb of [need / 1024, need / 1024 + 1, 16366600]) assert.deepEqual(judgeHostMemory(mem(kb), socket, service, usr, [root]), [], String(kb));
-    for (const kb of [need / 1024 - 1, 4 * 2 ** 20, 0]) assert.match(judgeHostMemory(mem(kb), socket, service, usr, [root]).join(), /the host's memory \(MemTotal \d+ MiB\) is under the 12288 MiB that 4 runs at once may hold, charged and not, with the inodes and dentries they may pin \(3072 MiB\)/, String(kb));
+    for (const kb of [need / 1024, need / 1024 + 1, 16366600]) assert.deepEqual(judgeHostMemory(mem(kb), socket, service, { usr: usr, ext4: [root], dentry: DENTRY_PIN }), [], String(kb));
+    for (const kb of [need / 1024 - 1, 4 * 2 ** 20, 0]) assert.match(judgeHostMemory(mem(kb), socket, service, { usr: usr, ext4: [root], dentry: DENTRY_PIN }).join(), /the host's memory \(MemTotal \d+ MiB\) is under the 12288 MiB that 4 runs at once may hold, charged and not, with the inodes and dentries they may pin \(3072 MiB\)/, String(kb));
     // The inodes count once: enough for the runs and the margin, not for the inodes, is refused; one in use, a little more.
-    assert.match(judgeHostMemory(mem((need - 3 * 2 ** 30) / 1024), socket, service, usr, [root]).join(), /under the 12288 MiB/);
-    assert.deepEqual(judgeHostMemory(mem((need - 3 * 2 ** 30) / 1024 + 6), socket, service, { ...usr, free: usr.files - 1 }, [{ ...root, free: usr.files - 1 }]), []);
+    assert.match(judgeHostMemory(mem((need - 3 * 2 ** 30) / 1024), socket, service, { usr: usr, ext4: [root], dentry: DENTRY_PIN }).join(), /under the 12288 MiB/);
+    assert.deepEqual(judgeHostMemory(mem((need - 3 * 2 ** 30) / 1024 + 6), socket, service, { usr: { ...usr, free: usr.files - 1 }, ext4: [{ ...root, free: usr.files - 1 }], dentry: DENTRY_PIN }), []);
     // Fix round R5 (R5-2): every ext4 file system shares the inode cache. A second, with 524,288 in use, needs 1 GiB more;
     // one whose count cannot be read, or none found (the table missed /usr's), is refused.
     const second: Ext4Count = { dev: "7:0", files: 600_000, free: 600_000 - 524_288 };
-    assert.match(judgeHostMemory(mem(need / 1024), socket, service, usr, [root, second]).join(), /under the 13312 MiB that 4 runs .* pin \(4096 MiB\)/);
-    assert.deepEqual(judgeHostMemory(mem(need / 1024 + 2 ** 20), socket, service, usr, [root, second]), []);
-    for (const [ext4, said] of [[[root, { dev: "7:0", unreadable: true }], "7:0"], [[], "none found"], [[root, { dev: "7:1", files: 10, free: 11 }], "7:1"], [[{ ...root, files: Number.NaN }], "252:1"]] as const) assert.match(judgeHostMemory(mem(16366600), socket, service, usr, ext4).join(), new RegExp(`the inode counts of the host's ext4 file systems could not be read \\(${said}\\)`), said);
+    assert.match(judgeHostMemory(mem(need / 1024), socket, service, { usr: usr, ext4: [root, second], dentry: DENTRY_PIN }).join(), /under the 13312 MiB that 4 runs .* pin \(4096 MiB\)/);
+    assert.deepEqual(judgeHostMemory(mem(need / 1024 + 2 ** 20), socket, service, { usr: usr, ext4: [root, second], dentry: DENTRY_PIN }), []);
+    for (const [ext4, said] of [[[root, { dev: "7:0", unreadable: true }], "7:0"], [[], "none found"], [[root, { dev: "7:1", files: 10, free: 11 }], "7:1"], [[{ ...root, files: Number.NaN }], "252:1"]] as const) assert.match(judgeHostMemory(mem(16366600), socket, service, { usr: usr, ext4: ext4, dentry: DENTRY_PIN }).join(), new RegExp(`the inode counts of the host's ext4 file systems could not be read \\(${said}\\)`), said);
+    // Fix round R5 (the change review): the dentry term counts a slab, not a page. A host whose dentry slab is 8 KiB
+    // needs 2 GiB more; one whose slab size could not be computed is refused by the reason given.
+    assert.match(judgeHostMemory(mem(need / 1024), socket, service, { usr, ext4: [root], dentry: 8192 }).join(), /under the 14336 MiB that 4 runs .* pin \(5120 MiB\)/);
+    assert.match(judgeHostMemory(mem(16366600), socket, service, { usr, ext4: [root], dentry: "the reason" }).join(), /^the reason$/);
     // More runs or a larger MemoryMax need more.
-    assert.match(judgeHostMemory(mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=8"), service, usr, [root]).join(), /under the 19456 MiB that 8 runs/);
-    assert.match(judgeHostMemory(mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=1G"), usr, [root]).join(), /under the 15360 MiB that 4 runs/);
+    assert.match(judgeHostMemory(mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=8"), service, { usr: usr, ext4: [root], dentry: DENTRY_PIN }).join(), /under the 19456 MiB that 8 runs/);
+    assert.match(judgeHostMemory(mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=1G"), { usr: usr, ext4: [root], dentry: DENTRY_PIN }).join(), /under the 15360 MiB that 4 runs/);
     // No inode count (btrfs reports 0), none in use, statfs failed, a count that does not add up, or a type INODE_PIN
     // was not measured on (btrfs, overlayfs, FUSE).
-    for (const u of [{ files: 0, free: 0, type: 0xef53 }, { files: 10, free: 10, type: 0xef53 }, "unreadable", { files: 10, free: 11, type: 0xef53 }, { files: 10, free: -1, type: 0xef53 }, { files: Number.NaN, free: 0, type: 0xef53 }, { ...usr, type: 0x9123683e }, { ...usr, type: 0x794c7630 }, { ...usr, type: 0x65735546 }] as const) assert.match(judgeHostMemory(mem(16366600), socket, service, u, [root]).join(), /the inode count of the file system holding \/usr could not be read/, JSON.stringify(u));
+    for (const u of [{ files: 0, free: 0, type: 0xef53 }, { files: 10, free: 10, type: 0xef53 }, "unreadable", { files: 10, free: 11, type: 0xef53 }, { files: 10, free: -1, type: 0xef53 }, { files: Number.NaN, free: 0, type: 0xef53 }, { ...usr, type: 0x9123683e }, { ...usr, type: 0x794c7630 }, { ...usr, type: 0x65735546 }] as const) assert.match(judgeHostMemory(mem(16366600), socket, service, { usr: u, ext4: [root], dentry: DENTRY_PIN }).join(), /the inode count of the file system holding \/usr could not be read/, JSON.stringify(u));
     // A unit with no line, two (systemd takes the last), MaxConnections 0, or a MemoryMax not in K, M or G.
-    for (const [m, so, se] of [["absent", socket, service], ["", socket, service], [mem(need / 1024), socket.replace(/^MaxConnections=.*$/m, ""), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\nMaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\n  MaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=0"), service], [mem(need / 1024), socket, service.replace(/^MemoryMax=.*$/m, "MemoryMax=infinity")], [mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=256M\nMemoryMax=8G")]] as const) assert.match(judgeHostMemory(m, so, se, usr, [root]).join(), /MemTotal, or the units' one MaxConnections \(at least 1\) or MemoryMax line, could not be read/);
+    for (const [m, so, se] of [["absent", socket, service], ["", socket, service], [mem(need / 1024), socket.replace(/^MaxConnections=.*$/m, ""), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\nMaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\n  MaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=0"), service], [mem(need / 1024), socket, service.replace(/^MemoryMax=.*$/m, "MemoryMax=infinity")], [mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=256M\nMemoryMax=8G")]] as const) assert.match(judgeHostMemory(m, so, se, { usr: usr, ext4: [root], dentry: DENTRY_PIN }).join(), /MemTotal, or the units' one MaxConnections \(at least 1\) or MemoryMax line, could not be read/);
   });
 
   void it("fix round R5: a device is named as the mount table names it, and each mount's device, point and type are read from its line", () => {
@@ -434,6 +438,15 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     const t = "29 1 252:1 / / rw shared:1 - ext4 /dev/vda1 rw\n30 29 7:0 / /mnt/a\\040b rw - ext3 /dev/loop0 rw\n31 29 0:5 / /dev rw shared:2 master:1 - devtmpfs udev rw\n";
     assert.deepEqual(mountsOf(t), [{ dev: "252:1", point: "/", type: "ext4" }, { dev: "7:0", point: "/mnt/a b", type: "ext3" }, { dev: "0:5", point: "/dev", type: "devtmpfs" }]);
     for (const bad of ["", "absent", "29 1 252:1 / / rw shared:1 ext4 /dev/vda1 rw\n", "29 1 x / / rw - ext4 /dev/vda1 rw\n", "29 1 252:1 / rel rw - ext4 /dev/vda1 rw\n"]) assert.equal(mountsOf(bad), undefined, JSON.stringify(bad));
+  });
+
+  void it("fix round R5: the dentry cache's slab size is SLUB's for the host's possible CPUs, and a command line that changes it, or input that does not parse, is refused", () => {
+    // 4 × (fls(n) + 1) dentries of 192 B: one page holds 21.
+    for (const [possible, size] of [["0\n", 4096], ["0-3\n", 4096], ["0-14\n", 4096], ["0-15\n", 8192], ["0-19\n", 8192], ["0-1023\n", 16384], ["0-99999", 16384]] as const) assert.equal(dentryPage(possible, "BOOT_IMAGE=/vmlinuz root=/dev/vda1 ro quiet\n"), size, possible);
+    for (const possible of ["absent", "", "1-3\n", "0-3,5\n", "0-x\n"]) assert.match(String(dentryPage(possible, "ro\n")), /possible CPUs or kernel command line could not be read/, possible);
+    assert.match(String(dentryPage("0-3\n", "absent")), /possible CPUs or kernel command line could not be read/);
+    for (const [cmdline, said] of [["ro slub_min_order=3\n", "slub_min_order"], ["slab_debug ro\n", "slab_debug"], ["ro slub_debug=FZ", "slub_debug"], ["ro slab_min_objects=64\n", "slab_min_objects"], ["slub_max_order=0", "slub_max_order"]] as const) assert.match(String(dentryPage("0-3\n", cmdline)), new RegExp(`the kernel command line sets ${said}:`), cmdline);
+    assert.equal(dentryPage("0-3\n", "ro foo=slub_debug noslub_debugx\n"), 4096, "another parameter's value, or a longer name, is not the setting");
   });
 
   void it("fix round R4: the slab shape's verdict fails a measurement that filled nothing, lost a run, kept nothing, fired the watchdog or counted too few samples, as well as one over the bound", () => {
@@ -494,7 +507,7 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.deepEqual(judgeUsrLayout(table, usr, merged), []);
     assert.deepEqual(judgeUsrLayout(table + line("/usr") + "\n", usr, merged), [], "/usr itself mounted is the file system statfs counts");
     for (const point of ["/usr/share", "/usr/lib/modules", "/usr/local\\040x"]) assert.match(judgeUsrLayout(table + line(point) + "\n", usr, merged).join(), /a file system is mounted below \/usr \(\/usr\/[^)]+\): a run sees inodes CAGE-24's inode term does not count/, point);
-    for (const [l, t, said] of [["/bin", "not a link", "not a link"], ["/lib", at("/opt/lib"), "a link to /opt/lib on 252:1"], ["/lib64", at("/usr2/lib64"), "a link to /usr2/lib64 on 252:1"], ["/sbin", at("/usr"), "a link to /usr on 252:1"], ["/lib", at("/usr/lib", "7:0"), "a link to /usr/lib on 7:0"], ["/lib64", "unresolved", "a link that does not resolve"]] as const) assert.match(judgeUsrLayout(table, usr, { ...merged, [l]: t }).join(), new RegExp(`^${l} is ${said.replace(/[./]/g, "\\$&")}, not a link into /usr on its device`), `${l} ${JSON.stringify(t)}`);
+    for (const [l, t, said] of [["/bin", "not a link", "not a link"], ["/lib", at("/opt/lib"), "a link to /opt/lib on 252:1"], ["/lib64", at("/usr2/lib64"), "a link to /usr2/lib64 on 252:1"], ["/sbin", at("/usr"), "a link to /usr on 252:1"], ["/lib", at("/usr/lib", "7:0"), "a link to /usr/lib on 7:0"], ["/lib", at("/usr/local/lib"), "a link to /usr/local/lib on 252:1"], ["/lib32", at("/usr/local"), "a link to /usr/local on 252:1"], ["/lib64", "unresolved", "a link that does not resolve"]] as const) assert.match(judgeUsrLayout(table, usr, { ...merged, [l]: t }).join(), new RegExp(`^${l} is ${said.replace(/[./]/g, "\\$&")}, not a link into /usr on its device`), `${l} ${JSON.stringify(t)}`);
     for (const t of ["absent", "", "garbage\n"]) assert.match(judgeUsrLayout(t, usr, merged).join(), /the host's mount table could not be read/, JSON.stringify(t));
     // Fix round R5 (R5-3): /usr a link, with a file system mounted under its target, or unreadable.
     const moved = [line("/"), line("/data/usr/share")].join("\n") + "\n";

@@ -103,10 +103,28 @@ export const HOST_MARGIN = 2 * 2 ** 30;
  *  ext4 file system shares one inode cache, so a pinned inode can keep a page whose other inodes are another file
  *  system's (fix round R5): CAGE-24 counts every inode in use on every mounted ext4 file system, once for the host. */
 export const INODE_PIN = 2048;
-/** Fix round R5, CAGE-24: what one pinned dentry may hold, in bytes: its whole page, when reclaim frees the dentries
- *  beside it, which may be any file system's. Counted for each inode in use on the file system holding /usr, the most a
- *  run can see and pin. */
+/** Fix round R5, CAGE-24: what one pinned dentry may hold is its whole slab, when reclaim frees the dentries beside it,
+ *  which may be any file system's; counted for each inode in use on the file system holding /usr, the most a run can see
+ *  and pin. The slab is DENTRY_PIN (a page) on CI's runner; dentryPage gives it for the host. */
 export const DENTRY_PIN = 4096;
+/** The dentry cache's object size on x86-64 without slab debugging, in bytes. */
+export const DENTRY_SIZE = 192;
+/** Fix round R5, CAGE-24: the dentry cache's slab size on this host, in bytes, as SLUB chooses it (calculate_order): the
+ *  smallest order, up to 3, whose slab holds 4 × (fls(possible CPUs) + 1) objects of DENTRY_SIZE, from the kernel's
+ *  possible-CPU list (its /sys/devices/system/cpu/possible) and command line (its /proc/cmdline, readOr's "absent" when
+ *  one cannot be read). The slab's own order is root's to read; a command line that sets the slab order, its object
+ *  count or slab debugging (which grows the object) is refused, as is a list that does not parse. */
+export function dentryPage(possible: string, cmdline: string): number | string {
+  const cpus = /^0(?:-(\d{1,5}))?\n?$/.exec(possible);
+  if (cpus === null || cmdline === "absent") return "the host's possible CPUs or kernel command line could not be read: the dentry cache's slab size follows them";
+  const set = /(?:^|\s)(sl[au]b_(?:min_order|max_order|min_objects|debug))(?:[=\s]|$)/.exec(cmdline);
+  if (set !== null) return `the kernel command line sets ${String(set[1])}: the dentry cache's slab size is not the one CAGE-24 computes`;
+  const n = Number(cpus[1] ?? 0) + 1;
+  const want = 4 * (32 - Math.clz32(n) + 1);
+  let order = 0;
+  while (order < 3 && Math.floor((DENTRY_PIN << order) / DENTRY_SIZE) < want) order++;
+  return DENTRY_PIN << order;
+}
 /** The file system types that share ext4's inode cache, by their mount table names (ext2 and ext3 are ext4's driver). */
 export const EXT4_TYPES: readonly string[] = ["ext4", "ext3", "ext2"];
 /** Fix round R4, CAGE-24: the host's net.core.wmem_max that UNCHARGED_PER_RUN was measured with. A run's socket
@@ -539,7 +557,7 @@ function checkHost(): void {
   problems.push(...judgeSignalBudget(readOr("/proc/1/limits"), readFileSync(UNITS[0]?.shipped ?? "", "utf8")));
   const mountinfo = readOr("/proc/self/mountinfo");
   const inodes = hostInodes(mountinfo);
-  problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), inodes.usr, inodes.ext4));
+  problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), inodes));
   problems.push(...judgeUsrLayout(mountinfo, usrPath(), Object.fromEntries(USR_LINKS.map((l) => [l, linkEnd(l)]))));
   problems.push(...judgeSocketBuffers(readOr("/proc/sys/net/core/wmem_max"), readOr("/proc/sys/net/core/wmem_default")));
   problems.push(...judgeHugePages(hugePageSizes()));
@@ -645,9 +663,11 @@ export function mountsOf(mountinfo: string): { dev: string; point: string; type:
 /** An ext4 file system's inode counts, by device, read through a mount point whose own st_dev is that device (a point
  *  another mount covers would read the other's), or "unreadable". */
 export type Ext4Count = { dev: string; files: number; free: number } | { dev: string; unreadable: true };
-/** The host's inode counts CAGE-24 reads: /usr's file system's, and each mounted ext4 file system's. */
-export function hostInodes(mountinfo = readOr("/proc/self/mountinfo")): { usr: UsrInodes; ext4: Ext4Count[] } {
-  return { usr: usrInodes(), ext4: ext4Counts(mountinfo) };
+/** What CAGE-24's pin terms read of the host: /usr's file system's inode counts, each mounted ext4 file system's, and
+ *  the dentry cache's slab size. */
+export type HostPins = { usr: UsrInodes; ext4: readonly Ext4Count[]; dentry: number | string };
+export function hostInodes(mountinfo = readOr("/proc/self/mountinfo")): HostPins {
+  return { usr: usrInodes(), ext4: ext4Counts(mountinfo), dentry: dentryPage(readOr("/sys/devices/system/cpu/possible"), readOr("/proc/cmdline")) };
 }
 function ext4Counts(mountinfo: string): Ext4Count[] {
   const byDev = new Map<string, string[]>();
@@ -693,7 +713,8 @@ function usrPath(): UsrPath {
 /** CAGE-24's inode terms count what a run sees (fix rounds R4 and R5): in the node's own mount namespace (its
  *  mountinfo, readOr's "absent" when it cannot be read; statfs reads the same), /usr is a directory, not a link, no file
  *  system is mounted below it but under /usr/local, which the unit hides, and each of USR_LINKS is absent or ends,
- *  however many links on, inside /usr on /usr's own device. */
+ *  however many links on, inside /usr on /usr's own device and not under /usr/local, whose mounts are not judged
+ *  (fix round R5's review). */
 export function judgeUsrLayout(mountinfo: string, usr: UsrPath, links: Record<string, LinkEnd>): string[] {
   const mounts = mountsOf(mountinfo);
   if (mounts === undefined) return ["the host's mount table could not be read"];
@@ -703,7 +724,7 @@ export function judgeUsrLayout(mountinfo: string, usr: UsrPath, links: Record<st
   for (const l of USR_LINKS) {
     const t = links[l];
     if (t === "absent") continue;
-    const into = typeof t === "object" && t.real.startsWith(`${usr.real}/`) && t.dev === usr.dev;
+    const into = typeof t === "object" && t.real.startsWith(`${usr.real}/`) && t.dev === usr.dev && t.real !== `${usr.real}/local` && !t.real.startsWith(`${usr.real}/local/`);
     if (!into) problems.push(`${l} is ${t === undefined || t === "unresolved" ? "a link that does not resolve" : t === "not a link" ? "not a link" : `a link to ${t.real} on ${t.dev}`}, not a link into /usr on its device: a run sees inodes CAGE-24's inode term does not count`);
   }
   return problems;
@@ -711,32 +732,33 @@ export function judgeUsrLayout(mountinfo: string, usr: UsrPath, links: Record<st
 
 /** CAGE-24: the host's MemTotal (its /proc/meminfo, readOr's "absent" when it cannot be read) is at least the shipped
  *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN; the inodes in use on every mounted
- *  ext4 file system at INODE_PIN each and those on the file system holding /usr at DENTRY_PIN each, once for the host
+ *  ext4 file system at INODE_PIN each and those on the file system holding /usr at the dentry slab's size, once for the host
  *  (fix rounds R4 and R5); and HOST_MARGIN beside them. /usr's file system reporting no inode count (as btrfs does), none
  *  in use, or a type INODE_PIN was not measured on is refused, as is an ext4 file system whose count cannot be read,
  *  and a unit with no MaxConnections or MemoryMax line, or two. */
-export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string, usr: UsrInodes, ext4: readonly Ext4Count[]): string[] {
+export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string, pins: HostPins): string[] {
   const units: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
   const runs = maxConnections(socketUnit);
   const max = onlySetting(serviceUnit, "MemoryMax", /^(\d+)([KMG])$/);
   const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
   if (!Number.isInteger(runs) || max === undefined || !Number.isFinite(total)) return ["the host's MemTotal, or the units' one MaxConnections (at least 1) or MemoryMax line, could not be read"];
-  const pinned = pinTerm(usr, ext4);
+  const pinned = pinTerm(pins);
   if (typeof pinned === "string") return [pinned];
   const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + pinned + HOST_MARGIN;
   return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(Math.ceil(need / 2 ** 20))} MiB that ${String(runs)} runs at once may hold, charged and not, with the inodes and dentries they may pin (${String(Math.ceil(pinned / 2 ** 20))} MiB) and ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
 }
 
 /** CAGE-24's inode and dentry terms, in bytes, once for the host (fix rounds R4 and R5): the inodes in use on every
- *  mounted ext4 file system at INODE_PIN each, and those on the file system holding /usr at DENTRY_PIN each; or why
- *  they cannot be counted. */
-export function pinTerm(usr: UsrInodes, ext4: readonly Ext4Count[]): number | string {
+ *  mounted ext4 file system at INODE_PIN each, and those on the file system holding /usr at the dentry cache's slab
+ *  size each; or why they cannot be counted. */
+export function pinTerm({ usr, ext4, dentry }: HostPins): number | string {
+  if (typeof dentry === "string") return dentry;
   const inUse = (c: { files: number; free: number }): number => (Number.isSafeInteger(c.files) && Number.isSafeInteger(c.free) && c.free >= 0 && c.free < c.files ? c.files - c.free : Number.NaN);
   const usrInUse = usr !== "unreadable" && INODE_PIN_TYPES.includes(usr.type) ? inUse(usr) : Number.NaN;
   if (!Number.isFinite(usrInUse)) return `the inode count of the file system holding /usr could not be read (statfs failed, it reports none in use or none at all, as btrfs does, or its type${usr === "unreadable" ? "" : ` 0x${usr.type.toString(16)}`} is not one INODE_PIN was measured on)`;
   const bad = ext4.length === 0 ? "none found" : ext4.filter((c) => "unreadable" in c || !Number.isFinite(inUse(c))).map((c) => c.dev).join(", ");
   if (bad !== "") return `the inode counts of the host's ext4 file systems could not be read (${bad}): every one shares the inode cache a run's pinned inodes keep pages of`;
-  return ext4.reduce((n, c) => n + ("unreadable" in c ? Number.NaN : inUse(c)), 0) * INODE_PIN + usrInUse * DENTRY_PIN;
+  return ext4.reduce((n, c) => n + ("unreadable" in c ? Number.NaN : inUse(c)), 0) * INODE_PIN + usrInUse * dentry;
 }
 
 /** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max, and wmem_default, which a new socket starts

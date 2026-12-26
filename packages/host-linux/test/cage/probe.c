@@ -1500,12 +1500,13 @@ static pid_t sf_kids[16];
 static int sf_nkids;
 static void sf_vmas_kids(long n_vmas, int k, long hold_ms) {
   int done[2];
-  if (k < 1 || k > 16 || pipe(done) != 0) return;
+  if (k < 1 || sf_nkids + k > 16 || pipe(done) != 0) return;
   fflush(stdout);
   for (int i = 0; i < k; i++) {
     pid_t c = fork();
     if (c == 0) {
       close(done[0]);
+      signal(SIGPIPE, SIG_IGN);
       sf_vmas(n_vmas, i);
       if (write(done[1], "x", 1) != 1) {}
       long left = sf_deadline + hold_ms - sf_now_ms();
