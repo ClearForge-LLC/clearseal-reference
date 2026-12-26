@@ -13,21 +13,27 @@
 // - `spin`: keep a CPU busy for a time, then answer;
 // - `crash`: run the probe helper to its own SIGSEGV, core dumps asked for, then answer with how it ended;
 // - `hugetlb`: map huge pages through the probe helper (no file system), touched or not, and hold them a moment.
-// - `locks`, `ofdlocks`, `filters`, `sockbuf`, `stack`: pin kernel memory through the probe helper (byte-range locks,
-//   classic socket filters, socket buffers, seccomp filters of its own), and hold.
+// - `locks`, `ofdlocks`, `filters`, `sockbuf`, `stack`, and fix round R1's `acl`, `memfdacl`, `policy`, `leases`,
+//   `aio`: pin kernel memory, or a host-wide budget, through the probe helper (byte-range locks, classic socket filters,
+//   socket buffers, seccomp filters of its own, POSIX ACLs, memory policies, leases, native-AIO events), and hold;
+// - `ioctl`: socket ioctls through the probe helper, by command.
 // - `pair`: socketpair(2) through the probe helper for the families (and protocols) given.
 // CSR-WO-3005a: the unit runs this program through the cage's launcher (cage/launcher.c), whose filter denies the
-// lock commands, flock, the socket-filter options and every socket family but AF_UNIX; `reach` tries each (ROUTES).
+// lock commands, flock, the socket-filter options and every socket family but AF_UNIX, and since fix round R1 the
+// other routes to the same classes (ROUTES); `reach` tries each.
 // The attempts Node cannot make itself (raw system calls) run through the probe helper (probe.c) beside this file.
 //
 // Every report carries the read-back: this process's namespaces against the host's (which the request names),
 // NoNewPrivs, Seccomp, Seccomp_filters, CapBnd and its uid, read from /proc/self. A setting systemd accepted but did not apply shows
-// there, and the client refuses a run whose read-back is not the cage's.
+// there, and the client refuses a run whose read-back is not the cage's. Since fix round R1 it also carries how a lock
+// this process tried was answered: a SQLite write in /tmp, which takes a byte-range lock, so the launcher's EPERM shows
+// whatever systemd's own count of filters is. Node's built-in SQLite maps that errno, and only that one, to SQLITE_PERM.
 
 import { spawn, spawnSync } from "node:child_process";
 import { createSocket, type SocketType } from "node:dgram";
 import { promises as dnsp } from "node:dns";
-import { closeSync, constants, openSync, readFileSync, readdirSync, readlinkSync, statSync, statfsSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, constants, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, statfsSync, writeFileSync, writeSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { connect } from "node:net";
 import process from "node:process";
 
@@ -67,6 +73,8 @@ export interface ReadBack {
   seccompFilters: string;
   capBnd: string;
   uid: number;
+  /** How a byte-range lock this process tried was answered: "EPERM" (the launcher's), "taken", or "failed". */
+  lock: string;
 }
 
 export type Request =
@@ -81,6 +89,12 @@ export type Request =
   | { op: "filters"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number; absLen?: number }
   | { op: "sockbuf"; hostNs: Record<Namespace, string>; pairs: number; procs: number; holdMs: number }
   | { op: "stack"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "acl"; hostNs: Record<Namespace, string>; n: number; entries: number; holdMs: number }
+  | { op: "memfdacl"; hostNs: Record<Namespace, string>; n: number; entries: number; holdMs: number }
+  | { op: "policy"; hostNs: Record<Namespace, string>; n: number; holdMs: number }
+  | { op: "leases"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "aio"; hostNs: Record<Namespace, string>; holdMs: number }
+  | { op: "ioctl"; hostNs: Record<Namespace, string>; cmds: string[] }
   | { op: "pair"; hostNs: Record<Namespace, string>; families: string[] };
 
 /** The /sys subtrees the unit empties, each its own class (`sys_<name>`). */
@@ -113,6 +127,20 @@ export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]
   seccomp_filter: ["EPERM", ["ok"]],
   prctl_seccomp: ["EPERM", ["ok"]],
   prctl_seccomp_high: ["EPERM", ["ok"]],
+  // Fix round R1. A read lease on a file of /tmp opened to read; it outlives its descriptor through a mapping.
+  setlease: ["EPERM", ["ok"]],
+  setlease_high: ["EPERM", ["ok"]],
+  // Extended attributes, a POSIX ACL among them, kept in kernel memory for the inode's life.
+  fsetxattr: ["EPERM", ["ok"]],
+  setxattr: ["EPERM", ["ok"]],
+  lsetxattr: ["EPERM", ["ok"]],
+  setxattrat: ["EPERM", ["ok"]],
+  // Memory policies, kept per range in a shared mapping's inode. A home node for a range with no policy: ENOENT.
+  mbind: ["EPERM", ["ok"]],
+  set_mempolicy: ["EPERM", ["ok"]],
+  set_mempolicy_home_node: ["EPERM", ["ENOENT", "ok"]],
+  // A native-AIO context, from the host's shared budget.
+  io_setup: ["EPERM", ["ok"]],
 });
 
 /** The probe helper, at its fixed path beside the program. */
@@ -180,6 +208,21 @@ const probe = (args: string[], timeout = 4000, file = PROBE): Record<string, unk
 };
 const ok = (v: unknown): string => (v === "ok" ? "reached" : `blocked: ${String(v)}`);
 
+/** A SQLite write in a directory of its own under /tmp: SQLite takes a byte-range lock first. */
+function tryLock(): string {
+  let dir = "";
+  try {
+    dir = mkdtempSync("/tmp/clearseal-lock-");
+    const db = new DatabaseSync(`${dir}/l.db`);
+    try { db.exec("CREATE TABLE t (x)"); } finally { db.close(); }
+    return "taken";
+  } catch (e) {
+    return (e as { errcode?: unknown } | null)?.errcode === 3 ? "EPERM" : "failed";
+  } finally {
+    if (dir !== "") try { rmSync(dir, { recursive: true, force: true }); } catch { /* the run's own /tmp, gone with it */ }
+  }
+}
+
 export function readBack(hostNs: Record<Namespace, string>): ReadBack {
   let status = "";
   try { status = readFileSync("/proc/self/status", "utf8"); } catch { /* unreadable: every field below says so */ }
@@ -188,7 +231,7 @@ export function readBack(hostNs: Record<Namespace, string>): ReadBack {
   for (const k of NAMESPACES) {
     try { namespaces[k] = readlinkSync(`/proc/self/ns/${k}`) === hostNs[k] ? "host" : "own"; } catch { namespaces[k] = "unreadable"; }
   }
-  return { namespaces, noNewPrivs: field("NoNewPrivs"), seccomp: field("Seccomp"), seccompFilters: field("Seccomp_filters"), capBnd: field("CapBnd"), uid: process.getuid?.() ?? -1 };
+  return { namespaces, noNewPrivs: field("NoNewPrivs"), seccomp: field("Seccomp"), seccompFilters: field("Seccomp_filters"), capBnd: field("CapBnd"), uid: process.getuid?.() ?? -1, lock: tryLock() };
 }
 
 export async function reach(t: ReachTargets): Promise<Record<string, Outcome | string[]>> {
@@ -376,9 +419,14 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { pairs: x.stdout.trim().slice(0, 400) } })}\n`, () => process.exit(0));
     return;
   }
-  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack") {
+  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "aio" || req.op === "ioctl") {
     const args =
       req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)]
+      : req.op === "acl" || req.op === "memfdacl" ? [req.op, String(req.n), String(req.entries), String(req.holdMs)]
+      : req.op === "policy" ? ["policy", String(req.n), String(req.holdMs)]
+      : req.op === "leases" ? ["leases", String(req.n), String(req.procs), String(req.holdMs)]
+      : req.op === "aio" ? ["aio", String(req.holdMs)]
+      : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]
       : req.op === "stack" ? ["stack", String(req.n), String(req.procs), String(req.holdMs)]

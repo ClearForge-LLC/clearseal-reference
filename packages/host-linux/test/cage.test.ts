@@ -12,13 +12,13 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeFilters, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeFilters, judgeLock, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
 const ROOT_DIR = { isDirectory: true, uid: 0, mode: 0o40755 };
 const OWN_SOCKET: SocketFacts = { socket: { isSocket: true, uid: NODE_UID, mode: 0o140600 }, dir: ROOT_DIR };
-const CAGED: ReadBack = { namespaces: { net: "own", mnt: "own", pid: "own", user: "own", ipc: "own", uts: "own", cgroup: "own" }, noNewPrivs: "1", seccomp: "2", seccompFilters: String(SECCOMP_FILTERS_SYSTEMD + 1), capBnd: "0000000000000000", uid: 61234 };
+const CAGED: ReadBack = { namespaces: { net: "own", mnt: "own", pid: "own", user: "own", ipc: "own", uts: "own", cgroup: "own" }, noNewPrivs: "1", seccomp: "2", seccompFilters: String(SECCOMP_FILTERS_SYSTEMD + 1), capBnd: "0000000000000000", uid: 61234, lock: "EPERM" };
 const SHIPPED = "[Service]\nExecStart=/fixed\n";
 const unit = (over: Partial<UnitFacts> = {}): UnitFacts => ({ name: "clearseal-cage.service", installedText: SHIPPED, shippedText: SHIPPED, fragmentPath: "/etc/systemd/system/clearseal-cage.service", dropInPaths: "", loadState: "loaded", needDaemonReload: "no", ...over });
 const DROP_IN = "[Socket]\nSocketUser=node\n";
@@ -366,6 +366,15 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     const hostile = "9".repeat(5000);
     for (const bad of [undefined, null, min, "unreadable", "", "-1", "1.5", " 9", "9\n", "1000", hostile, `${String(min)}x`]) {
       assert.deepEqual(judgeFilters(bad), ["the run's read-back has no well-formed seccomp filter count"], JSON.stringify(bad)?.slice(0, 40));
+    }
+  });
+
+  void it("CAGE-21: a run whose own lock attempt was not refused with the launcher's EPERM, or whose answer is not well formed, is refused without echoing it", () => {
+    assert.deepEqual(judgeLock("EPERM"), []);
+    for (const v of ["taken", "failed"]) assert.deepEqual(judgeLock(v), [`the run's lock attempt was ${v}, not refused with the launcher's EPERM`], v);
+    const hostile = "EPERM".repeat(1000);
+    for (const bad of [undefined, null, 1, "", "eperm", "EPERM ", " EPERM", "EPERM\n", "EACCES", hostile]) {
+      assert.deepEqual(judgeLock(bad), ["the run's read-back has no well-formed lock answer"], JSON.stringify(bad)?.slice(0, 40));
     }
   });
 

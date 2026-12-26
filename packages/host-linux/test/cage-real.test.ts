@@ -22,7 +22,7 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
@@ -403,6 +403,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         assert.deepEqual(judgeReadBack(caged.readBack, process.getuid?.() ?? -1), [], "the run's read-back shows the cage");
         t.diagnostic(`the run's seccomp filters: ${caged.readBack.seccompFilters}; systemd's alone (the launcher row) are pinned at ${String(SECCOMP_FILTERS_SYSTEMD)}`);
         assert.equal(caged.readBack.seccompFilters, String(SECCOMP_FILTERS_SYSTEMD + 1), "the run has systemd's filters and the launcher's one");
+        assert.equal(caged.readBack.lock, "EPERM", "the run's own lock attempt was refused with the launcher's EPERM (CAGE-21)");
         const when = restricted ? "with the runner's restriction on" : "with it off";
         t.diagnostic(`${when}: ${JSON.stringify(caged)}`);
         if (restricted) t.diagnostic(`tipc loaded before the caged run: ${String(tipcBefore)}; after: ${String(existsSync("/sys/module/tipc"))}; the run's socketpair: ${String(caged.report["socketpair"])}`);
@@ -484,6 +485,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
         // Without the launcher the run has systemd's filters only, the count the client pins, and CAGE-21 refuses it.
         if (row.filters !== undefined && (run.readBack.seccompFilters !== String(SECCOMP_FILTERS_SYSTEMD) || judgeFilters(run.readBack.seccompFilters).length === 0)) missed.push(`${row.id}: the run's seccomp filters were ${String(run.readBack.seccompFilters)}, not systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} refused by CAGE-21`);
+        // And its own lock attempt is taken, which CAGE-21's second part refuses whatever systemd's count is.
+        if (row.filters !== undefined && (run.readBack.lock !== "taken" || judgeLock(run.readBack.lock).length === 0)) missed.push(`${row.id}: the run's lock attempt was ${String(run.readBack.lock)}, not taken and refused by CAGE-21`);
       }
       reset();
       assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
@@ -579,12 +582,22 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // A run's own seccomp filters, which systemd's filter allows: up to seven of 4096 instructions in each of forty
       // processes (the kernel's limit for one process is 32768 instructions in all), four runs at once.
       { route: "seccomp filters a run's processes stack on themselves, four runs", key: "filters", req: { op: "stack", n: 7, procs: 40, holdMs: 4000 }, idle: { n: 0 }, runs: 4, each: 40 },
+      // Fix round R1, each capped. POSIX ACLs on directories of the run's /tmp: about 4,000, two ACLs each, as many
+      // named users and groups as the run may name (its user namespace maps few ids).
+      { route: "POSIX ACLs on directories", key: "acls", req: { op: "acl", n: 4000, entries: 4000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
+      { route: "POSIX ACLs on mapped memfds, each descriptor closed", key: "acls", req: { op: "memfdacl", n: 4000, entries: 4000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
+      // One million one-page ranges of a shared memfd, two policies alternating.
+      { route: "memory policies on a shared memfd", key: "policies", req: { op: "policy", n: 1_000_000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
+      // Eight processes of 40,000 read leases each, every one on its own open of a file of /tmp, mapped, then closed.
+      { route: "leases, each open mapped and closed", key: "leases", req: { op: "leases", n: 40_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
+      // Native-AIO events, as many as the host gives, held: a budget the whole host shares (fs.aio-max-nr).
+      { route: "native-AIO events", key: "events", req: { op: "aio", holdMs: 4000 }, idle: {}, runs: 1, each: 1, outside: "aio" },
     ] as const;
-    /** A 3000-instruction seccomp filter outside every run, installed by the probe helper as the runner's user: the
-     *  host's shared budget for compiled filters still has room for it. */
-    const outside = (): string => spawnSync(PROBE, ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+    /** During each hold, the host's side of the budget the shape spends, as the runner's user: a 3000-instruction
+     *  seccomp filter outside every run (the compiled-filter budget), or one native-AIO context (fs.aio-max-nr). */
+    const outside = (kind: string): string => spawnSync(PROBE, kind === "aio" ? ["aio-one"] : ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
 
-    void it("the lock and filter routes: through the unit without the launcher each takes kernel memory, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
+    void it("each route to kernel memory or a host-wide budget: through the unit without the launcher each takes its cost, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
       for (const shape of SHAPES) {
         const held: Record<string, string> = {};
@@ -592,7 +605,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         const runs = async (how: string, socket: string, req: Record<string, unknown>): Promise<unknown[]> => {
           const all = Promise.all(Array.from({ length: shape.runs }, () => said(socket, req)));
           await sleep(1000);
-          held[how] = outside();
+          held[how] = outside("outside" in shape ? shape.outside : "seccomp");
           return all;
         };
         const before = await kernelSampled([launcherless.prefix], () => runs("before", launcherless.socket, shape.req));
@@ -604,7 +617,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         for (const [how, r, key] of [["without the launcher", before, "before"], ["idle, through the shipped unit", idle, "idle"], ["through the shipped unit", after, "after"]] as const) {
           t.diagnostic(`${shape.route}, ${String(shape.runs)} run(s), ${how} (${JSON.stringify(shape.req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, VmallocUsed rose ${String(r.vmallocRise)} kB, the runs charged at most ${String(r.charged)} B; a filter outside them during the hold: ${String(held[key])}; they said ${JSON.stringify(r.value).slice(0, 600)}`);
         }
-        if (!/"seccomp":"ok"/.test(held["after"] ?? "")) missed.push(`${shape.route}: through the shipped unit a filter outside the runs was not installed: ${String(held["after"])}`);
+        if ("outside" in shape) {
+          // The host's AIO budget: taken whole without the launcher, so a context outside the runs is refused then.
+          if (!/"aio":"ok"/.test(held["after"] ?? "")) missed.push(`${shape.route}: through the shipped unit a context outside the runs was refused: ${String(held["after"])}`);
+          if (!/"aio":"EAGAIN"/.test(held["before"] ?? "")) missed.push(`${shape.route}: without the launcher a context outside the runs was not refused (${String(held["before"])}), so the run did not take the budget`);
+        } else if (!/"seccomp":"ok"/.test(held["after"] ?? "")) missed.push(`${shape.route}: through the shipped unit a filter outside the runs was not installed: ${String(held["after"])}`);
         if (after.vmallocRise > idle.vmallocRise + SLAB_NOISE_KB) missed.push(`${shape.route}: the host's vmalloc use rose ${String(after.vmallocRise)} kB, against an idle run's ${String(idle.vmallocRise)} kB`);
         const taken = (r: { value: unknown[] }): number => r.value.flatMap(lines).reduce((n, l) => n + (typeof l[shape.key] === "number" ? Number(l[shape.key]) : 0), 0);
         if (taken(before) === 0) missed.push(`${shape.route}: without the launcher nothing was taken, so none taken through the cage proves nothing`);
@@ -669,6 +686,89 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         if (!loadedOpen.has(mod)) missed.push(`${mod}: without the launcher no pair loaded it from unloaded, so its absence through the cage proves nothing`);
       }
       assert.deepEqual(missed, [], "no family module loads through the cage, and each measured in R3 loads without the launcher");
+    });
+
+    /** The kernel's module requests while `act` runs, from its module_request trace event (the runner's tracefs). */
+    const requested = async (act: () => Promise<void>): Promise<string[]> => {
+      const event = "/sys/kernel/tracing/events/module/module_request/enable";
+      asRoot(["/usr/bin/tee", "/sys/kernel/tracing/trace"], "");
+      asRoot(["/usr/bin/tee", event], "1\n");
+      try { await act(); } finally { asRoot(["/usr/bin/tee", event], "0\n"); }
+      return asRoot(["/usr/bin/cat", "/sys/kernel/tracing/trace"]).split("\n").flatMap((l) => /module_request: (\S+)/.exec(l)?.[1] ?? []);
+    };
+
+    void it("the bridging and VLAN socket ioctls, their modules unloaded first: a caged run's loads neither; without the launcher each loads its module, measured", { skip: PREPARED }, async (t) => {
+      // What holds the bridge module on the runner (its container engine's bridge) is stopped first, and put back after.
+      const was = { docker: spawnSync("/usr/bin/systemctl", ["is-active", "--quiet", "docker.service"]).status === 0, modules: ["br_netfilter", "bridge", "8021q"].filter((m) => existsSync(`/sys/module/${m}`)) };
+      t.diagnostic(`before: the container engine active ${String(was.docker)}; loaded ${JSON.stringify(was.modules)}`);
+      const unload = (): void => { for (const m of ["br_netfilter", "bridge", "8021q"]) { try { asRoot(["/usr/sbin/modprobe", "-r", m]); } catch { /* not loaded, or held */ } } };
+      const missed: string[] = [];
+      try {
+        if (was.docker) asRoot(["/usr/bin/systemctl", "stop", "docker.socket", "docker.service"]);
+        if (existsSync("/sys/class/net/docker0")) asRoot(["/usr/sbin/ip", "link", "delete", "docker0"]);
+        // Each command the launcher denies: SIOCGIFBR, SIOCSIFBR, SIOCBRADDBR, SIOCBRDELBR, SIOCBRADDIF, SIOCBRDELIF
+        // (handed to the bridge's hook), SIOCGIFVLAN, SIOCSIFVLAN (the VLAN one's). Four of them get the kernel's own
+        // EPERM after its module request, without a capability, so only the load tells the filter's EPERM from it.
+        for (const [cmd, mod] of [["0x8940", "bridge"], ["0x8941", "bridge"], ["0x89a0", "bridge"], ["0x89a1", "bridge"], ["0x89a2", "bridge"], ["0x89a3", "bridge"], ["0x8982", "8021q"], ["0x8983", "8021q"]] as const) {
+          const one = async (socket: string): Promise<{ before: boolean; after: boolean; said: string; asked: string[] }> => {
+            unload();
+            const before = existsSync(`/sys/module/${mod}`);
+            let said = "";
+            const asked = await requested(async () => {
+              try {
+                const lines = readFrame(await exchange(socket, JSON.stringify({ op: "ioctl", hostNs: hostNamespaces(), cmds: [cmd] }))).report["lines"];
+                said = Array.isArray(lines) ? String(lines[0]) : JSON.stringify(lines);
+              } catch (e) { said = String(e).slice(0, 120); }
+            });
+            return { before, after: existsSync(`/sys/module/${mod}`), said, asked };
+          };
+          const caged = await one("/run/clearseal-cage.sock");
+          const open = await one(minus("launcher").socket);
+          t.diagnostic(`ioctl ${cmd} (${mod}): through the cage: loaded before ${String(caged.before)}, after ${String(caged.after)}, it said ${caged.said}, the kernel asked for ${JSON.stringify(caged.asked)}; without the launcher: before ${String(open.before)}, after ${String(open.after)}, it said ${open.said}, the kernel asked for ${JSON.stringify(open.asked)}`);
+          if (caged.before || open.before) missed.push(`${cmd}: ${mod} would not unload, so neither run is judged`);
+          if (caged.after || caged.asked.length > 0) missed.push(`${cmd}: through the cage the kernel asked for ${JSON.stringify(caged.asked)} and ${mod} was loaded ${String(caged.after)}`);
+          if (caged.said !== `{"${cmd}":"EPERM"}`) missed.push(`${cmd}: through the cage the ioctl was ${caged.said}, not the launcher's EPERM`);
+          if (!open.after || !open.asked.includes(mod)) missed.push(`${cmd}: without the launcher ${mod} was not loaded by the ioctl (asked ${JSON.stringify(open.asked)}), so its absence through the cage proves nothing`);
+        }
+      } finally {
+        unload();
+        for (const m of was.modules) { try { asRoot(["/usr/sbin/modprobe", m]); } catch (e) { t.diagnostic(`could not reload ${m}: ${String(e).slice(0, 120)}`); } }
+        if (was.docker) asRoot(["/usr/bin/systemctl", "start", "docker.socket", "docker.service"]);
+      }
+      assert.deepEqual(missed, [], "no bridging or VLAN module loads through the cage, and each loads without the launcher");
+    });
+
+    void it("the calls the unit allows, systemd's group expanded on the runner less the unit's and the launcher's denies, are the reviewed list", { skip: PREPARED }, (t) => {
+      /** A group's members, every nested group expanded, as the runner's systemd lists them. */
+      const expand = (g: string, seen = new Set<string>()): string[] => {
+        if (!g.startsWith("@")) return [g];
+        if (seen.has(g)) return [];
+        seen.add(g);
+        return execFileSync("/usr/bin/systemd-analyze", ["syscall-filter", g], { encoding: "utf8" }).split("\n").slice(1).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#")).flatMap((l) => expand(l, seen));
+      };
+      const unit = readFileSync(join(import.meta.dirname, "..", "cage", "clearseal-cage@.service"), "utf8");
+      const allowLines = [...unit.matchAll(/^SystemCallFilter=([^~].*)$/gm)].map((m) => m[1] ?? "");
+      const denyLines = [...unit.matchAll(/^SystemCallFilter=~(.*)$/gm)].map((m) => m[1] ?? "");
+      assert.deepEqual(allowLines, ["@system-service"], "the unit allows systemd's one group");
+      const allowed = new Set(expand("@system-service"));
+      for (const d of denyLines.flatMap((l) => l.split(/\s+/)).flatMap((g) => expand(g))) allowed.delete(d);
+      // The launcher's denies by number (cage/launcher.c's first block), restated here as its hermetic test does.
+      for (const d of ["flock", "seccomp", "setxattr", "lsetxattr", "fsetxattr", "setxattrat", "mbind", "set_mempolicy", "set_mempolicy_home_node", "io_setup"]) allowed.delete(d);
+      const reviewed = readFileSync(join(import.meta.dirname, "cage", "allowed-calls.txt"), "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("#"));
+      const now = [...allowed].sort();
+      t.diagnostic(`systemd on the runner allows the unit ${String(now.length)} calls after the denies; the reviewed list has ${String(reviewed.length)}`);
+      assert.deepEqual({ added: now.filter((c) => !reviewed.includes(c)), gone: reviewed.filter((c) => !allowed.has(c)) }, { added: [], gone: [] }, "the runner's systemd allows exactly the reviewed calls");
+    });
+
+    void it("a file of a format the kernel does not know, run straight on the host: whether the kernel asks for a module, measured", { skip: PREPARED }, async (t) => {
+      const dir = mkdtempSync("/tmp/clearseal-binfmt-");
+      let said = "";
+      try {
+        const asked = await requested(() => { said = spawnSync(PROBE, ["binfmt", dir], { encoding: "utf8", timeout: 5000 }).stdout.trim(); return Promise.resolve(); });
+        t.diagnostic(`an executable with an unknown magic: it said ${said}; the kernel asked for ${JSON.stringify(asked)}`);
+        assert.equal(said, '{"binfmt":"ENOEXEC"}', "the kernel did not run it");
+        assert.deepEqual(asked.filter((m) => m.startsWith("binfmt-")), [], "and asked for no binary-format module (the README says so)");
+      } finally { rmSync(dir, { recursive: true, force: true }); }
     });
 
     void it("a lone static group of the dynamic user's name: what systemd runs a run as, measured", { skip: PREPARED }, async (t) => {

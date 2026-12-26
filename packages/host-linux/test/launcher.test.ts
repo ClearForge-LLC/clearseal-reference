@@ -21,11 +21,16 @@ const SKIP = process.platform === "linux" && process.arch === "x64" ? false : "n
 const CAGE = join(import.meta.dirname, "..", "cage");
 const TEST_CAGE = join(import.meta.dirname, "cage");
 /** The probe's `routes` keys that must be answered the same with the launcher in front as without it. */
-const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndbuf", "attach_other_level", "pair_unix", "prctl_other"];
+const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndbuf", "attach_other_level", "pair_unix", "prctl_other", "getlease", "getxattr", "listxattr", "madvise", "get_mempolicy", "fionread"];
+/** Neighbours whose own answer is the kernel's refusal, the same both ways: an option at another level; a name unset. */
+const REFUSED_NEIGHBOURS = ["attach_other_level", "getxattr"];
 /** Keys that are no route and no neighbour: what the probe reports about itself. */
 const OTHER = ["reuseport_on", "x32", "i386", "seccomp_filters", "env"];
 /** The probe's socket(2) keys: denied by the launcher, as the unit's address-family filter denies them too. */
-const SOCKET = { socket_inet: ["EAFNOSUPPORT", ["ok"]], socket_inet_high: ["EAFNOSUPPORT", ["ok"]] } as const;
+const SOCKET = { socket_inet: ["EAFNOSUPPORT", ["ok"]], socket_inet_high: ["EAFNOSUPPORT", ["ok"]], socket_netlink: ["EAFNOSUPPORT", ["ok"]] } as const;
+/** The probe's `caged` keys, run under the launcher only: without it each would ask this host to load a module (the
+ *  bridging and VLAN ioctls, a vsock socket). Each answer must be the filter's; cage-real.test.ts measures the loads. */
+const CAGED_ONLY: Readonly<Record<string, string>> = { ioctl_gifbr: "EPERM", ioctl_sifbr: "EPERM", ioctl_braddbr: "EPERM", ioctl_brdelbr: "EPERM", ioctl_braddif: "EPERM", ioctl_brdelif: "EPERM", ioctl_gifvlan: "EPERM", ioctl_sifvlan: "EPERM", ioctl_gifvlan_high: "EPERM", socket_vsock: "EAFNOSUPPORT", pair_vsock: "EAFNOSUPPORT" };
 
 void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in front of the program", () => {
   let dir = "";
@@ -62,7 +67,13 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     // Without the launcher the reuseport filter attaches on an inet socket; under it the inet socket is refused first.
     assert.deepEqual([open["reuseport_on"], open["reuseport_cbpf"], caged["reuseport_on"]], ["inet", "ok", "unix"]);
     for (const k of NEIGHBOURS) assert.equal(caged[k], open[k], `${k} is answered the same with the launcher in front`);
-    for (const k of NEIGHBOURS.filter((n) => n !== "attach_other_level")) assert.equal(caged[k], "ok", `${k} works under the launcher`);
+    for (const k of NEIGHBOURS.filter((n) => !REFUSED_NEIGHBOURS.includes(n))) assert.equal(caged[k], "ok", `${k} works under the launcher`);
+  });
+
+  void it("under the launcher the bridging and VLAN ioctls and a vsock socket get the filter's errno (run under it only, as they would load modules here)", { skip: SKIP }, (t) => {
+    const caged = routes([probe, "nnp", launcher, probe, "caged"]);
+    t.diagnostic(`with it: ${JSON.stringify(caged)}`);
+    assert.deepEqual(caged, CAGED_ONLY);
   });
 
   void it("the x32 and i386 entry points kill the process under the launcher, and not without it", { skip: SKIP }, (t) => {
@@ -71,6 +82,11 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     t.diagnostic(`without the launcher: x32 ${String(open["x32"])}, i386 ${String(open["i386"])}`);
     assert.deepEqual([caged["x32"], caged["i386"]], ["signal SYS", "signal SYS"]);
     assert.ok(open["x32"] !== "signal SYS" && open["i386"] !== "signal SYS", "without the launcher neither entry point is killed by a filter");
+    // The kill is the whole process's: called by a second thread, the call ends the process, not that thread alone.
+    const threads = [routes([probe, "threads"]), routes([probe, "nnp", launcher, probe, "threads"])];
+    t.diagnostic(`two threads, without and with the launcher: ${JSON.stringify(threads)}`);
+    assert.deepEqual(threads[1], { x32_thread: "signal SYS", i386_thread: "signal SYS" });
+    assert.ok(threads[0]?.["x32_thread"] !== "signal SYS" && threads[0]?.["i386_thread"] === "ran", "without it the process outlives the call");
   });
 
   void it("the program runs with an empty environment, under exactly one filter more than it had", { skip: SKIP }, () => {
@@ -81,7 +97,7 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     assert.equal(caged["seccomp_filters"], Number(open["seccomp_filters"]) + 1, "the launcher installs one filter");
   });
 
-  void it("the launcher refuses, and runs nothing, without NoNewPrivs, without a program, or when the program cannot be run", { skip: SKIP }, () => {
+  void it("the launcher refuses, and runs nothing, without NoNewPrivs, without a program, when its filter cannot be installed, or when the program cannot be run", { skip: SKIP }, () => {
     const marker = join(dir, "ran");
     const run = (argv: string[]): { status: number | null; stdout: string; stderr: string } => spawnSync(argv[0] ?? "", argv.slice(1), { encoding: "utf8", timeout: 10_000 });
     const noNnp = run([launcher, "/usr/bin/touch", marker]);
@@ -91,12 +107,16 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     assert.deepEqual([none.status, none.stdout, none.stderr], [64, "", "clearseal-cage launcher: no program to run\n"]);
     const gone = run([probe, "nnp", launcher, join(dir, "absent")]);
     assert.deepEqual([gone.status, gone.stdout, gone.stderr], [67, "", "clearseal-cage launcher: the program could not be run\n"]);
+    // A launcher run under the launcher: the outer filter denies the inner one's install, which refuses (66).
+    const nested = run([probe, "nnp", launcher, launcher, "/usr/bin/touch", marker]);
+    assert.deepEqual([nested.status, nested.stdout, nested.stderr], [66, "", "clearseal-cage launcher: the filter could not be installed\n"]);
+    assert.throws(() => readFileSync(marker), /ENOENT/, "the program did not run");
     // And the same program with NoNewPrivs does run: the refusal above is the launcher's.
     assert.equal(run([probe, "nnp", launcher, "/usr/bin/touch", marker]).status, 0);
     assert.equal(readFileSync(marker, "utf8"), "");
   });
 
-  void it("Node starts under the launcher, runs the cage's program and reads back the launcher's filter", { skip: SKIP }, () => {
+  void it("Node starts under the launcher, runs the cage's program and reads back the launcher's filter and its refusal of a lock", { skip: SKIP }, () => {
     const program = join(TEST_CAGE, "program.ts");
     const hostNs = Object.fromEntries(["net", "mnt", "pid", "user", "ipc", "uts", "cgroup"].map((k) => [k, "host"]));
     const ask = (argv: string[]): { readBack: Record<string, unknown>; report: Record<string, unknown> } => {
@@ -112,5 +132,7 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     assert.deepEqual([caged.readBack["noNewPrivs"], caged.readBack["seccomp"]], ["1", "2"]);
     assert.equal(Number(caged.readBack["seccompFilters"]), Number(plain.readBack["seccompFilters"]) + 1, "the program's read-back counts the launcher's filter");
     assert.ok(!judgeReadBack(caged.readBack as never, -1).includes("the run's read-back is not well formed"), "the read-back with its new field is still well formed");
+    // The program's own lock attempt: refused with the launcher's EPERM, and taken without it (CAGE-21's second part).
+    assert.deepEqual([caged.readBack["lock"], plain.readBack["lock"]], ["EPERM", "taken"]);
   });
 });

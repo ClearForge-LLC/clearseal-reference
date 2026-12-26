@@ -35,7 +35,9 @@
 //   minus ones, are not checked: the job keeps them installed while every test runs);
 // - CAGE-19 judgeTipc: the host has no TIPC protocol module loaded (a run's socketpair(2) would get TIPC sockets);
 // - CAGE-20 judgeLauncher (CSR-WO-3005a): the installed launcher's SHA-256 is the digest its install recorded beside it;
-// - CAGE-21 judgeFilters (CSR-WO-3005a): the run's read-back shows the launcher's filter, one more than systemd makes.
+// - CAGE-21 judgeFilters and judgeLock (CSR-WO-3005a): the run's read-back shows the launcher's filter, one more than
+//   systemd makes (a lower bound), and its own lock attempt answered with the launcher's EPERM, whatever systemd's count.
+//   Both are the run's own word: they catch an install that lost the launcher, not a hostile program.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -380,6 +382,14 @@ export function judgeFilters(seccompFilters: unknown): string[] {
   return Number(seccompFilters) >= min ? [] : [`the run had ${seccompFilters} seccomp filters, not the ${String(min)} or more the launcher's makes (systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} and its one)`];
 }
 
+/** CAGE-21's second part (fix round R1): the run tried a byte-range lock, which the launcher denies, and its read-back
+ *  says how that was answered. Only the launcher's EPERM passes; a lock taken, another failure, or a value not exactly
+ *  one of those words is refused, and a value that is not one of them is never echoed. */
+export function judgeLock(lock: unknown): string[] {
+  if (lock === "EPERM") return [];
+  return [lock === "taken" || lock === "failed" ? `the run's lock attempt was ${lock}, not refused with the launcher's EPERM` : "the run's read-back has no well-formed lock answer"];
+}
+
 /** The host's namespaces, which the run compares its own to. */
 export function hostNamespaces(): Record<Namespace, string> {
   const ns = {} as Record<Namespace, string>;
@@ -498,7 +508,7 @@ function checkHost(): void {
 export async function runCaged(request: Request): Promise<{ readBack: ReadBack; report: Record<string, unknown> }> {
   preflight();
   const result = readFrame(await exchange(CAGE_SOCKET, JSON.stringify(request)));
-  const wrong = [...judgeReadBack(result.readBack, process.getuid?.() ?? -1), ...judgeFilters(result.readBack.seccompFilters)];
+  const wrong = [...judgeReadBack(result.readBack, process.getuid?.() ?? -1), ...judgeFilters(result.readBack.seccompFilters), ...judgeLock(result.readBack.lock)];
   if (wrong.length > 0) throw new CageRefusal(`the run was not caged: ${wrong.join("; ")}`);
   return result;
 }

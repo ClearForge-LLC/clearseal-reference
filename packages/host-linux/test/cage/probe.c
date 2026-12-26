@@ -35,10 +35,27 @@
 //   nnp <file> [arg ...]      set NoNewPrivs, then run file with the rest as its argument vector (the hermetic tests)
 //   stack <n> <procs> <ms>    in each of procs processes, up to n seccomp filters of 4096 instructions on itself (by
 //                             prctl), then hold: the host-wide budget for compiled filters, spent by a run's own filters
+//   caged                     fix round R1: the calls the hermetic tests make under the launcher only, since without it
+//                             they would ask the build host to load a module (the bridging and VLAN ioctls, a vsock
+//                             socket and pair)
+//   threads                   the x32 and i386 entry points, each called by the second thread of a two-thread child
+//   acl <dirs> <n> <ms>       dirs directories under /tmp, each given an access and a default POSIX ACL of up to n
+//                             (at most 4,000) named users and as many groups (the ids this process may name), then
+//                             hold: kernel memory a run pins
+//   memfdacl <files> <n> <ms> the same on memfds, each mapped, its descriptor closed
+//   policy <n> <ms>           n one-page ranges of a shared memfd, each given a memory policy, two kinds alternating, the
+//                             mapping a window at a time and each window unmapped, then hold: policies kept in the inode
+//   leases <n> <procs> <ms>   in each of procs processes, one file of /tmp (tmpfs) opened to read n times, each open
+//                             given a read lease, mapped, and closed, then hold: leases the descriptor limit does not bound
+//   aio <ms>                  native-AIO contexts, as many events as the host gives, then hold: its shared budget
+//   aio-one                   the host's side: one native-AIO context of one event (run by the test, not caged)
+//   ioctl <cmd> ...           each ioctl command (hex) on an AF_UNIX datagram socket, a zeroed argument: its answer
+//   binfmt <dir>              run a file of a format the kernel does not know, written in dir: its answer
 
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/aio_abi.h>
 #include <linux/filter.h>
 #include <linux/io_uring.h>
 #include <linux/seccomp.h>
@@ -46,10 +63,16 @@
 #include <linux/keyctl.h>
 #include <linux/userfaultfd.h>
 #include <linux/vm_sockets.h>
+#include <linux/sockios.h>
+#include <pthread.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/xattr.h>
 #include <mqueue.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <netinet/in.h>
@@ -440,6 +463,229 @@ static void stack_body(int k, long n, long unused, long ms) {
   sleep_ms(ms);
 }
 
+// The same kills in a process of two threads: the call is made by the second, while the first waits. A filter that
+// killed only the calling thread would leave the process to exit by itself ("ran").
+static void *entry_thread(void *how) {
+  if (how) syscall(__X32_SYSCALL_BIT | __NR_getpid);
+  else i386_getpid();
+  return NULL;
+}
+static const char *entry2(int how) {
+  static char b[2][48];
+  pid_t c = fork();
+  if (c == 0) {
+    prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+    pthread_t t;
+    if (pthread_create(&t, NULL, entry_thread, how ? (void *)1 : NULL) != 0) _exit(3);
+    sleep_ms(300);
+    _exit(0);
+  }
+  int st = 0;
+  if (c < 0 || waitpid(c, &st, 0) != c) return "no child";
+  if (WIFSIGNALED(st)) snprintf(b[how], sizeof b[how], "signal %s", sigabbrev_np(WTERMSIG(st)) ? sigabbrev_np(WTERMSIG(st)) : "?");
+  else snprintf(b[how], sizeof b[how], "%s", WEXITSTATUS(st) == 0 ? "ran" : "failed");
+  return b[how];
+}
+
+// The calls the hermetic tests make only under the launcher: the ioctls, by their low word and with high bits set, on
+// an AF_UNIX datagram socket; a vsock socket and pair.
+static int caged(void) {
+  static const unsigned cmds[] = {SIOCGIFBR, SIOCSIFBR, SIOCBRADDBR, SIOCBRDELBR, SIOCBRADDIF, SIOCBRDELIF, SIOCGIFVLAN, SIOCSIFVLAN};
+  static const char *names[] = {"gifbr", "sifbr", "braddbr", "brdelbr", "braddif", "brdelif", "gifvlan", "sifvlan"};
+  char arg[256];
+  int s = socket(AF_UNIX, SOCK_DGRAM, 0);
+  printf("{");
+  for (unsigned i = 0; i < sizeof cmds / sizeof cmds[0]; i++) {
+    memset(arg, 0, sizeof arg);
+    printf("%s\"ioctl_%s\":\"%s\"", i ? "," : "", names[i], res(syscall(SYS_ioctl, s, (long)cmds[i], arg)));
+  }
+  memset(arg, 0, sizeof arg);
+  printf(",\"ioctl_gifvlan_high\":\"%s\"", res(syscall(SYS_ioctl, s, (long)SIOCGIFVLAN | (1L << 32), arg)));
+  close(s);
+  long v = socket(AF_VSOCK, SOCK_STREAM, 0);
+  printf(",\"socket_vsock\":\"%s\"", res(v));
+  if (v >= 0) close((int)v);
+  int sv[2];
+  long p = socketpair(AF_VSOCK, SOCK_STREAM, 0, sv);
+  printf(",\"pair_vsock\":\"%s\"", res(p));
+  if (p == 0) { close(sv[0]); close(sv[1]); }
+  printf("}\n");
+  return 0;
+}
+
+// set_mempolicy_home_node and setxattrat, by number: no libc wrapper for either.
+#ifndef MPOL_BIND
+#define MPOL_DEFAULT 0
+#define MPOL_PREFERRED 1
+#define MPOL_BIND 2
+#endif
+struct clearseal_xattr_args { unsigned long long value; unsigned size, flags; };
+
+// A POSIX ACL in its xattr form: the owner, up to n named users and n named groups (from ids, which this process may
+// name), the owning group, the mask and other. Returns its length in bytes.
+static size_t acl_value(unsigned char *buf, const unsigned *ids, int n) {
+  size_t o = 0;
+  unsigned v = 2;
+  memcpy(buf, &v, 4);
+  o = 4;
+  #define ENT(tag, perm, id) do { unsigned short t_ = (tag), p_ = (perm); unsigned i_ = (id); memcpy(buf + o, &t_, 2); memcpy(buf + o + 2, &p_, 2); memcpy(buf + o + 4, &i_, 4); o += 8; } while (0)
+  ENT(0x01, 7, 0xffffffffu);
+  for (int i = 0; i < n; i++) ENT(0x02, 5, ids[i]);
+  ENT(0x04, 5, 0xffffffffu);
+  for (int i = 0; i < n; i++) ENT(0x08, 5, ids[i]);
+  ENT(0x10, 7, 0xffffffffu);
+  ENT(0x20, 0, 0xffffffffu);
+  #undef ENT
+  return o;
+}
+
+// The ids this process may name in an ACL, ascending, up to max: under a user namespace only the mapped ones.
+static int acl_ids(const char *path, unsigned *ids, int max) {
+  static unsigned char one[64];
+  int n = 0;
+  for (unsigned id = 0; id < 65536 && n < max; id++) {
+    size_t len = acl_value(one, &id, 1);
+    if (setxattr(path, "system.posix_acl_access", one, len, 0) == 0) ids[n++] = id;
+    else if (errno != EINVAL) break;
+  }
+  return n;
+}
+
+static void acls(int memfds, long count, long n, long ms) {
+  static unsigned ids[4000];
+  static unsigned char value[4 + 8 * (2 * 4000 + 4)];
+  char base[] = "/tmp/clearseal-acl-XXXXXX";
+  int first = 0, k = 0;
+  long made = 0, set = 0;
+  if (n < 1 || n > 4000) n = 4000; // an ACL's xattr form is at most 64 KiB: 4,000 named users and groups each fit
+  if (!mkdtemp(base)) first = errno;
+  char path[128];
+  if (!first) {
+    snprintf(path, sizeof path, "%s/ids", base);
+    if (mkdir(path, 0700) != 0) first = errno;
+    else k = acl_ids(path, ids, (int)n);
+    if (!first && k == 0) first = errno ? errno : EINVAL;
+  }
+  size_t len = k ? acl_value(value, ids, k) : 0;
+  for (long i = 0; i < count && !first; i++) {
+    if (memfds) {
+      int fd = memfd_create("clearseal-acl", 0);
+      if (fd < 0) { first = errno; break; }
+      if (mmap(NULL, 4096, PROT_NONE, MAP_SHARED, fd, 0) == MAP_FAILED) { first = errno; close(fd); break; }
+      made++;
+      if (fsetxattr(fd, "system.posix_acl_access", value, len, 0) != 0) first = errno;
+      else set++;
+      close(fd);
+    } else {
+      snprintf(path, sizeof path, "%s/%ld", base, i);
+      if (mkdir(path, 0700) != 0) { first = errno; break; }
+      made++;
+      if (setxattr(path, "system.posix_acl_access", value, len, 0) != 0) { first = errno; break; }
+      set++;
+      if (setxattr(path, "system.posix_acl_default", value, len, 0) != 0) { first = errno; break; }
+      set++;
+    }
+  }
+  printf("{\"made\":%ld,\"acls\":%ld,\"ids\":%d,\"bytes\":%zu,\"error\":\"%s\"}\n", made, set, k, len, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
+static int policy(long n, long ms) {
+  const long page = 4096, window = 1024;
+  unsigned long node0 = 1;
+  long set = 0;
+  int first = 0;
+  int fd = memfd_create("clearseal-policy", 0);
+  if (fd < 0 || ftruncate(fd, n * page) != 0) first = errno;
+  for (long w = 0; w < n && !first; w += window) {
+    long len = n - w < window ? n - w : window;
+    char *a = mmap(NULL, (size_t)(len * page), PROT_NONE, MAP_SHARED, fd, w * page);
+    if (a == MAP_FAILED) { first = errno; break; }
+    for (long i = 0; i < len; i++) {
+      int mode = (w + i) % 2 ? MPOL_PREFERRED : MPOL_BIND;
+      if (syscall(SYS_mbind, a + i * page, page, mode, &node0, 64UL, 0U) != 0) { first = errno; break; }
+      set++;
+    }
+    munmap(a, (size_t)(len * page));
+  }
+  printf("{\"policies\":%ld,\"error\":\"%s\"}\n", set, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+  return 0;
+}
+
+static void leases_body(int k, long n, long unused, long ms) {
+  (void)unused;
+  long held = 0;
+  int first = 0;
+  char path[64];
+  snprintf(path, sizeof path, "/tmp/clearseal-lease-%d-%d", (int)getpid(), k);
+  int w = open(path, O_CREAT | O_EXCL | O_RDWR, 0600);
+  if (w < 0 || ftruncate(w, 4096) != 0) first = errno;
+  if (w >= 0) close(w);
+  for (long i = 0; i < n && !first; i++) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) { first = errno; break; }
+    if (fcntl(fd, F_SETLEASE, F_RDLCK) != 0) { first = errno; close(fd); break; }
+    if (mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0) == MAP_FAILED) { first = errno; close(fd); break; }
+    held++;
+    close(fd);
+  }
+  printf("{\"proc\":%d,\"leases\":%ld,\"error\":\"%s\"}\n", k, held, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);  unlink(path);
+}
+
+static int aio(long ms) {
+  long events = 0, n = 65536;
+  int first = 0;
+  while (n >= 1) {
+    aio_context_t ctx = 0;
+    if (syscall(SYS_io_setup, n, &ctx) == 0) events += n;
+    else if (errno == EAGAIN) n /= 2;
+    else { first = errno; break; }
+  }
+  printf("{\"events\":%ld,\"error\":\"%s\"}\n", events, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+  return 0;
+}
+
+static int aio_one(void) {
+  aio_context_t ctx = 0;
+  long r = syscall(SYS_io_setup, 1, &ctx);
+  printf("{\"aio\":\"%s\"}\n", res(r));
+  if (r == 0) syscall(SYS_io_destroy, ctx);
+  return 0;
+}
+
+static int ioctls(int argc, char **argv) {
+  char arg[256];
+  int s = socket(AF_UNIX, SOCK_DGRAM, 0);
+  printf("{");
+  for (int i = 2; i < argc; i++) {
+    memset(arg, 0, sizeof arg);
+    printf("%s\"%s\":\"%s\"", i > 2 ? "," : "", argv[i], res(syscall(SYS_ioctl, s, strtol(argv[i], NULL, 16), arg)));
+  }
+  printf("}\n");
+  return 0;
+}
+
+static int binfmt(const char *dir) {
+  char path[256];
+  snprintf(path, sizeof path, "%s/clearseal-binfmt", dir);
+  int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0700);
+  static const unsigned char magic[16] = {0x01, 0x02, 0xc3, 0xd4, 0x05, 0x06, 0x07, 0x08};
+  if (fd < 0 || write(fd, magic, sizeof magic) != (ssize_t)sizeof magic) { printf("{\"binfmt\":\"write %s\"}\n", err(errno)); return 0; }
+  close(fd);
+  char *argv[] = {path, NULL}, *envp[] = {NULL};
+  execve(path, argv, envp);
+  printf("{\"binfmt\":\"%s\"}\n", err(errno));
+  unlink(path);
+  return 0;
+}
+
 static int routes(char **envp) {
   const long HIGH = 1L << 32;
   int fd = memfd_create("clearseal-routes", 0);
@@ -460,6 +706,46 @@ static int routes(char **envp) {
   printf(",\"setfd\":\"%s\"", res(fcntl(fd, F_SETFD, FD_CLOEXEC)));
   printf(",\"getlk\":\"%s\"", res(fcntl(fd, F_GETLK, &g)));
   printf(",\"ofd_getlk\":\"%s\"", res(fcntl(fd, F_OFD_GETLK, &og)));
+  // Fix round R1: a lease (a read lease, on a file of /tmp opened to read: the kind tmpfs gives), extended attributes
+  // and memory policies, each by number, with their neighbours. Each set is undone, so the next starts clean.
+  char dir[] = "/tmp/clearseal-routes-XXXXXX", file[64];
+  int made = mkdtemp(dir) != NULL;
+  snprintf(file, sizeof file, "%s/f", dir);
+  int ff = made ? open(file, O_CREAT | O_RDWR, 0600) : -1;
+  if (ff >= 0) close(ff);
+  int rd = made ? open(file, O_RDONLY) : -1;
+  printf(",\"setlease\":\"%s\"", res(fcntl(rd, F_SETLEASE, F_RDLCK)));
+  fcntl(rd, F_SETLEASE, F_UNLCK);
+  printf(",\"setlease_high\":\"%s\"", res(syscall(SYS_fcntl, rd, (long)F_SETLEASE | HIGH, (long)F_RDLCK)));
+  fcntl(rd, F_SETLEASE, F_UNLCK);
+  printf(",\"getlease\":\"%s\"", res(fcntl(rd, F_GETLEASE)));
+  printf(",\"fsetxattr\":\"%s\"", res(fsetxattr(rd, "user.clearseal", "1", 1, 0)));
+  fremovexattr(rd, "user.clearseal");
+  printf(",\"setxattr\":\"%s\"", res(setxattr(file, "user.clearseal", "1", 1, 0)));
+  removexattr(file, "user.clearseal");
+  printf(",\"lsetxattr\":\"%s\"", res(lsetxattr(file, "user.clearseal", "1", 1, 0)));
+  removexattr(file, "user.clearseal");
+  struct clearseal_xattr_args xa = {.value = (unsigned long long)(uintptr_t)"1", .size = 1, .flags = 0};
+  printf(",\"setxattrat\":\"%s\"", res(syscall(463, AT_FDCWD, file, 0, "user.clearseal", &xa, sizeof xa)));
+  removexattr(file, "user.clearseal");
+  char got[256];
+  printf(",\"getxattr\":\"%s\"", res(getxattr(file, "user.clearseal", got, sizeof got)));
+  printf(",\"listxattr\":\"%s\"", res(listxattr(file, got, sizeof got)));
+  if (rd >= 0) close(rd);
+  if (made) { unlink(file); rmdir(dir); }
+  char *m = mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0);
+  unsigned long node0 = 1;
+  printf(",\"mbind\":\"%s\"", res(m == MAP_FAILED ? -1 : syscall(SYS_mbind, m, 4096UL, MPOL_DEFAULT, NULL, 0UL, 0U)));
+  printf(",\"set_mempolicy\":\"%s\"", res(syscall(SYS_set_mempolicy, MPOL_DEFAULT, NULL, 0UL)));
+  printf(",\"set_mempolicy_home_node\":\"%s\"", res(m == MAP_FAILED ? -1 : syscall(450, m, 4096UL, 0UL, 0UL)));
+  printf(",\"madvise\":\"%s\"", res(m == MAP_FAILED ? -1 : madvise(m, 4096, MADV_NORMAL)));
+  int mode = -1;
+  printf(",\"get_mempolicy\":\"%s\"", res(syscall(SYS_get_mempolicy, &mode, &node0, 64UL, NULL, 0UL)));
+  if (m != MAP_FAILED) munmap(m, 4096);
+  aio_context_t ctx = 0;
+  long a = syscall(SYS_io_setup, 1, &ctx);
+  printf(",\"io_setup\":\"%s\"", res(a));
+  if (a == 0) syscall(SYS_io_destroy, ctx);
   close(fd);
   // A valid two-instruction classic filter (accept every packet) on an AF_UNIX datagram socket.
   struct sock_filter code[] = {BPF_STMT(BPF_LD | BPF_W | BPF_LEN, 0), BPF_STMT(BPF_RET | BPF_K, 0xffff)};
@@ -487,6 +773,8 @@ static int routes(char **envp) {
   printf(",\"sndbuf\":\"%s\"", res(setsockopt(s, SOL_SOCKET, SO_SNDBUF, &big, sizeof big)));
   // The filter option's number at another level: not SOL_SOCKET's option, so not the filter's to deny.
   printf(",\"attach_other_level\":\"%s\"", res(setsockopt(s, SOL_IP, SO_ATTACH_FILTER, &prog, sizeof prog)));
+  int queued = 0;
+  printf(",\"fionread\":\"%s\"", res(ioctl(s, FIONREAD, &queued)));
   if (s >= 0) close(s);
   int sv[2];
   long p = socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
@@ -503,6 +791,10 @@ static int routes(char **envp) {
   if (n >= 0) close((int)n);
   n = syscall(SYS_socket, (long)AF_INET | HIGH, (long)SOCK_DGRAM, 0L);
   printf(",\"socket_inet_high\":\"%s\"", res(n));
+  if (n >= 0) close((int)n);
+  // A route socket: built into every kernel, so its answer without the launcher loads nothing.
+  n = socket(AF_NETLINK, SOCK_DGRAM, 0);
+  printf(",\"socket_netlink\":\"%s\"", res(n));
   if (n >= 0) close((int)n);
   printf(",\"seccomp_filter\":\"%s\"", own_filter(0));
   printf(",\"prctl_seccomp\":\"%s\"", own_filter(1));
@@ -578,6 +870,15 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "seccomp") && argc == 3) return seccomp_n(atoi(argv[2]));
   if (!strcmp(op, "routes") && argc == 2) return routes(envp);
   if (!strcmp(op, "stack") && argc == 5) return in_procs(atoi(argv[3]), stack_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "caged") && argc == 2) return caged();
+  if (!strcmp(op, "threads") && argc == 2) { printf("{\"x32_thread\":\"%s\"", entry2(1)); printf(",\"i386_thread\":\"%s\"}\n", entry2(0)); return 0; }
+  if ((!strcmp(op, "acl") || !strcmp(op, "memfdacl")) && argc == 5) { acls(!strcmp(op, "memfdacl"), strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10)); return 0; }
+  if (!strcmp(op, "policy") && argc == 4) return policy(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10));
+  if (!strcmp(op, "leases") && argc == 5) return in_procs(atoi(argv[3]), leases_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "aio") && argc == 3) return aio(strtol(argv[2], NULL, 10));
+  if (!strcmp(op, "aio-one") && argc == 2) return aio_one();
+  if (!strcmp(op, "ioctl") && argc >= 3) return ioctls(argc, argv);
+  if (!strcmp(op, "binfmt") && argc == 3) return binfmt(argv[2]);
   if (!strcmp(op, "nnp") && argc >= 3) {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return 3;
     execv(argv[2], &argv[2]);

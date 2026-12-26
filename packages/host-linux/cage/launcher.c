@@ -4,6 +4,10 @@
 // classic socket-filter memory and the host's shared compiled-filter budget, and protocol-module autoload. The budget
 // is also spent by seccomp filters a program installs on itself, which systemd's filter allows (@system-service holds
 // @default, which holds @sandbox and its seccomp(2); prctl is in @process): this filter denies those too.
+// Fix round R1 added the other routes systemd's groups allow to the same classes: kernel memory a run's limit is not
+// charged for (POSIX ACLs and other extended attributes, shared memory policies, leases), the host's shared native-AIO
+// budget, and module autoload through the bridging and VLAN socket ioctls. Every deny the cage adds beyond systemd's
+// groups is here, in one reviewed place; the unit's own lines stay as they were.
 //
 // What it does, and nothing else:
 //   1. takes the program to run, and its arguments, from its own argument vector (which only the shipped unit sets),
@@ -23,6 +27,7 @@
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
+#include <linux/sockios.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <sys/prctl.h>
@@ -40,7 +45,13 @@ _Static_assert(__X32_SYSCALL_BIT == 0x40000000, "__X32_SYSCALL_BIT");
 _Static_assert(__NR_socket == 41 && __NR_socketpair == 53 && __NR_setsockopt == 54, "socket call numbers");
 _Static_assert(__NR_fcntl == 72 && __NR_flock == 73, "lock call numbers");
 _Static_assert(__NR_prctl == 157 && __NR_seccomp == 317 && PR_SET_SECCOMP == 22, "seccomp filter calls");
+_Static_assert(__NR_setxattr == 188 && __NR_lsetxattr == 189 && __NR_fsetxattr == 190 && __NR_setxattrat == 463, "setxattr calls");
+_Static_assert(__NR_mbind == 237 && __NR_set_mempolicy == 238 && __NR_set_mempolicy_home_node == 450, "memory policy calls");
+_Static_assert(__NR_io_setup == 206 && __NR_ioctl == 16, "io_setup and ioctl");
 _Static_assert(F_SETLK == 6 && F_SETLKW == 7 && F_OFD_SETLK == 37 && F_OFD_SETLKW == 38, "lock commands");
+_Static_assert(F_SETLEASE == 1024, "the lease command");
+_Static_assert(SIOCGIFBR == 0x8940 && SIOCSIFBR == 0x8941 && SIOCGIFVLAN == 0x8982 && SIOCSIFVLAN == 0x8983, "bridge and VLAN ioctls");
+_Static_assert(SIOCBRADDBR == 0x89a0 && SIOCBRDELBR == 0x89a1 && SIOCBRADDIF == 0x89a2 && SIOCBRDELIF == 0x89a3, "bridge ioctls");
 _Static_assert(SOL_SOCKET == 1 && SO_ATTACH_FILTER == 26 && SO_ATTACH_BPF == 50, "socket options");
 _Static_assert(SO_ATTACH_REUSEPORT_CBPF == 51 && SO_ATTACH_REUSEPORT_EBPF == 52, "reuseport options");
 _Static_assert(AF_UNIX == 1, "AF_UNIX");
@@ -48,7 +59,7 @@ _Static_assert(offsetof(struct seccomp_data, nr) == 0 && offsetof(struct seccomp
 _Static_assert(offsetof(struct seccomp_data, args) == 16, "seccomp_data args");
 
 // A load of a 32-bit word of the call's data. An argument is loaded by its low word only: the kernel takes the
-// fcntl command, the setsockopt level and option name, the prctl option and the socket family as 32-bit ints, so
+// fcntl command, the ioctl command, the setsockopt level and option name, the prctl option and the socket family as 32-bit ints, so
 // high bits set in the register change nothing it does. A filter that also compared the high word would let them through.
 #define LOAD(off) BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (off))
 #define ARG(i) (offsetof(struct seccomp_data, args) + 8 * (i))
@@ -66,46 +77,71 @@ static struct sock_filter FILTER[] = {
     /*  3 */ LOAD(offsetof(struct seccomp_data, nr)),
     /*  4 */ BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, __X32_SYSCALL_BIT, 0, 1), // the x32 entry points: 5; native: 6
     /*  5 */ KILL,
-    // fcntl: the byte-range and open-file-description lock commands.
-    /*  6 */ IF_EQ(__NR_fcntl, 0, 7),                              // fcntl: 7; else 14
-    /*  7 */ LOAD(ARG(1)),
-    /*  8 */ IF_EQ(F_SETLK, 4, 0),                                 // 13
-    /*  9 */ IF_EQ(F_SETLKW, 3, 0),                                // 13
-    /* 10 */ IF_EQ(F_OFD_SETLK, 2, 0),                             // 13
-    /* 11 */ IF_EQ(F_OFD_SETLKW, 1, 0),                            // 13; any other command: 12
-    /* 12 */ ALLOW,
-    /* 13 */ DENY(EPERM),
-    // flock: every call.
-    /* 14 */ IF_EQ(__NR_flock, 0, 1),                              // flock: 15; else 16
-    /* 15 */ DENY(EPERM),
-    // setsockopt: the socket-filter options, at SOL_SOCKET.
-    /* 16 */ IF_EQ(__NR_setsockopt, 0, 9),                         // setsockopt: 17; else 26
-    /* 17 */ LOAD(ARG(1)),
-    /* 18 */ IF_EQ(SOL_SOCKET, 0, 5),                              // SOL_SOCKET: 19; any other level: 24
-    /* 19 */ LOAD(ARG(2)),
-    /* 20 */ IF_EQ(SO_ATTACH_FILTER, 4, 0),                        // 25
-    /* 21 */ IF_EQ(SO_ATTACH_BPF, 3, 0),                           // 25
-    /* 22 */ IF_EQ(SO_ATTACH_REUSEPORT_CBPF, 2, 0),                // 25
-    /* 23 */ IF_EQ(SO_ATTACH_REUSEPORT_EBPF, 1, 0),                // 25; any other option: 24
+    // By number, every call: flock; seccomp (a filter of the program's own, the compiled-filter budget again); the
+    // extended-attribute setters (a POSIX ACL is kept in kernel memory for the inode's life, not charged); the
+    // memory-policy setters (a shared mapping's policies are kept per range in its inode, not charged); io_setup
+    // (the host's shared native-AIO budget).
+    /*  6 */ IF_EQ(__NR_flock, 9, 0),                              // 16
+    /*  7 */ IF_EQ(__NR_seccomp, 8, 0),                            // 16
+    /*  8 */ IF_EQ(__NR_setxattr, 7, 0),                           // 16
+    /*  9 */ IF_EQ(__NR_lsetxattr, 6, 0),                          // 16
+    /* 10 */ IF_EQ(__NR_fsetxattr, 5, 0),                          // 16
+    /* 11 */ IF_EQ(__NR_setxattrat, 4, 0),                         // 16
+    /* 12 */ IF_EQ(__NR_mbind, 3, 0),                              // 16
+    /* 13 */ IF_EQ(__NR_set_mempolicy, 2, 0),                      // 16
+    /* 14 */ IF_EQ(__NR_set_mempolicy_home_node, 1, 0),            // 16
+    /* 15 */ IF_EQ(__NR_io_setup, 0, 1),                           // io_setup: 16; any other call: 17
+    /* 16 */ DENY(EPERM),
+    // fcntl: the byte-range and open-file-description lock commands, and leases.
+    /* 17 */ IF_EQ(__NR_fcntl, 0, 8),                              // fcntl: 18; else 26
+    /* 18 */ LOAD(ARG(1)),
+    /* 19 */ IF_EQ(F_SETLK, 5, 0),                                 // 25
+    /* 20 */ IF_EQ(F_SETLKW, 4, 0),                                // 25
+    /* 21 */ IF_EQ(F_OFD_SETLK, 3, 0),                             // 25
+    /* 22 */ IF_EQ(F_OFD_SETLKW, 2, 0),                            // 25
+    /* 23 */ IF_EQ(F_SETLEASE, 1, 0),                              // 25; any other command: 24
     /* 24 */ ALLOW,
     /* 25 */ DENY(EPERM),
-    // seccomp, and prctl's PR_SET_SECCOMP: no filter of the program's own, which would spend the same budget.
-    /* 26 */ IF_EQ(__NR_seccomp, 0, 1),                            // seccomp: 27; else 28
-    /* 27 */ DENY(EPERM),
-    /* 28 */ IF_EQ(__NR_prctl, 0, 4),                              // prctl: 29; else 33
-    /* 29 */ LOAD(ARG(0)),
-    /* 30 */ IF_EQ(PR_SET_SECCOMP, 1, 0),                          // 32; any other option: 31
-    /* 31 */ ALLOW,
-    /* 32 */ DENY(EPERM),
+    // ioctl: the bridging and VLAN commands, which any socket hands to their modules' hooks, asking for the module
+    // when it is not loaded, with no capability check before the request.
+    /* 26 */ IF_EQ(__NR_ioctl, 0, 11),                             // ioctl: 27; else 38
+    /* 27 */ LOAD(ARG(1)),
+    /* 28 */ IF_EQ(SIOCGIFBR, 8, 0),                               // 37
+    /* 29 */ IF_EQ(SIOCSIFBR, 7, 0),                               // 37
+    /* 30 */ IF_EQ(SIOCBRADDBR, 6, 0),                             // 37
+    /* 31 */ IF_EQ(SIOCBRDELBR, 5, 0),                             // 37
+    /* 32 */ IF_EQ(SIOCBRADDIF, 4, 0),                             // 37
+    /* 33 */ IF_EQ(SIOCBRDELIF, 3, 0),                             // 37
+    /* 34 */ IF_EQ(SIOCGIFVLAN, 2, 0),                             // 37
+    /* 35 */ IF_EQ(SIOCSIFVLAN, 1, 0),                             // 37; any other command: 36
+    /* 36 */ ALLOW,
+    /* 37 */ DENY(EPERM),
+    // setsockopt: the socket-filter options, at SOL_SOCKET.
+    /* 38 */ IF_EQ(__NR_setsockopt, 0, 9),                         // setsockopt: 39; else 48
+    /* 39 */ LOAD(ARG(1)),
+    /* 40 */ IF_EQ(SOL_SOCKET, 0, 5),                              // SOL_SOCKET: 41; any other level: 46
+    /* 41 */ LOAD(ARG(2)),
+    /* 42 */ IF_EQ(SO_ATTACH_FILTER, 4, 0),                        // 47
+    /* 43 */ IF_EQ(SO_ATTACH_BPF, 3, 0),                           // 47
+    /* 44 */ IF_EQ(SO_ATTACH_REUSEPORT_CBPF, 2, 0),                // 47
+    /* 45 */ IF_EQ(SO_ATTACH_REUSEPORT_EBPF, 1, 0),                // 47; any other option: 46
+    /* 46 */ ALLOW,
+    /* 47 */ DENY(EPERM),
+    // prctl's PR_SET_SECCOMP: no filter of the program's own.
+    /* 48 */ IF_EQ(__NR_prctl, 0, 4),                              // prctl: 49; else 53
+    /* 49 */ LOAD(ARG(0)),
+    /* 50 */ IF_EQ(PR_SET_SECCOMP, 1, 0),                          // 52; any other option: 51
+    /* 51 */ ALLOW,
+    /* 52 */ DENY(EPERM),
     // socketpair and socket: AF_UNIX only.
-    /* 33 */ IF_EQ(__NR_socketpair, 1, 0),                         // 35
-    /* 34 */ IF_EQ(__NR_socket, 0, 3),                             // socket: 35; any other call: 38
-    /* 35 */ LOAD(ARG(0)),
-    /* 36 */ IF_EQ(AF_UNIX, 1, 0),                                 // AF_UNIX: 38; any other family: 37
-    /* 37 */ DENY(EAFNOSUPPORT),
-    /* 38 */ ALLOW,
+    /* 53 */ IF_EQ(__NR_socketpair, 1, 0),                         // 55
+    /* 54 */ IF_EQ(__NR_socket, 0, 3),                             // socket: 55; any other call: 58
+    /* 55 */ LOAD(ARG(0)),
+    /* 56 */ IF_EQ(AF_UNIX, 1, 0),                                 // AF_UNIX: 58; any other family: 57
+    /* 57 */ DENY(EAFNOSUPPORT),
+    /* 58 */ ALLOW,
 };
-_Static_assert(sizeof FILTER / sizeof FILTER[0] == 39, "the filter is the 39 instructions listed");
+_Static_assert(sizeof FILTER / sizeof FILTER[0] == 59, "the filter is the 59 instructions listed");
 
 static int fail(int code, const char *what) {
   // The unit sends standard error to null; this is for a run by hand or a test.
