@@ -22,10 +22,9 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, INODE_PIN, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, INODE_PIN, judgeFill, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
-import { judgeFill } from "./cage/fill.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
 // Its shapes spend host budgets (memory, slab, page cache, inodes, per-user counts): CI's cage job only, never a
@@ -883,7 +882,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           least = Math.min(least, r.availMin);
           const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}${"kept" in l ? `/kept ${String(l["kept"])}` : ""}${"sndbuf" in l ? `/sndbuf ${String(l["sndbuf"])}` : ""}`));
           const worst = Math.max(r.uncharged, r.unchargedSlab);
-          // Fix round R4: the verdict is judgeFill's (fill.ts), whose hermetic cases show a run that filled nothing red.
+          // Fix round R4: the verdict is judgeFill's (client.ts), whose hermetic cases show a run that filled nothing red.
           missed.push(...judgeFill({ name, kind: k.kind, count, out: r.value.flatMap((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined }));
           t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
           await sleep(1000);
