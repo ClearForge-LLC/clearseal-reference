@@ -25,7 +25,7 @@
 // starts before the runner runs, so CI never runs it through npm: scripts/check.mjs runs the gates with Node directly
 // (R7), and what npm is configured to do lies beyond the gate.
 //
-// A run leaves nothing behind in the system's temporary directory (CSR-WO-3005 R4). The runner makes a private directory
+// A run leaves nothing behind in the system's temporary directory (CSR-WO-3005a R4). The runner makes a private directory
 // for the run, points TMPDIR (TEMP and TMP, on Windows) at it for every test process, and when the run is over fails,
 // naming each, if any entry is left in it, then removes it. A test that makes a directory with tmpdir() and does not
 // remove it fails the run, and what a killed run leaves is that one directory, not its contents' own folders.

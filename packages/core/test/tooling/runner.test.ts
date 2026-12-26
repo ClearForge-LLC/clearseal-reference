@@ -337,7 +337,7 @@ void it(${JSON.stringify(name)}, ${skips ? `(t) => { t.skip("not run: no tmpfs h
   });
 });
 
-void describe("CSR-WO-3005 R4: a run leaves nothing in the system's temporary directory", () => {
+void describe("CSR-WO-3005a R4: a run leaves nothing in the system's temporary directory", () => {
   void it("a test that leaves a directory behind fails the run, naming it, and the run's own directory is gone after", () => {
     const parent = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-parent-")));
     const r = runner("packages/core/test/fixtures/runner-leaves-entry.ts", { env: { TMPDIR: parent, TEMP: parent, TMP: parent } });
