@@ -4,8 +4,8 @@ Branch `wo/CSR-WO-3005a` (PR #174), from `main` at `0468492`. `main`'s FEEDBACK 
 it stays in `0468492`. Every commit's author and committer is the project bot's noreply address. Nothing in the core
 or the edition changed, no served tool uses the cage, and nothing else of `-3005` is built.
 
-**Decision-needed: yes, six items, and one closed** (§3, §6, §7). Fix round R1 is §5; fix round R2 is §6; fix
-round R3 is §7.
+**Decision-needed: yes, five items open, four closed** (§3, §6, §7, §8). Fix round R1 is §5; fix round R2 is §6;
+fix round R3 is §7; fix round R4 is §8.
 - The filter denies more than the work order's table: it also denies a program's own seccomp filters, a route of the
   table's second row that the table did not list (§3.1). The external review's view: keep.
 - CAGE-21's baseline depends on systemd's release (§3.2). Since R1, CAGE-21 also requires the run's own lock attempt
@@ -13,9 +13,11 @@ round R3 is §7.
 - Closed in R1: module autoload through the bridging and VLAN socket ioctls (§3.3).
 - New in R1: two host-wide calls outside the filter's classes stay allowed (§3.4).
 - New in R2: two residuals for the operator to accept as stated limits, each measured and sized (§6.2): ordinary
-  signals counted against the host root user, and the mapping tree's uncharged nodes.
-- New in R3 (§7.2): slab pages each held by one object, a residual no filter closes, with its measured figures and
-  CAGE-24's threshold (6 GiB for the shipped units) to confirm; the Landlock calls stay allowed, one more form of it.
+  signals counted against the host root user, and the mapping tree's uncharged nodes. The second is closed by the
+  operator's R4 ruling on uncharged kernel memory (§8.1).
+- New in R3 (§7.2), closed in R4: slab pages each held by one object is a stated limit by the operator's ruling,
+  bounded by `UNCHARGED_PER_RUN` and CAGE-24 (§8.1); the Landlock calls are denied (§8).
+- New in R4 (§8.3): CAGE-24's inode term, `INODE_PIN` from CI's measure, and the threshold it gives, to confirm.
 
 ## 0. Where it was measured
 
@@ -521,8 +523,96 @@ net count is by hand, over the lines the removals touched)
   sets its own sending end non-blocking. Kept as protected: the hermetic route lists against the probe's keys, the
   CAGE-24 test's own statement of 6 GiB, and the declared-skip titles.
 
-## 8. Gates
+## 8. Fix round R4
 
+From R3's parked head `f9a6381`, with R3's two held commits (`049cc6e`, the build-host gate; `cec841d`, the figures).
+Measured in run 51987730142 (`4bf4673`) on §0's runner, whose cage job measured the inode pin and then failed three other tests, each fixed after it (§8.4). No exhaustion shape ran on the build host: the probe refused `mmapin`
+there before running it, and the cage suite skipped as declared. The filter went from 83 to 86 instructions.
+
+| Id | What changed | Measured | Row or test |
+|---|---|---|---|
+| R4-1 | `landlock_create_ruleset`, `landlock_add_rule`, `landlock_restrict_self` denied by number, each asserted. A rule holds a reference to a cached inode, for the ruleset's life and with no descriptor open, while the run pays for the rule. Node and the program make none (traced over the hermetic launcher suite: 0 calls) | hermetic: without the launcher the version query answers, and a rule or restriction on no descriptor EBADF; under it, EPERM each. Shipped: the pinning run's ruleset EPERM | hermetic route keys; the inode-pin shape |
+| R4-1 | Host inodes pinned by mapping: a run maps one page of each file it can see and closes each; the inode and dentry stay. No filter closes it. CAGE-24 adds the inodes in use on the file system holding `/usr` at `INODE_PIN` (2 KiB) each, counted once for the host, and refuses a file system that reports no inode count (btrfs) or a failed statfs | after the host walked `/usr`, a run of 8 processes mapped 216,555 files (of the 220,474 it walked; the host walked 569,366, `/usr/local` with them); a drop of the inode and dentry caches during the hold left 290,153,088 B more slab than an idle run's, beyond each run's own (87 MB for the mappings): 1,340 B an inode. `/usr`'s file system: 1,096,751 of 18,690,560 inodes in use, a term of 2,143 MiB; CAGE-24's threshold on the runner 8,287 MiB (4 × (256 + 768) + 2,143 + 2,048), against MemTotal 15,700 MiB | `fixture-cage-inode-pin-judged`, `fixture-cage-host-memory-judged`; the inode-pin shape |
+| R4-1 | Recorded for `-3005`, not built: binding only the files Node needs, not `/usr`, closes the pin by construction | | |
+| R4-2 | The slab shape's verdict is a pure judge (`judgeFill`): a fired watchdog, too few samples, a run without its frame, a phase that kept nothing, or less than 100 MB uncharged a run fails it, beside the bound. A fired watchdog fails the splice shape too | hermetic, including a `slabfrag` that returns at once (its frame alone, or nothing); run 51950842212's lines pass it, the lowest shipped form 260 MB for one run | `fixture-cage-fill-judged`; the slab shape |
+| R4-3 | CAGE-23 and CAGE-24 take exactly one `MaxConnections=` and one `MemoryMax=` line (an indented one counts), and `MaxConnections` at least 1 | hermetic: a doubled line, an indented second line, and 0, each refused | `fixture-cage-one-setting-judged` |
+| R4-1 (change review) | CAGE-24 refuses what the inode term cannot count: a file system mounted below `/usr` but under `/usr/local`, a bound `/bin`, `/sbin` or `/lib*` that is not a link into `/usr` (`judgeUsrLayout`), a `/usr` file system not ext4 or with no inode in use. The inode-pin shape asserts each process's mappings were in place before the drop and held past it, the runs there at the read, and at least 512 B an inode mapped | hermetic | `fixture-cage-usr-layout-judged`, `fixture-cage-inode-pin-judged`; the inode-pin shape |
+| R4-4 | CAGE-24 refuses a host whose `net.core.wmem_max` or `wmem_default` (a new socket's start, not capped by `wmem_max`) is over 4 MiB, the value the uncharged figure was measured with, or unreadable. README: CAGE-24 compares with MemTotal, less than the memory installed, so a 6 GiB machine is refused; mapping splits at R3's measure (58.3 MB) | hermetic | `fixture-cage-socket-buffers-judged` |
+| R4-5 | README: a root process's signal limit comes from a service's `LimitSIGPENDING=`, `DefaultLimitSIGPENDING=` in `system.conf`, or the PAM limits of root's sessions; none may be under 15,872 | | |
+| R4-6 | The test runner makes a private directory for each run, points `TMPDIR`, `TEMP` and `TMP` at it, fails naming every entry the tests leave in it, and removes it (and on SIGINT or SIGTERM). Every test that left one now removes it at its process's exit or after its hook: the audit kits, the release fixtures' npm cache and tarballs, the release tree's scratch, the Python vectors, the teaching hostile CA, the runner's and the check's own caches; and 15 files that wrote under a fixed `/tmp` make their directories in the run's | before: one whole-suite run left 45 entries under the system's temporary directory; after: none, and the full check passes with the check on. npm's own compile cache is passed over by name and goes with the run's directory | `runner-run-leaves-nothing`; the runner's proof test |
+
+### 8.1 Operator rulings (fix round R4)
+
+- **Uncharged kernel memory on a shared kernel is a stated limit**, bounded by `UNCHARGED_PER_RUN` and CAGE-24's
+  refusal of a host too small for it. This accepts §7.2's slab residual and §6.2's mapping-tree nodes as stated, and
+  R4's inode pin with them.
+- **Truly hostile long-lived programs, the rest of `-3005`, run in their own small virtual machine.** That is
+  `-3005`'s design input, in the README's limits.
+
+### 8.2 Checks
+
+- **Filter.** An emulator run against an independent statement of the 86-instruction filter: 500,596 calls, 0
+  mismatches. Each by-number guard mutated once (27, R4's three with them), with ten others: 36 of 37 killed; the
+  `setxattrat` fallback survives there, as before. Hermetically (the module gate off), R4's three mutants: 3 of 3
+  killed, the unmutated suite green.
+- **Reviewed list:** 361 calls (R3's 364, less Landlock's three).
+- **Judges.** Each new term is pure with hermetic cases and a row; every cage row is red by assertion
+  (35 of 35, with R4's five), and the runner's rows with R4-6's (20 of 20), and the coverage gate passes.
+- **Build host.** No exhaustion shape ran here: the probe refused `mmapin` before running it, and the cage suite skipped as declared. Nothing of this session's was deleted in the shared `/tmp`; its own scratch folders are under its scratchpad, and the hygiene work's stream folders, made outside any checkout, were removed by path. The 27 `.clearseal-systemd-test-*` folders and 2 others found in the build user's home are from earlier or killed runs; none was deleted, and the systemd test already removes its own in an after-hook. The shared `/tmp` held 4,010 `clearseal-*` entries before the round's full check and 4,010 after it: the check added none (the leftovers are older, and the operator's to clear).
+
+### 8.3 Decision-needed
+
+- **CAGE-24's inode term.** `INODE_PIN` (2 KiB) is above the cost measured on CI's runner (1,340 B an inode),
+  and the term counts every inode in use on `/usr`'s file system, not only those a run can see, so it is generous
+  on a host with much else on that file system: on the runner it is 2,143 MiB, about 1.5 times the measured cost of every inode in use there. Both are the operator's to confirm.
+
+### 8.4 Adversarial pass and reduction pass (R4)
+
+**Change review** (a fresh read-only reviewer on the round's diff, its own read of the filter's 86 instructions and
+of the unit). No Critical, High or Medium. Five Lows, all introduced by this round's terms and all acted on:
+- the inode term counted only `/usr`'s file system, while the unit also binds `/bin`, `/sbin` and `/lib*`, and a
+  mount below `/usr` would be seen too: now refused (`judgeUsrLayout`);
+- statfs counts were taken from any file system type, though the cost was measured on ext4: now ext4 only;
+- zero inodes in use passed the term: now refused;
+- `net.core.wmem_default` sets a new socket's buffer whatever `wmem_max` says: now held to 4 MiB too;
+- the inode-pin shape could pass with the mappings released before the drop: each process now holds until the run's
+  end and reports when its mappings were in place, and the shape asserts against the drop and a floor of 512 B an
+  inode.
+Hardening, one done and two recorded: a sample count that is not a number now fails `judgeFill` (done); the
+one-line reader does not follow systemd's continuation lines or sections (recorded: the installed units are
+checked byte-equal to the shipped ones first, so the text it reads is the shipped text); `net.unix.max_dgram_qlen`,
+which shapes the small-datagram forms, is not read (recorded, 512 on the build host; a value to measure on CI before
+pinning it). Its other routes for pinning a cached object by reference (descriptors, `SCM_RIGHTS` in flight, a
+task's working directory, pidfds) are bounded by `LimitNOFILE=64` and `TasksMax=64`; fanotify, io_uring and inotify
+are refused. Every judge's arithmetic fails closed on NaN, Infinity and units outside K, M and G.
+
+**Found in the first CI run (51987730142), fixed:**
+- The files form, four runs at once, printed no frame: R3's verdict had passed that silently in two of its three
+  runs, and `judgeFill` failed it. Every run had pinned itself to CPU 0, so four shared one CPU and overran
+  `RuntimeMaxSec`. Each run now pins itself to the CPU it starts on.
+- The cage-off tests' `pty` and `fill` ops were refused by the probe's host-budget gate (R3's held commit, first on CI
+  here): the open units get neither the job's environment nor a cage. The job now plants `CI` and `GITHUB_ACTIONS` in
+  the service manager's environment beside the canary, and removes them after; the job-shape test pins both lines.
+- The elapsed-time detector read the inode shape's `held` as a time; it is `pinnedSlab`. The check this push skipped
+  locally would have caught it.
+
+**Reduction pass (diff): −6 net · 2 duplicates removed · 0 dead paths removed · 6 protected kept · 2 findings below**
+(a fresh subagent's read of the cage part of R4's diff; applied and checked by the hermetic files, the rows and the
+full check)
+- Removed: `FillKind` restated the probe request's union, now derived from it; the pinning-process count was written
+  four times, now once. `judgeFill` moved into `client.ts` (one file fewer, no new test-code control).
+- Declined: the pinning run's own Landlock call, which the brief asks for beside the route keys; a one-element
+  `INODE_PIN_TYPES`, whose line a stub uses as context. Kept as protected: the CI gate written in the suite, the
+  declared skips and the probe (the deletion baseline reads its own copy); the host-budget op list beside the probe's
+  dispatch; `onlySetting`, shared by two judges; both inode asserts (a hard link counts as two paths, so neither
+  implies the other); the walk-only branch's hold rule; the separate watchdog checks of each shape.
+- Findings: the README, the judge's comment and its message each state CAGE-24's refusals (the comment is a stub's
+  context); `node-compile-cache` is npm's, made in any temporary directory it is given, and only the runner's directory
+  removes it.
+
+## 9. Gates
+
+- R4: `node scripts/check.mjs`, 25 steps, each exited 0, at `4b17732`'s tree (capped, the cage suite and module gate off); the leak gate clean on `--tree` and `--history`; every cage deletion row red by assertion (35 of 35, with R4's five), the runner's rows (20 of 20, with R4-6's one), and the coverage gate passes. The first full check found the job-shape test pinning the old environment line, fixed before the push. The whole deletion set is CI's.
 - R3: `node scripts/check.mjs`, 25 steps, each exited 0, at the parked head's tree; the leak gate clean on `--tree`
   and `--history`; every cage deletion row red by assertion (30 of 30, with R3's one), at that tree.
 - R2: `node scripts/check.mjs`, 25 steps, each exited 0, at the parked head's tree; the leak gate clean on `--tree`

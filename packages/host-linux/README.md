@@ -187,8 +187,17 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     pending-signal limit (PID 1's) is under what `MaxConnections` runs may hold of the signals the kernel queues past
     a run's own limit, twice over (CAGE-23, below; an install for `-3001` needs at least 15,872, or unlimited), or the
     host's memory is under what `MaxConnections` runs may hold, each its `MemoryMax` and the most kernel memory a run
-    was measured to hold uncharged, with 2 GiB beside them (CAGE-24, below: 6 GiB for the shipped units; the
-    threshold is the operator's to confirm);
+    was measured to hold uncharged, with the inodes runs may pin by mapping (those in use on the file system holding
+    `/usr`, at 2 KiB each, counted once for the host) and 2 GiB beside them (CAGE-24, below: 6 GiB and the inode
+    term for the shipped units, 8,287 MiB on CI's runner, whose MemTotal is 15,700 MiB), or that file system reports no inode count (as
+    btrfs does) or none in use, cannot be read, or is not ext4 (the type the cost was measured on), or a file system
+    is mounted below `/usr` (but under `/usr/local`, which the unit hides), or `/bin`, `/sbin`, `/lib`, `/lib32` or
+    `/lib64` is there and not a link into `/usr` (each case a run sees inodes the term does not count), or its
+    `net.core.wmem_max` or `wmem_default` is over 4 MiB or cannot be read (CAGE-24: the uncharged figure was measured
+    at 4 MiB, and a run's socket buffers, with what it may hold uncharged in them, grow with them),
+    or a unit has no `MaxConnections=` or `MemoryMax=` line, or two (systemd takes the last), or `MaxConnections` is
+    0. CAGE-24 compares with `MemTotal`, which is less than the memory installed (the kernel keeps some before
+    counting): a machine sold with 6 GiB is refused;
   - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
     the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
@@ -266,6 +275,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     | Owner records of open files, kept through a mapping after the descriptor closes | `fcntl` `F_SETOWN`, `F_SETOWN_EX`, `F_SETSIG`, `F_NOTIFY`; `ioctl` `FIOSETOWN`, `SIOCSPGRP`, and `FIOASYNC` with them (its own allocation is charged) (EPERM) | 400,000 owned, mapped, closed opens: 38.6 MB uncharged, 0.230 of the charge | none owned; 0.104, the mappings' own residual (below) |
     | Pages of the host's page cache moved by reference into a socket the run never reads, which stay charged to whoever read them first and cannot be reclaimed while held | `splice`, `tee`, `vmsplice`, `sendfile` (EPERM) | 256 MiB of cached files: after the page cache was dropped during the hold, 265 MB more stayed than after an idle run's, while the run was charged 46 MB in all (1.8 MB of it file pages). 1 GiB: 163 to 430 MB more stayed over three runs; one was charged to its limit (218 MB of file pages it read in itself) and killed. So the route is partly charged: pages already cached are not | none moved (EPERM); the drop left the cache as an idle run's (at most 2.4 MB over it) |
     | System V messages, semaphores and shared memory: messages in seven caches, each freed but one in every slab page, the cheapest form of the slab residual below | `msgget`, `msgsnd`, `semget`, `shmget` (EPERM) | one run: 826 MB uncharged for 233 MB charged; four at once: 2,789 MB | none sent (EPERM). This is hardening, not a closure: the residual's other forms stay (below) |
+    | Landlock rulesets: a rule holds a reference to an inode the host has cached, for the ruleset's life and with no descriptor open, while the run pays only for the rule (fix round R4) | `landlock_create_ruleset`, `landlock_add_rule`, `landlock_restrict_self` (EPERM) | not measured in the cage job: the inode-pin row below measures the same objects held by mapping | ruleset refused (the inode-pin measure asserts EPERM) |
     | File-system encryption keys, kept on the host's super block after the run | `ioctl` `FS_IOC_ADD_ENCRYPTION_KEY` (EPERM) | not measured: it needs a file system with the feature, and the test runs only on CI's runners (its code may ask for a module) | EPERM |
 
     During every hold, a seccomp filter outside the runs still installed, and during the AIO one an outside
@@ -327,23 +337,37 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
 
       Counting the samples after the runs had gone too, four combined runs read 2,385 MB: memory the host still holds
       while the kernel frees it late, when the slots are free again. Mapping splits alone, the form R2 stated, held
-      31.7 to 39.9 MB by R2's measure (the greatest rise less the greatest charge), and 58.3 MB by this one. Each run's memory came back when
+      58.3 MB by this measure. Each run's memory came back when
       it ended (SUnreclaim within 12 MB of its start, 4 s after). The figures depend on the host: a run's socket
       buffers are as large as the host's `net.core.wmem_max` lets them be (4 MiB on the runner; each kept socket had
-      8 MiB), and CAGE-24 does not read it. The combined run filled until its 7 s ran out: these are the worst of the
+      8 MiB), and CAGE-24 refuses a host where it is larger (fix round R4). The combined run filled until its 7 s ran out: these are the worst of the
       forms driven in that time, not a ceiling. The job asserts each form at most 768 MiB a run (`UNCHARGED_PER_RUN`,
       the worst measured rounded up), and that each measurement counted samples. The client refuses a host whose
-      `MemTotal` is under `MaxConnections` × (`MemoryMax` + 768 MiB) + 2 GiB: 6 GiB for the shipped units (CAGE-24).
-      Both figures are the operator's to confirm.
-  - **Uncharged kernel memory is bounded only by these measured figures and the host check.** A shared kernel cannot
-    bound it exactly: the figures are the forms measured, in a run's 10 s, on one runner's kernel and settings. For
-    `-3005`'s long-lived hostile child, with no 10 s limit, the bound needs its own design, a separate kernel (a
-    virtual machine) or a dedicated host. That is recorded for `-3005`.
-  - **A root service's own signal limit (install requirement for `-3001`).** The kernel compares the host root
-    user's shared count of queued signals with each caller's own limit, not PID 1's. A root service with a
-    `LimitSIGPENDING` of its own under CAGE-23's 15,872 can still be refused while runs hold their residual
-    (measured: during a run's hold, a root call under a limit of 201 got EAGAIN). No uid-0 service may set one
-    under it.
+      `MemTotal` is under `MaxConnections` × (`MemoryMax` + 768 MiB) + the inode term below + 2 GiB (CAGE-24).
+    - *Host inodes pinned by reference (fix round R4).* A mapping keeps its file's inode and dentry for as long as it
+      lasts, with the descriptor closed. The host had them cached already, charged to whoever read them first, and
+      the run pays only for the mapping. No filter closes it: `open`, `mmap` and `close` are every program's own. A
+      Landlock rule held them the same way with no mapping at all; the launcher denies Landlock (the table above).
+      The pin is the host's, not a run's: an inode pins once however many runs map it, so it is bounded by what a run
+      can see, `/usr` less `/usr/local`. Measured through the shipped unit after the host walked `/usr`: a run mapped
+      one page of each of 216,555 files (in 8 processes, of the 220,474 it walked; the host walked 569,366, `/usr/local` with them) and closed each, and a drop of the inode and dentry caches during its
+      hold left 290 MB more slab than an idle run's, beyond what each run was charged: 1,340 B an inode. The
+      file system holding `/usr` on the runner has 1,096,751 inodes in use, a term of 2,143 MiB. The client counts them at 2 KiB each
+      (`INODE_PIN`), once for the host, and refuses a file system it cannot count that way (above); the job asserts
+      the measured cost under it, and that the mappings were in place before the drop and held past it. Binding only the files Node needs, not `/usr`, would close this by construction; that
+      is recorded for `-3005`.
+  - **Uncharged kernel memory on a shared kernel is a stated limit (operator ruling, fix round R4).** A shared kernel
+    cannot bound it exactly: the figures are the forms measured, in a run's 10 s, on one runner's kernel and settings.
+    It is bounded by `UNCHARGED_PER_RUN`, the inode term and CAGE-24's refusal of a host too small for them. A truly
+    hostile long-lived program, the rest of `-3005` with no 10 s limit, runs in its own small virtual machine
+    (operator ruling, fix round R4): that is `-3005`'s design input.
+  - **A root process's own signal limit (install requirement for `-3001`).** The kernel compares the host root
+    user's shared count of queued signals with each caller's own limit, not PID 1's. A root process whose limit is
+    under CAGE-23's 15,872 can still be refused while runs hold their residual (measured: during a run's hold, a root
+    call under a limit of 201 got EAGAIN). Three settings give a root process that limit, and none may set it under
+    15,872: a service's own `LimitSIGPENDING=`; `DefaultLimitSIGPENDING=` in the service manager's `system.conf` (or
+    a drop-in), which every service without its own takes; and the PAM limits (`sigpending` in
+    `/etc/security/limits.conf` or `limits.d`) for root's login sessions.
   - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
     its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice
     with its own limits is a sizing question for `-3001` and `-3005`.
