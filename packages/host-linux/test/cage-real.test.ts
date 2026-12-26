@@ -545,7 +545,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
      *  memory.current (bytes) at its greatest, over the instances of `prefixes`. Fix round R3 (R3-4): `uncharged` is
      *  the greatest, over the samples, of one sample's SUnreclaim rise less the unreclaimable slab charged to the runs
      *  at that sample (bytes), and `unchargedSlab` the same for all slab (SUnreclaim and SReclaimable, against the runs'
-     *  slab charge); `availMin` is MemAvailable's least (kB). */
+     *  slab charge). A sample counts toward those two only while every run seen so far is there to read: once a run's
+     *  processes are gone its charge reads 0 while the kernel frees its slab pages late. `availMin` is MemAvailable's
+     *  least (kB). */
     const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number; uncharged: number; unchargedSlab: number; availMin: number }> => {
       const free0 = meminfo("MemFree");
       const sun0 = meminfo("SUnreclaim");
@@ -553,6 +555,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const avail0 = meminfo("MemAvailable");
       const vm0 = meminfo("VmallocUsed");
       const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0, uncharged: 0, unchargedSlab: 0, availMin: avail0 };
+      let runs = 0;
       const take = (): void => {
         m.memFreeFall = Math.max(m.memFreeFall, free0 - meminfo("MemFree"));
         const sun = meminfo("SUnreclaim");
@@ -578,6 +581,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         }
         m.charged = Math.max(m.charged, sum);
         m.slabCharged = Math.max(m.slabCharged, slab);
+        runs = Math.max(runs, groups.size);
+        if (groups.size === 0 || groups.size < runs) return;
         m.uncharged = Math.max(m.uncharged, (sun - sun0) * 1024 - slab);
         m.unchargedSlab = Math.max(m.unchargedSlab, (sun - sun0 + srec - srec0) * 1024 - slabAll);
       };

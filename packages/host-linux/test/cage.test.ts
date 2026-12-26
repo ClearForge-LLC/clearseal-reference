@@ -398,15 +398,15 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     const socket = readFileSync(UNITS[0]?.shipped ?? "", "utf8");
     const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8");
     assert.match(service, /^MemoryMax=256M$/m, "the shipped service's MemoryMax");
-    // 4 runs of 256 MiB and 512 MiB uncharged, and 2 GiB: 5 GiB.
+    // 4 runs of 256 MiB and 768 MiB uncharged, and 2 GiB: 6 GiB.
     const need = 4 * (256 * 2 ** 20 + UNCHARGED_PER_RUN) + HOST_MARGIN;
-    assert.equal(need, 5 * 2 ** 30);
+    assert.equal(need, 6 * 2 ** 30);
     const mem = (kb: number): string => `MemTotal:       ${String(kb)} kB\nMemFree:        1000 kB\nMemAvailable:   1000 kB\n`;
     for (const kb of [need / 1024, need / 1024 + 1, 16366600]) assert.deepEqual(judgeHostMemory(mem(kb), socket, service), [], String(kb));
-    for (const kb of [need / 1024 - 1, 4 * 2 ** 20, 0]) assert.match(judgeHostMemory(mem(kb), socket, service).join(), /the host's memory \(MemTotal \d+ MiB\) is under the 5120 MiB that 4 runs at once may hold/, String(kb));
+    for (const kb of [need / 1024 - 1, 4 * 2 ** 20, 0]) assert.match(judgeHostMemory(mem(kb), socket, service).join(), /the host's memory \(MemTotal \d+ MiB\) is under the 6144 MiB that 4 runs at once may hold/, String(kb));
     // More runs or a larger MemoryMax need more.
-    assert.match(judgeHostMemory(mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=8"), service).join(), /under the 8192 MiB that 8 runs/);
-    assert.match(judgeHostMemory(mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=1G")).join(), /under the 8192 MiB that 4 runs/);
+    assert.match(judgeHostMemory(mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=8"), service).join(), /under the 10240 MiB that 8 runs/);
+    assert.match(judgeHostMemory(mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=1G")).join(), /under the 9216 MiB that 4 runs/);
     for (const [m, so, se] of [["absent", socket, service], ["", socket, service], [mem(need / 1024), socket.replace(/^MaxConnections=.*$/m, ""), service], [mem(need / 1024), socket, service.replace(/^MemoryMax=.*$/m, "MemoryMax=infinity")]] as const) assert.match(judgeHostMemory(m, so, se).join(), /MemTotal, or the units' MaxConnections or MemoryMax, could not be read/);
   });
 

@@ -88,11 +88,11 @@ export const LAUNCHER_SOURCE = fileURLToPath(new URL("../../cage/launcher.c", im
 export const SIGNALS_PER_RUN = 28 * 64 + 2 * 64 + 64;
 export const SIGNAL_MARGIN = 2;
 /** Fix round R3, CAGE-24: the most kernel memory one run holds that is not charged to it, in bytes. A run that fills a
- *  slab cache and frees all but one object in each page is refunded the rest while the pages stay: CI's runner
- *  measured 421 MB for one run of AF_UNIX datagrams, the worst of the forms the launcher leaves (1,554 MB for four at
- *  once), which the cage job asserts no run exceeds. Rounded up to 512 MiB. HOST_MARGIN is what the host keeps beside
- *  MaxConnections runs of MemoryMax and that. Both are the operator's to confirm. */
-export const UNCHARGED_PER_RUN = 512 * 2 ** 20;
+ *  slab cache and frees all but one object in each page is refunded the rest while the pages stay. The worst of the
+ *  forms the launcher leaves, measured on CI's runner (the README's table), rounded up; the cage job asserts no run
+ *  exceeds it. HOST_MARGIN is what the host keeps beside MaxConnections runs of MemoryMax and that. Both are the
+ *  operator's to confirm. */
+export const UNCHARGED_PER_RUN = 768 * 2 ** 20;
 export const HOST_MARGIN = 2 * 2 ** 30;
 /** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
  *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
