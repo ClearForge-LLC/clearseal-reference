@@ -189,13 +189,15 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     host's memory is under what `MaxConnections` runs may hold, each its `MemoryMax` and the most kernel memory a run
     was shown to hold uncharged (1.5 GiB, a measured floor), with the inodes and dentries runs may pin by mapping
     (every inode in use on every mounted ext4 file system at 2 KiB, since they share one inode cache, and every inode
-    in use on the file system holding `/usr` at 4 KiB, a dentry's page; counted once for the host) and 2 GiB beside
+    in use on the file system holding `/usr` at the dentry cache's slab size, 4 KiB with up to 15 possible CPUs;
+    counted once for the host) and 2 GiB beside
     them (CAGE-24, below: 9 GiB and the inode terms for the shipped units, ⟦need⟧ MiB on CI's runner, whose MemTotal
     is 15,983 MiB), or the file system holding `/usr` reports no inode count (as btrfs does) or none in use, cannot be
     read, or is not ext4 (the type the cost was measured on), or an ext4 file system's count cannot be read, or `/usr`
     is not a directory, or a file system is mounted below `/usr` (but under `/usr/local`, which the unit hides), or
     `/bin`, `/sbin`, `/lib`, `/lib32` or `/lib64` is there and does not end, however many links on, inside `/usr` on
-    its device (each case a run sees inodes the term does not count; the mount table and `statfs` are the node's own
+    its device and outside `/usr/local`, or the kernel command line sets the slab order, its object count or slab
+    debugging (each case a run sees inodes the term does not count; the mount table and `statfs` are the node's own
     mount namespace's), or its
     `net.core.wmem_max` or `wmem_default` is over 4 MiB or cannot be read (CAGE-24: the uncharged figure was measured
     at 4 MiB, and a run's socket buffers, with what it may hold uncharged in them, grow with them),
@@ -374,7 +376,13 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       pinned inode keeps its page (about 32 KiB of inodes and a 4 KiB dentry page). Shown elsewhere: 1,233 MB held
       for 99 MB charged, over 59,105 files. The preconditions are `/usr` on another file system from many other files,
       a large host walk during the run, and `/usr` not yet cached. CAGE-24 now counts every inode in use on every
-      mounted ext4 file system at 2 KiB, and every inode in use on `/usr`'s at 4 KiB for its dentry's page; the job
+      mounted ext4 file system at 2 KiB, and every inode in use on `/usr`'s at the dentry cache's slab size for its
+      dentry's slab (a page on the runner; SLUB raises it with the host's possible CPUs, to 8 KiB from 16 of them, so
+      CAGE-24 computes it as SLUB does and refuses a kernel command line that sets the slab order, its object count or
+      slab debugging; the job checks the computed size against the cache's own, which only root reads). It counts
+      what the node's own mount namespace shows, when the run starts: an ext4 file system mounted only in another
+      namespace (a container runtime's, a service's private mounts, a detached mount still in use), or mounted after
+      the check, shares the cache and is not counted; the node runs in the host's mount namespace. The job
       drives the shape on a loop ext4 of ⟦loopfiles⟧ files walked on every CPU beside a run paced through 20,000 of
       `/usr`'s, and asserts the held slab, ⟦paced⟧, within the terms. So the inode pin's bound depends on the host's
       other file systems. A hard link is one more name, and one more dentry, for an inode: the dentry term counts

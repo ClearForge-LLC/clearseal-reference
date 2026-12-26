@@ -953,33 +953,39 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.ok(most > after.cached - idle.cached + 64 * 1024, `without the launcher the drop left more page cache than shipped: ${String(most)} kB over idle's`);
     });
 
+    /** One inode-pin measure (fix rounds R4 and R5): `host` starts the host's side and resolves to its lines; then the
+     *  run, and DROP_AT into it a drop of the inode and dentry caches, after which the host's slab, the run's own slab
+     *  (memory.stat) and its processes are read while it holds. */
+    type PinMeasure = { slab: number; own: number; pids: number; dropAt: number; least: number; host: Record<string, unknown>[]; out: Record<string, unknown>[]; fired: boolean };
+    const pinMeasure = async (req: Record<string, unknown>, dropAtMs: number, host: () => Promise<string>): Promise<PinMeasure> => {
+      const hostOut = host();
+      let slab = -1, own = -1, pids = 0, dropAt = 0;
+      const w = await watched(() => kernelSampled(["clearseal-cage"], async () => {
+        const p = said(shipped, req);
+        await sleep(dropAtMs);
+        dropAt = Date.now();
+        asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
+        await sleep(300);
+        slab = (meminfo("SReclaimable") + meminfo("SUnreclaim")) * 1024;
+        own = 0;
+        pids = instancePids("clearseal-cage").length;
+        for (const pid of instancePids("clearseal-cage")) {
+          try { own = Math.max(own, Number(/^slab (\d+)$/m.exec(readFileSync(`${cgroupOf(pid)}/memory.stat`, "utf8"))?.[1] ?? 0)); } catch { /* gone */ }
+        }
+        return p;
+      }));
+      const hostLines = (await hostOut).split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
+      return { slab, own, pids, dropAt, least: w.value.availMin, host: hostLines, out: lines(w.value.value), fired: w.fired };
+    };
+
     void it("fix round R4: host inodes a run pins by mapping, through the shipped unit: after the host walks /usr, the slab a drop of the inode and dentry caches during the hold leaves, against an idle run's and less each run's own, is at most INODE_PIN an inode mapped and within CAGE-24's term; Landlock refused", { skip: PREPARED }, async (t) => {
       // RuntimeMaxSec=10, and the program waits 9 s for the probe: 5 s to walk and map, 3 s held, the drop inside.
       const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800, PROCS = 8;
       const st = statfsSync("/usr");
       const inUse = st.files - st.ffree;
-      const parse = (text: string): Record<string, unknown>[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
-      const measure = async (procs: number): Promise<{ slab: number; own: number; pids: number; dropAt: number; least: number; host: Record<string, unknown>[]; out: Record<string, unknown>[]; fired: boolean }> => {
-        // The host walks /usr first, so the inodes and dentries the run reaches are cached already, charged to the
-        // runner's own cgroup; the idle run's drop empties the caches, so each measure walks again.
-        const host = parse(spawnSync(PROBE, ["mmapin", "0", "60000", "0"], { encoding: "utf8", timeout: 90_000 }).stdout);
-        let slab = -1, own = -1, pids = 0, dropAt = 0;
-        const w = await watched(() => kernelSampled(["clearseal-cage"], async () => {
-          const p = said(shipped, { op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS });
-          await sleep(DROP_AT);
-          dropAt = Date.now();
-          asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
-          await sleep(300);
-          slab = (meminfo("SReclaimable") + meminfo("SUnreclaim")) * 1024;
-          own = 0;
-          pids = instancePids("clearseal-cage").length;
-          for (const pid of instancePids("clearseal-cage")) {
-            try { own = Math.max(own, Number(/^slab (\d+)$/m.exec(readFileSync(`${cgroupOf(pid)}/memory.stat`, "utf8"))?.[1] ?? 0)); } catch { /* gone */ }
-          }
-          return p;
-        }));
-        return { slab, own, pids, dropAt, least: w.value.availMin, host, out: lines(w.value.value), fired: w.fired };
-      };
+      // The host walks /usr first, so the inodes and dentries the run reaches are cached already, charged to the
+      // runner's own cgroup; the idle run's drop empties the caches, so each measure walks again.
+      const measure = (procs: number): Promise<PinMeasure> => pinMeasure({ op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS }, DROP_AT, () => Promise.resolve(spawnSync(PROBE, ["mmapin", "0", "60000", "0"], { encoding: "utf8", timeout: 90_000 }).stdout));
       const idle = await measure(0);
       await sleep(1500);
       const pin = await measure(PROCS);
@@ -1032,34 +1038,16 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         const term = pinTerm(inodes);
         // The dentry slab size CAGE-24 computes is at least the cache's own, which only root reads (fix round R5).
         const slabOrder = Number(asRoot(["/usr/bin/cat", "/sys/kernel/slab/dentry/order"]).trim());
-        const parse = (text: string): Record<string, unknown>[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
-        const measure = async (procs: number): Promise<{ slab: number; own: number; pids: number; dropAt: number; least: number; host: Record<string, unknown>[]; out: Record<string, unknown>[]; fired: boolean }> => {
-          // Cold: the drop empties both caches, so the run's walk and the walkers' allocate as they go.
+        // Cold: the drop empties both caches, so the run's walk and the walkers' allocate as they go.
+        const measure = (procs: number): Promise<PinMeasure> => pinMeasure({ op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS, paceUs: RUN_PACE_US, maxFiles: FILES }, DROP_AT, () => {
           asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
-          const walkers = Array.from({ length: WALKERS }, (_, w) => new Promise<string>((done) => {
+          return Promise.all(Array.from({ length: WALKERS }, (_, w) => new Promise<string>((done) => {
             const c = spawn("/usr/bin/taskset", ["-c", String(w), PROBE, "mmapin", "0", "60000", "0", String(WALKER_PACE_US), "0", join(mnt, String(w))], { stdio: ["ignore", "pipe", "ignore"] });
             let out = "";
             c.stdout.on("data", (b: Buffer) => { out += b.toString(); });
             c.on("close", () => { done(out); });
-          }));
-          let slab = -1, own = -1, pids = 0, dropAt = 0;
-          const w = await watched(() => kernelSampled(["clearseal-cage"], async () => {
-            const p = said(shipped, { op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS, paceUs: RUN_PACE_US, maxFiles: FILES });
-            await sleep(DROP_AT);
-            dropAt = Date.now();
-            asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
-            await sleep(300);
-            slab = (meminfo("SReclaimable") + meminfo("SUnreclaim")) * 1024;
-            own = 0;
-            pids = instancePids("clearseal-cage").length;
-            for (const pid of instancePids("clearseal-cage")) {
-              try { own = Math.max(own, Number(/^slab (\d+)$/m.exec(readFileSync(`${cgroupOf(pid)}/memory.stat`, "utf8"))?.[1] ?? 0)); } catch { /* gone */ }
-            }
-            return p;
-          }));
-          const host = (await Promise.all(walkers)).flatMap(parse);
-          return { slab, own, pids, dropAt, least: w.value.availMin, host, out: lines(w.value.value), fired: w.fired };
-        };
+          }))).then((outs) => outs.join(""));
+        });
         const idle = await measure(0);
         await sleep(1500);
         const pin = await measure(PROCS);
