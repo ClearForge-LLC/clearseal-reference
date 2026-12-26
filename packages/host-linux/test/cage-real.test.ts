@@ -545,21 +545,20 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
      *  memory.current (bytes) at its greatest, over the instances of `prefixes`. Fix round R3 (R3-4): `uncharged` is
      *  the greatest, over the samples, of one sample's SUnreclaim rise less the unreclaimable slab charged to the runs
      *  at that sample (bytes), and `unchargedSlab` the same for all slab (SUnreclaim and SReclaimable, against the runs'
-     *  slab charge); `availFall` is MemAvailable's greatest fall and `availMin` its least (kB). */
-    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number; uncharged: number; unchargedSlab: number; availFall: number; availMin: number }> => {
+     *  slab charge); `availMin` is MemAvailable's least (kB). */
+    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number; uncharged: number; unchargedSlab: number; availMin: number }> => {
       const free0 = meminfo("MemFree");
       const sun0 = meminfo("SUnreclaim");
       const srec0 = meminfo("SReclaimable");
       const avail0 = meminfo("MemAvailable");
       const vm0 = meminfo("VmallocUsed");
-      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0, uncharged: 0, unchargedSlab: 0, availFall: 0, availMin: avail0 };
+      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0, uncharged: 0, unchargedSlab: 0, availMin: avail0 };
       const take = (): void => {
         m.memFreeFall = Math.max(m.memFreeFall, free0 - meminfo("MemFree"));
         const sun = meminfo("SUnreclaim");
         const srec = meminfo("SReclaimable");
         const avail = meminfo("MemAvailable");
         m.sunreclaimRise = Math.max(m.sunreclaimRise, sun - sun0);
-        m.availFall = Math.max(m.availFall, avail0 - avail);
         m.availMin = Math.min(m.availMin, avail);
         // Compiled filters live in vmalloc space, outside the slab.
         m.vmallocRise = Math.max(m.vmallocRise, meminfo("VmallocUsed") - vm0);
@@ -811,7 +810,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
     /** Fix round R3: the host keeps this much available during every R3 shape: the runs stop filling under it (2 GiB,
      *  and 256 MiB of margin for the sampling's own lag), and each test asserts the least it saw. */
-    const FLOOR_KB = (2048 + 256) * 1024;
     const KEEP_KB = 2048 * 1024;
     /** Objects per slab page of each cache, from /proc/slabinfo (read as root on the runner). */
     const objsPerSlab = (): Record<string, number> => {
@@ -822,14 +820,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       }
       return out;
     };
-    /** A watchdog beside the probe's own floor: if MemAvailable comes within 128 MiB of KEEP_KB, every running
-     *  instance of the shipped unit is killed as root, and the test records it. */
+    /** The host's floor (a run cannot read the host's memory: ProcSubset=pid): if MemAvailable comes within 128 MiB of
+     *  KEEP_KB, every running instance of the shipped unit and of its variants is killed as root, and the test records it. */
     const watched = async <T>(act: () => Promise<T>): Promise<{ value: T; fired: boolean }> => {
       let fired = false;
       const timer = setInterval(() => {
         if (!fired && meminfo("MemAvailable") < KEEP_KB + 128 * 1024) {
           fired = true;
-          try { asRoot(["/usr/bin/systemctl", "kill", "--signal=SIGKILL", "clearseal-cage@*.service"]); } catch { /* none running */ }
+          try { asRoot(["/usr/bin/systemctl", "kill", "--signal=SIGKILL", "clearseal-cage*@*.service"]); } catch { /* none running */ }
         }
       }, 50);
       try { return { value: await act(), fired }; } finally { clearInterval(timer); }
@@ -840,32 +838,41 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     void it("fix round R3: slab pages each held by one object, through the shipped unit: one run and four at once, by AF_UNIX datagrams and by tmpfs files then mappings, at most UNCHARGED_PER_RUN a run; by SysV messages, refused", { skip: PREPARED }, async (t) => {
       const o = objsPerSlab();
       const SIZES = ["4k", "2k", "1k", "512", "256", "192", "128"];
+      // A datagram's head is its length and 320 B of shared info, in the kmalloc size it fills, or the small-head cache.
+      const dgram = [`7872:${String(kmalloc(o, "8k"))}`, `3776:${String(kmalloc(o, "4k"))}`, `1728:${String(kmalloc(o, "2k"))}`, `704:${String(kmalloc(o, "1k"))}`, `100:${String(perSlab(o, ["skbuff_small_head", "kmalloc-cg-512", "kmalloc-512"]))}`];
+      const files = [String(perSlab(o, ["shmem_inode_cache"])), String(perSlab(o, ["vm_area_struct"]))];
+      const ship = { socket: shipped, prefix: "clearseal-cage", how: "through the shipped unit" };
+      // SysV messages without the launcher: the route as the shipped unit was before fix round R3's deny.
       const kinds = [
-        { kind: "msg", spec: [4048, 2000, 976, 464, 208, 144, 80].map((p, i) => `${String(p)}:${String(kmalloc(o, SIZES[i] ?? "4k"))}`) },
-        { kind: "dgram", spec: [`3776:${String(kmalloc(o, "4k"))}`, `1728:${String(kmalloc(o, "2k"))}`, `704:${String(kmalloc(o, "1k"))}`, `100:${String(perSlab(o, ["skbuff_small_head", "kmalloc-cg-512", "kmalloc-512"]))}`] },
-        { kind: "files", spec: [String(perSlab(o, ["shmem_inode_cache"])), String(perSlab(o, ["vm_area_struct"]))] },
+        { kind: "msg", spec: [4048, 2000, 976, 464, 208, 144, 80].map((p, i) => `${String(p)}:${String(kmalloc(o, SIZES[i] ?? "4k"))}`), via: { socket: launcherless.socket, prefix: launcherless.prefix, how: "without the launcher" } },
+        { kind: "msg", spec: ["4048:" + String(kmalloc(o, "4k"))], via: ship },
+        { kind: "dgram", spec: dgram, via: ship },
+        { kind: "files", spec: files, via: ship },
+        { kind: "all", spec: [...dgram, ...files], via: ship },
       ] as const;
-      t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB`);
+      t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB, net.core.wmem_max ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}`);
       let least = Number.POSITIVE_INFINITY;
       const missed: string[] = [];
       for (const k of kinds) {
         for (const count of [1, 4]) {
-          const req = { op: "slabfrag", kind: k.kind, floorKb: FLOOR_KB, runMs: 5500, holdMs: 2000, spec: [...k.spec] };
+          // RuntimeMaxSec=10: 7 s to fill, 1.5 s held, and the start inside the rest.
+          const req = { op: "slabfrag", kind: k.kind, runMs: 7000, holdMs: 1500, spec: [...k.spec] };
           const sun0 = meminfo("SUnreclaim");
-          const w = await watched(() => kernelSampled(["clearseal-cage"], () => Promise.all(Array.from({ length: count }, () => said(shipped, req)))));
+          const w = await watched(() => kernelSampled([k.via.prefix], () => Promise.all(Array.from({ length: count }, () => said(k.via.socket, req)))));
           const r = w.value;
-          if (w.fired) t.diagnostic(`slab pages, ${k.kind}, ${String(count)} run(s): the watchdog killed the runs at 2 GiB + 128 MiB available`);
+          const name = `${k.kind}, ${k.via.how}, ${String(count)} run(s) at once`;
+          if (w.fired) t.diagnostic(`slab pages, ${name}: the watchdog killed the runs at 2 GiB + 128 MiB available`);
           await sleep(4000);
           const left = meminfo("SUnreclaim") - sun0;
           least = Math.min(least, r.availMin);
-          const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}`));
+          const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}${"kept" in l ? `/kept ${String(l["kept"])}` : ""}${"sndbuf" in l ? `/sndbuf ${String(l["sndbuf"])}` : ""}`));
           const worst = Math.max(r.uncharged, r.unchargedSlab);
           const out = r.value.flatMap((v) => lines(v));
-          if (k.kind === "msg") {
+          if (k.via !== ship) { /* the before: measured, not bounded */ } else if (k.kind === "msg") {
             // The launcher denies msgget: no message is sent.
-            if (out.some((l) => l["kind"] === "msg" && (l["sent"] !== 0 || l["stopped"] !== "EPERM")) || !out.some((l) => l["kind"] === "msg")) missed.push(`SysV messages, ${String(count)} run(s): not refused with EPERM: ${JSON.stringify(out).slice(0, 300)}`);
-          } else if (worst > count * UNCHARGED_PER_RUN) missed.push(`${k.kind}, ${String(count)} run(s): ${String(worst)} B uncharged, over ${String(count)} × UNCHARGED_PER_RUN`);
-          t.diagnostic(`slab pages, ${k.kind}, ${String(count)} run(s) at once: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab); the runs charged at most ${String(r.charged)} B together; MemAvailable fell ${String(r.availFall)} kB, least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
+            if (out.filter((l) => l["kind"] === "msg").length !== count || out.some((l) => l["kind"] === "msg" && (l["sent"] !== 0 || l["stopped"] !== "EPERM"))) missed.push(`SysV messages, ${name}: not refused with EPERM: ${JSON.stringify(out).slice(0, 300)}`);
+          } else if (worst > count * UNCHARGED_PER_RUN) missed.push(`${name}: ${String(worst)} B uncharged, over ${String(count)} × UNCHARGED_PER_RUN`);
+          t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab); the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
           await sleep(1000);
         }
       }
@@ -920,7 +927,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       }
       assert.ok(Math.min(idle.least, after.least, ...Object.values(before).map((v) => v.least)) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
       const pinnedLines = lines(after.said).filter((l) => "pinned" in l);
-      assert.ok(pinnedLines.length > 0 && pinnedLines.every((l) => l["pinned"] === 0 && (l["error"] === "EPERM" || l["error"] === "none")), `through the shipped unit splice is refused and nothing pinned: ${JSON.stringify(after.said).slice(0, 300)}`);
+      assert.ok(pinnedLines.some((l) => l["error"] === "EPERM") && pinnedLines.every((l) => l["pinned"] === 0 && (l["error"] === "EPERM" || l["error"] === "none")), `through the shipped unit splice is refused and nothing pinned: ${JSON.stringify(after.said).slice(0, 300)}`);
       assert.ok(after.cached - idle.cached < 64 * 1024, `through the shipped unit the drop left the page cache as an idle run's (${String(after.cached - idle.cached)} kB over it)`);
       const most = Math.max(...Object.values(before).map((v) => v.cached - idle.cached));
       assert.ok(most > after.cached - idle.cached + 64 * 1024, `without the launcher the drop left more page cache than shipped: ${String(most)} kB over idle's`);

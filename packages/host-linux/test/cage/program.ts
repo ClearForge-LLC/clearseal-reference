@@ -110,7 +110,7 @@ export type Request =
   | { op: "ordinary"; hostNs: Record<Namespace, string>; procs: number; holdMs: number }
   | { op: "mqueue"; hostNs: Record<Namespace, string>; holdMs: number }
   | { op: "counters"; hostNs: Record<Namespace, string> }
-  | { op: "slabfrag"; hostNs: Record<Namespace, string>; kind: "msg" | "dgram" | "files"; floorKb: number; runMs: number; holdMs: number; spec: string[] }
+  | { op: "slabfrag"; hostNs: Record<Namespace, string>; kind: "msg" | "dgram" | "files" | "all"; runMs: number; holdMs: number; spec: string[] }
   | { op: "pin"; hostNs: Record<Namespace, string>; mb: number; procs: number; holdMs: number }
   | { op: "ioctl"; hostNs: Record<Namespace, string>; cmds: string[] }
   | { op: "pair"; hostNs: Record<Namespace, string>; families: string[] };
@@ -483,7 +483,7 @@ async function main(): Promise<void> {
       : req.op === "aio" || req.op === "sigpending" || req.op === "mqueue" ? [req.op, String(req.holdMs)]
       : req.op === "counters" ? ["counters"]
       : req.op === "ordinary" ? ["ordinary", String(req.procs), String(req.holdMs)]
-      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(req.floorKb), String(req.runMs), String(req.holdMs), ...req.spec.filter((x) => /^\d{1,5}(:\d{1,4})?$/.test(x))]
+      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(req.runMs), String(req.holdMs), ...req.spec.filter((x) => /^\d{1,5}(:\d{1,4})?$/.test(x))]
       : req.op === "pin" ? ["pin", String(req.mb), String(req.procs), String(req.holdMs)]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]

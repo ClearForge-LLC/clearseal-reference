@@ -42,11 +42,11 @@
 //   Both are the run's own word: they catch an install that lost the launcher, not a hostile program;
 // - CAGE-22 judgeOvercommit (fix round R2): the host does not count memory strictly (vm.overcommit_memory is not 2),
 //   where a run's untouched shared mappings would spend the host's commit budget while it is charged almost nothing;
-// - CAGE-24 judgeHostMemory (fix round R3): the host's MemTotal holds MaxConnections runs at once, each its MemoryMax and
-//   the most kernel memory a run was measured to hold uncharged (slab pages each held by one object), with a margin.
 // - CAGE-23 judgeSignalBudget (fix round R2): the host root user's pending-signal limit (PID 1's) holds what
 //   MaxConnections runs at once may queue of the ordinary signals the kernel queues past a run's own limit (and
-//   still counts against root), with a margin.
+//   still counts against root), with a margin;
+// - CAGE-24 judgeHostMemory (fix round R3): the host's MemTotal holds MaxConnections runs at once, each its MemoryMax and
+//   the most kernel memory a run was measured to hold uncharged (slab pages each held by one object), with a margin.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 

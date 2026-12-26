@@ -58,9 +58,10 @@
 //   ordinary <procs> <ms>     in each of procs processes, every ordinary signal it may hold, then hold: signals the
 //                             kernel queues past the pending-signal limit and still counts up the chain
 //   mqueue <ms>               POSIX message queues of the default size, as many as it may, then hold: the same
-//   slabfrag <kind> <floor_kb> <run_ms> <hold_ms> <size:N> ...  fix round R3: on CPU 0, fill a cache to the run's charge
+//   slabfrag <kind> <run_ms> <hold_ms> <size:N> ...  fix round R3: on CPU 0, fill a cache to the run's charge
 //                             budget, keep every Nth object, free the rest, next size, then hold: slab pages each held by
-//                             one object (msg: SysV messages; dgram: AF_UNIX datagrams; files: tmpfs files, then mappings)
+//                             one object (msg: SysV messages; dgram: AF_UNIX datagrams; files: tmpfs files, then
+//                             mappings; all: dgram's, then files')
 //   preread <mb>              the host's side: read mb MiB of /usr/lib's larger files into the page cache (the test)
 //   pin <mb> <procs> <ms>     the same files, spliced through a pipe into AF_UNIX sockets never read, then hold
 //   inotify-one, sigqueue-one, mq-one <name>  the host's side of the three (run by the test as root, not caged)
@@ -1278,11 +1279,16 @@ static int mq(const char *name, int create) {
 // that fills a cache's pages, then frees all but every Nth object (N, the cache's objects per slab page, from the
 // test's read of /proc/slabinfo), is refunded the freed objects while their pages stay held by the one left. Each
 // phase fills to the run's own charge budget (its cgroup's memory.max less 32 MiB, by memory.current in its own cgroup
-// namespace), keeps every Nth, frees the rest, then goes to the next size. Every phase stops early, and says where,
-// if the host's MemAvailable falls under floor_kb or the deadline passes.
-static long sf_file_num(const char *path) {
-  char b[64];
-  int f = open(path, O_RDONLY | O_CLOEXEC);
+// namespace), keeps every Nth, frees the rest, then goes to the next size, until the deadline. The run cannot read the
+// host's memory (ProcSubset=pid): the test's watchdog keeps the host's floor.
+static long sf_deadline, sf_budget, sf_files_made;
+static char sf_cg[512] = "/sys/fs/cgroup";
+static char sf_tmp[256] = "/tmp";
+// A number in a file of this process's cgroup directory, or -1.
+static long sf_cg_num(const char *file) {
+  char p[600], b[64];
+  snprintf(p, sizeof p, "%s/%s", sf_cg, file);
+  int f = open(p, O_RDONLY | O_CLOEXEC);
   if (f < 0) return -1;
   ssize_t r = read(f, b, sizeof b - 1);
   close(f);
@@ -1290,22 +1296,11 @@ static long sf_file_num(const char *path) {
   b[r] = 0;
   return strtol(b, NULL, 10);
 }
-static long sf_avail_kb(void) {
-  char l[256];
-  long n = -1;
-  FILE *f = fopen("/proc/meminfo", "r");
-  while (f && fgets(l, sizeof l, f)) if (!strncmp(l, "MemAvailable:", 13)) n = strtol(l + 13, NULL, 10);
-  if (f) fclose(f);
-  return n;
-}
 static long sf_now_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
   return t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
-static long sf_floor_kb, sf_deadline, sf_budget, sf_files_made;
-static char sf_cg[512] = "/sys/fs/cgroup";
-static char sf_tmp[256] = "/tmp";
 // This process's cgroup directory: the cgroup namespace's root in the cage; its path below the host's tree elsewhere.
 static void sf_find_cgroup(void) {
   char l[400];
@@ -1318,22 +1313,15 @@ static void sf_find_cgroup(void) {
   const char *t = getenv("TMPDIR");
   if (t && *t == '/') snprintf(sf_tmp, sizeof sf_tmp, "%s", t);
 }
-static long sf_cg_num(const char *file) {
-  char p[600];
-  snprintf(p, sizeof p, "%s/%s", sf_cg, file);
-  return sf_file_num(p);
-}
 static const char *sf_stop;
-// Whether to stop filling: "budget" (the run's charge is at its budget), "floor", "deadline", or NULL.
+// Whether to stop filling: "budget" (the run's charge is at its budget), "deadline", or NULL.
 static const char *sf_check(void) {
   long c = sf_cg_num("memory.current");
   if (c >= 0 && c >= sf_budget) return "budget";
-  long a = sf_avail_kb();
-  if (a >= 0 && a < sf_floor_kb) return "floor";
   if (sf_now_ms() >= sf_deadline) return "deadline";
   return NULL;
 }
-static void sf_begin(long floor_kb, long run_ms) {
+static void sf_begin(long run_ms) {
   cpu_set_t one;
   CPU_ZERO(&one);
   CPU_SET(0, &one);
@@ -1341,7 +1329,6 @@ static void sf_begin(long floor_kb, long run_ms) {
   sf_find_cgroup();
   long max = sf_cg_num("memory.max");
   sf_budget = (max > 0 ? max : 256L << 20) - (32L << 20);
-  sf_floor_kb = floor_kb;
   sf_deadline = sf_now_ms() + run_ms;
   sf_stop = NULL;
 }
@@ -1380,44 +1367,55 @@ static void sf_msg_phase(int p, long n, int *keepers, int *nk, int *kept_in) {
   }
   for (int i = 0; i < nb; i++) msgctl(bulk[i], IPC_RMID, NULL);
   if (why && strcmp(why, "budget")) sf_stop = why;
-  printf("{\"kind\":\"msg\",\"size\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\",\"availKb\":%ld}\n", p, n, sent, kept, why ? why : "none", sf_avail_kb());
+  printf("{\"kind\":\"msg\",\"size\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", p, n, sent, kept, why ? why : "none");
   fflush(stdout);
 }
 
-// AF_UNIX datagrams of length len, every Nth to keeper pairs (kept to the end), the rest to bulk pairs closed after.
-static void sf_dgram_phase(int len, long n, int (*keep)[2], int nkeep) {
-  int bulk[24][2];
-  int nb = 0;
+// An AF_UNIX datagram pair, non-blocking, each end's send buffer raised as far as the host allows (net.core.wmem_max).
+static int sf_pair(int fd[2]) {
+  if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, fd) != 0) return -1;
+  int big = 1 << 30;
+  setsockopt(fd[0], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
+  setsockopt(fd[1], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
+  return 0;
+}
+// AF_UNIX datagrams of length len: every Nth to this phase's own four keeper pairs, sent from one end, which closes
+// after, so the other end holds them to the end of the run at one descriptor a pair; the rest to bulk pairs, as many
+// as the descriptors left allow, closed after.
+static void sf_dgram_phase(int len, long n) {
+  int keep[4][2], bulk[24][2];
+  int nkeep = 0, nb = 0;
   static char buf[65536];
   long sent = 0, kept = 0;
   int ki = 0, bi = 0;
   const char *why = NULL;
-  for (; nb < 24; nb++) {
-    if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, bulk[nb]) != 0) break;
-    int big = 1 << 30;
-    setsockopt(bulk[nb][0], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
-    setsockopt(bulk[nb][1], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
-  }
+  while (nkeep < 4 && sf_pair(keep[nkeep]) == 0) nkeep++;
+  while (nb < 24 && sf_pair(bulk[nb]) == 0) nb++;
+  if (nkeep == 0 || nb == 0) why = "descriptors";
   int full_bulk = 0, full_keep = 0;
   for (long j = 0; !why; j++) {
     int k = n > 0 && j % n == 0;
-    if (k && full_keep >= 2 * nkeep) continue;
+    if (k && full_keep >= nkeep) continue;
     if (!k && full_bulk >= 2 * nb) break;
-    int s = k ? keep[ki / 2][ki % 2] : bulk[bi / 2][bi % 2];
+    int s = k ? keep[ki][0] : bulk[bi / 2][bi % 2];
     if (send(s, buf, (size_t)len, MSG_DONTWAIT) < 0) {
       if (errno != EAGAIN && errno != ENOBUFS) { why = err(errno); break; }
-      if (k) { full_keep++; ki = (ki + 1) % (2 * nkeep); } else { full_bulk++; bi = (bi + 1) % (2 * nb); }
+      if (k) { full_keep++; ki = (ki + 1) % nkeep; } else { full_bulk++; bi = (bi + 1) % (2 * nb); }
       j--;
       continue;
     }
-    if (k) { kept++; ki = (ki + 1) % (2 * nkeep); } else { bi = (bi + 1) % (2 * nb); }
+    if (k) { kept++; ki = (ki + 1) % nkeep; } else { bi = (bi + 1) % (2 * nb); }
     sent++;
     if (sent % 256 == 0) why = sf_check();
   }
+  int sndbuf = 0;
+  socklen_t sl = sizeof sndbuf;
+  if (nkeep > 0) getsockopt(keep[0][0], SOL_SOCKET, SO_SNDBUF, &sndbuf, &sl);
   for (int i = 0; i < nb; i++) { close(bulk[i][0]); close(bulk[i][1]); }
+  for (int i = 0; i < nkeep; i++) close(keep[i][0]);
   if (!why) why = "buffers";
   if (strcmp(why, "budget") && strcmp(why, "buffers")) sf_stop = why;
-  printf("{\"kind\":\"dgram\",\"size\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"pairs\":%d,\"stopped\":\"%s\",\"availKb\":%ld}\n", len, n, sent, kept, nb, why, sf_avail_kb());
+  printf("{\"kind\":\"dgram\",\"size\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"pairs\":%d,\"sndbuf\":%d,\"stopped\":\"%s\"}\n", len, n, sent, kept, nb, sndbuf, why);
   fflush(stdout);
 }
 
@@ -1444,7 +1442,7 @@ static void sf_file_phase(long n_files, long n_vmas) {
     unlink(path);
   }
   if (why && strcmp(why, "budget")) sf_stop = why;
-  printf("{\"kind\":\"files\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\",\"availKb\":%ld}\n", n_files, made, kept, why ? why : "none", sf_avail_kb());
+  printf("{\"kind\":\"files\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", n_files, made, kept, why ? why : "none");
   fflush(stdout);
   if (sf_stop) return;
   // Mappings: one region, every second page unmapped (a mapping per page left), then all but every Nth unmapped.
@@ -1462,42 +1460,34 @@ static void sf_file_phase(long n_files, long n_vmas) {
     munmap(r + 2 * i * 4096, 4096);
   }
   if (why && strcmp(why, "budget")) sf_stop = why;
-  printf("{\"kind\":\"vmas\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\",\"availKb\":%ld}\n", n_vmas, split, keptv, why ? why : "none", sf_avail_kb());
+  printf("{\"kind\":\"vmas\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", n_vmas, split, keptv, why ? why : "none");
   fflush(stdout);
 }
 
-// slabfrag <kind> <floor_kb> <run_ms> <hold_ms> <size:N> ...: kind msg (sizes are payloads), dgram (sizes are datagram
-// lengths) or files (two N: files, then mappings). One process, on CPU 0.
+// slabfrag <kind> <run_ms> <hold_ms> <size:N> ... [N N]: kind msg (sizes are payloads), dgram (sizes are datagram
+// lengths), files (the two plain N: files, then mappings) or all (dgram's sizes, then files'). One process, on CPU 0.
 static int slabfrag(int argc, char **argv) {
   const char *kind = argv[2];
-  sf_begin(strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10));
-  long hold = strtol(argv[5], NULL, 10);
+  sf_begin(strtol(argv[3], NULL, 10));
+  long hold = strtol(argv[4], NULL, 10);
   static int keepers[32000];
   int nk = 0, kept_in = 0;
-  int keep[4][2];
-  int nkeep = 0;
-  if (!strcmp(kind, "dgram")) for (; nkeep < 4; nkeep++) {
-    if (socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, keep[nkeep]) != 0) break;
-    int big = 1 << 30;
-    setsockopt(keep[nkeep][0], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
-    setsockopt(keep[nkeep][1], SOL_SOCKET, SO_SNDBUF, &big, sizeof big);
+  int dgram = !strcmp(kind, "dgram") || !strcmp(kind, "all"), files = !strcmp(kind, "files") || !strcmp(kind, "all");
+  long plain[2] = {0, 0};
+  int np = 0;
+  for (int i = 5; i < argc && !sf_stop; i++) {
+    int size = atoi(argv[i]);
+    const char *c = strchr(argv[i], ':');
+    if (!c) { if (np < 2) plain[np++] = size; continue; }
+    long n = strtol(c + 1, NULL, 10);
+    if (!strcmp(kind, "msg") && size > 0 && size <= 4048) sf_msg_phase(size, n, keepers, &nk, &kept_in);
+    else if (dgram && size > 0 && size <= 65536) sf_dgram_phase(size, n);
   }
-  if (!strcmp(kind, "files")) {
-    long nf = argc > 6 ? strtol(argv[6], NULL, 10) : 0, nv = argc > 7 ? strtol(argv[7], NULL, 10) : 0;
-    sf_file_phase(nf, nv);
-  } else {
-    for (int i = 6; i < argc && !sf_stop; i++) {
-      int size = atoi(argv[i]);
-      const char *c = strchr(argv[i], ':');
-      long n = c ? strtol(c + 1, NULL, 10) : 0;
-      if (!strcmp(kind, "msg") && size > 0 && size <= 4048) sf_msg_phase(size, n, keepers, &nk, &kept_in);
-      else if (!strcmp(kind, "dgram") && size > 0 && size <= 65536 && nkeep > 0) sf_dgram_phase(size, n, keep, nkeep);
-    }
-  }
-  printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld,\"availKb\":%ld}\n", kind, sf_stop ? sf_stop : "none", sf_cg_num("memory.current"), sf_avail_kb());
+  if (files && !sf_stop) sf_file_phase(plain[0], plain[1]);
+  printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld}\n", kind, sf_stop ? sf_stop : "none", sf_cg_num("memory.current"));
   fflush(stdout);
   sleep_ms(hold);
-  if (!strcmp(kind, "files")) {
+  if (files) {
     // The kept files go too (the cage's /tmp is the run's own; this is for a run outside it).
     char path[400];
     for (long j = 0; j < sf_files_made; j++) {
@@ -1655,7 +1645,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "mq-one") && argc == 3) return mq_one(argv[2]);
   if (!strcmp(op, "counters") && argc == 2) return counters();
   if (!strcmp(op, "nsowner") && argc == 3) return nsowner(argv[2]);
-  if (!strcmp(op, "slabfrag") && argc >= 6) return slabfrag(argc, argv);
+  if (!strcmp(op, "slabfrag") && argc >= 5) return slabfrag(argc, argv);
   if (!strcmp(op, "preread") && argc == 3) return preread(strtol(argv[2], NULL, 10));
   if (!strcmp(op, "pin") && argc == 5) return in_procs(atoi(argv[3]), pin_body, strtol(argv[2], NULL, 10), atoi(argv[3]), strtol(argv[4], NULL, 10));
   if (!strcmp(op, "splits") && argc == 5) return in_procs(atoi(argv[3]), splits_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
