@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, UNCHARGED_PER_RUN, HOST_MARGIN, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -392,6 +392,22 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     // Twice the socket's runs needs twice the limit.
     assert.match(judgeSignalBudget(limits(String(need)), socket.replace("MaxConnections=4", "MaxConnections=8")).join(), /under the \d+ that 8 runs at once may hold/);
     for (const [l, s] of [["absent", socket], ["", socket], [limits("lots"), socket], [limits(String(need)), socket.replace(/^MaxConnections=.*$/m, "")]] as const) assert.match(judgeSignalBudget(l, s).join(), /pending-signal limit, or the socket's MaxConnections, could not be read/);
+  });
+
+  void it("CAGE-24, fix round R3: a host whose memory is under what MaxConnections runs may hold, charged and not, with the margin, or unreadable, is refused by name", () => {
+    const socket = readFileSync(UNITS[0]?.shipped ?? "", "utf8");
+    const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8");
+    assert.match(service, /^MemoryMax=256M$/m, "the shipped service's MemoryMax");
+    // 4 runs of 256 MiB and 512 MiB uncharged, and 2 GiB: 5 GiB.
+    const need = 4 * (256 * 2 ** 20 + UNCHARGED_PER_RUN) + HOST_MARGIN;
+    assert.equal(need, 5 * 2 ** 30);
+    const mem = (kb: number): string => `MemTotal:       ${String(kb)} kB\nMemFree:        1000 kB\nMemAvailable:   1000 kB\n`;
+    for (const kb of [need / 1024, need / 1024 + 1, 16366600]) assert.deepEqual(judgeHostMemory(mem(kb), socket, service), [], String(kb));
+    for (const kb of [need / 1024 - 1, 4 * 2 ** 20, 0]) assert.match(judgeHostMemory(mem(kb), socket, service).join(), /the host's memory \(MemTotal \d+ MiB\) is under the 5120 MiB that 4 runs at once may hold/, String(kb));
+    // More runs or a larger MemoryMax need more.
+    assert.match(judgeHostMemory(mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=8"), service).join(), /under the 8192 MiB that 8 runs/);
+    assert.match(judgeHostMemory(mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=1G")).join(), /under the 8192 MiB that 4 runs/);
+    for (const [m, so, se] of [["absent", socket, service], ["", socket, service], [mem(need / 1024), socket.replace(/^MaxConnections=.*$/m, ""), service], [mem(need / 1024), socket, service.replace(/^MemoryMax=.*$/m, "MemoryMax=infinity")]] as const) assert.match(judgeHostMemory(m, so, se).join(), /MemTotal, or the units' MaxConnections or MemoryMax, could not be read/);
   });
 
   void it("CAGE-21: a run that shows fewer seccomp filters than systemd's and the launcher's, or no well-formed count, is refused without echoing it", () => {

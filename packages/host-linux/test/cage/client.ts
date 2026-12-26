@@ -42,6 +42,8 @@
 //   Both are the run's own word: they catch an install that lost the launcher, not a hostile program;
 // - CAGE-22 judgeOvercommit (fix round R2): the host does not count memory strictly (vm.overcommit_memory is not 2),
 //   where a run's untouched shared mappings would spend the host's commit budget while it is charged almost nothing;
+// - CAGE-24 judgeHostMemory (fix round R3): the host's MemTotal holds MaxConnections runs at once, each its MemoryMax and
+//   the most kernel memory a run was measured to hold uncharged (slab pages each held by one object), with a margin.
 // - CAGE-23 judgeSignalBudget (fix round R2): the host root user's pending-signal limit (PID 1's) holds what
 //   MaxConnections runs at once may queue of the ordinary signals the kernel queues past a run's own limit (and
 //   still counts against root), with a margin.
@@ -85,6 +87,13 @@ export const LAUNCHER_SOURCE = fileURLToPath(new URL("../../cage/launcher.c", im
  *  pending-signal limit must leave. */
 export const SIGNALS_PER_RUN = 28 * 64 + 2 * 64 + 64;
 export const SIGNAL_MARGIN = 2;
+/** Fix round R3, CAGE-24: the most kernel memory one run holds that is not charged to it, in bytes. A run that fills a
+ *  slab cache and frees all but one object in each page is refunded the rest while the pages stay: CI's runner
+ *  measured 421 MB for one run of AF_UNIX datagrams, the worst of the forms the launcher leaves (1,554 MB for four at
+ *  once), which the cage job asserts no run exceeds. Rounded up to 512 MiB. HOST_MARGIN is what the host keeps beside
+ *  MaxConnections runs of MemoryMax and that. Both are the operator's to confirm. */
+export const UNCHARGED_PER_RUN = 512 * 2 ** 20;
+export const HOST_MARGIN = 2 * 2 ** 30;
 /** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
  *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
  *  may make more or fewer, and the cage job measures it again. */
@@ -506,6 +515,7 @@ function checkHost(): void {
   problems.push(...judgeLauncherSource(readOr(LAUNCHER_SOURCE_DIGEST), digest(LAUNCHER_SOURCE)));
   problems.push(...judgeOvercommit(readOr("/proc/sys/vm/overcommit_memory")));
   problems.push(...judgeSignalBudget(readOr("/proc/1/limits"), readFileSync(UNITS[0]?.shipped ?? "", "utf8")));
+  problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8")));
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
@@ -563,4 +573,16 @@ export function judgeSignalBudget(limits: string, socketUnit: string): string[] 
   if (soft === undefined || !Number.isInteger(runs)) return ["the host root user's pending-signal limit, or the socket's MaxConnections, could not be read"];
   const need = runs * SIGNALS_PER_RUN * SIGNAL_MARGIN;
   return soft === "unlimited" || Number(soft) >= need ? [] : [`the host root user's pending-signal limit is ${soft}, under the ${String(need)} that ${String(runs)} runs at once may hold (${String(SIGNALS_PER_RUN)} each, ${String(SIGNAL_MARGIN)} times over)`];
+}
+
+/** CAGE-24: the host's MemTotal (its /proc/meminfo, readOr's "absent" when it cannot be read) is at least the shipped
+ *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN, and HOST_MARGIN beside them. */
+export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string): string[] {
+  const units: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
+  const runs = Number(/^MaxConnections=(\d+)\r?$/m.exec(socketUnit)?.[1] ?? Number.NaN);
+  const max = /^MemoryMax=(\d+)([KMG])\r?$/m.exec(serviceUnit);
+  const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
+  if (!Number.isInteger(runs) || max === null || !Number.isFinite(total)) return ["the host's MemTotal, or the units' MaxConnections or MemoryMax, could not be read"];
+  const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + HOST_MARGIN;
+  return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(need / 2 ** 20)} MiB that ${String(runs)} runs at once may hold, charged and not, with ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
 }

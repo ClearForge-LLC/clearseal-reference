@@ -175,6 +175,16 @@ export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]
   rt_sigqueueinfo: ["EPERM", ["ok"]],
   rt_tgsigqueueinfo: ["EPERM", ["ok"]],
   pidfd_send_signal: ["EPERM", ["ok"]],
+  // Fix round R3: the System V constructors (each object removed at once) and msgsnd to no queue; the page-moving
+  // calls on no descriptor.
+  msgget: ["EPERM", ["ok"]],
+  semget: ["EPERM", ["ok"]],
+  shmget: ["EPERM", ["ok"]],
+  msgsnd: ["EPERM", ["EINVAL"]],
+  splice: ["EPERM", ["EBADF"]],
+  tee: ["EPERM", ["EBADF"]],
+  vmsplice: ["EPERM", ["EBADF"]],
+  sendfile: ["EPERM", ["EBADF"]],
   // Extended attributes, a POSIX ACL among them, kept in kernel memory for the inode's life.
   fsetxattr: ["EPERM", ["ok"]],
   setxattr: ["EPERM", ["ok"]],

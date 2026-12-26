@@ -92,6 +92,8 @@
 #include <sys/ipc.h>
 #include <sys/shm.h>
 #include <sys/msg.h>
+#include <sys/sem.h>
+#include <sys/uio.h>
 #include <ftw.h>
 #include <pthread.h>
 #include <sys/ioctl.h>
@@ -887,6 +889,24 @@ static int routes(char **envp) {
   long self = syscall(SYS_pidfd_open, getpid(), 0);
   printf(",\"pidfd_send_signal\":\"%s\"", res(syscall(SYS_pidfd_send_signal, (int)self, 0, &qi, 0)));
   if (self >= 0) close((int)self);
+  // Fix round R3: the System V constructors, each object removed at once if made; msgsnd to no queue; and the four
+  // page-moving calls on no descriptor (past the filter, EBADF).
+  long mq_id = syscall(SYS_msgget, (long)IPC_PRIVATE, (long)(IPC_CREAT | 0600));
+  printf(",\"msgget\":\"%s\"", res(mq_id));
+  if (mq_id >= 0) msgctl((int)mq_id, IPC_RMID, NULL);
+  long sm = syscall(SYS_semget, (long)IPC_PRIVATE, 1L, (long)(IPC_CREAT | 0600));
+  printf(",\"semget\":\"%s\"", res(sm));
+  if (sm >= 0) semctl((int)sm, 0, IPC_RMID);
+  long sh = syscall(SYS_shmget, (long)IPC_PRIVATE, 4096L, (long)(IPC_CREAT | 0600));
+  printf(",\"shmget\":\"%s\"", res(sh));
+  if (sh >= 0) shmctl((int)sh, IPC_RMID, NULL);
+  struct { long t; char c; } r3msg = {1, 0};
+  printf(",\"msgsnd\":\"%s\"", res(syscall(SYS_msgsnd, -1L, &r3msg, 1L, (long)IPC_NOWAIT)));
+  struct iovec iv = {.iov_base = &r3msg, .iov_len = 1};
+  printf(",\"splice\":\"%s\"", res(syscall(SYS_splice, -1L, 0L, -1L, 0L, 1L, 0L)));
+  printf(",\"tee\":\"%s\"", res(syscall(SYS_tee, -1L, -1L, 1L, 0L)));
+  printf(",\"vmsplice\":\"%s\"", res(syscall(SYS_vmsplice, -1L, &iv, 1L, 0L)));
+  printf(",\"sendfile\":\"%s\"", res(syscall(SYS_sendfile, -1L, -1L, 0L, 1L)));
   if (in >= 0) close((int)in);
   in = inotify_init1(IN_CLOEXEC);
   printf(",\"inotify_init1\":\"%s\"", res(in));

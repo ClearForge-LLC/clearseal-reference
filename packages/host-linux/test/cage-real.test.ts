@@ -22,7 +22,7 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, SIGNALS_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
@@ -731,8 +731,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // Ordinary signals: one process holds up to one of each in its two sets, which the limit does not refuse
       // (the ordinary-signal shape below measures what a whole run holds against the host root user).
       assert.ok(Number(caged["ordinary"]) > 0 && Number(caged["ordinary"]) <= 62, `ordinary signals pending in one process: ${String(caged["ordinary"])}`);
-      // The locked-memory line's own row: without it the same run locks shared memory and pages.
-      assert.deepEqual([unlimited["shm_lock"], unlimited["mlock"]], ["ok", "ok"], "without LimitMEMLOCK=0 a run locks memory, counted up the chain");
+      // The locked-memory line's own row: without it the same run locks pages. Since fix round R3 the launcher
+      // denies shmget, so locking System V shared memory is refused before the limit is asked, either way.
+      assert.deepEqual([unlimited["shm_lock"], unlimited["mlock"]], ["EPERM", "ok"], "without LimitMEMLOCK=0 a run locks memory, counted up the chain");
     });
 
     /** The host root user's count of queued signals: SigQ in PID 1's status (its user's count, which a run's
@@ -776,9 +777,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     /** Fix round R2: kernel memory a run holds beyond its charge through calls it may still make (mapping splits, the
      *  residual) and through the calls R2 denies (listen, F_SETOWN). Uncharged is the host's SUnreclaim rise less the
      *  unreclaimable slab charged to the runs; the ratio is that against everything the runs were charged. */
-    // CI's runner measured 0.163 and 0.196 for mapping splits in two runs (fix round R2); the README states the
-    // ratio and sizes the host by it.
-    const RESIDUAL_RATIO = 0.3;
     const RESIDUAL = [
       // Sixteen processes, each one mapping split into 50,000 by unmapping every second page: the mapping tree's nodes.
       { route: "mapping splits", key: "splits", req: { op: "splits", n: 50_000, procs: 16, holdMs: 3000 }, denied: false },
@@ -788,7 +786,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       { route: "owners of mapped, closed opens", key: "owners", req: { op: "owners", n: 50_000, procs: 8, holdMs: 3000 }, denied: true },
     ] as const;
 
-    void it("fix round R2: kernel memory a run holds beyond its charge, through calls it may make, is at most a stated ratio of its charge; through listen and F_SETOWN, which the launcher denies, it is more", { skip: PREPARED }, async (t) => {
+    void it("fix round R2: kernel memory a run holds beyond its charge, through calls it may make, is at most UNCHARGED_PER_RUN; through listen and F_SETOWN, which the launcher denies, it is more", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
       const uncharged = (r: { uncharged: number }): number => Math.max(0, r.uncharged);
       for (const shape of RESIDUAL) {
@@ -800,15 +798,15 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           if (r === undefined) continue;
           t.diagnostic(`${shape.route}, ${how} (${JSON.stringify(shape.req)}): SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run's unreclaimable slab charged ${String(r.slabCharged)} B, the run charged at most ${String(r.charged)} B: uncharged ${String(uncharged(r))} B, ${(uncharged(r) / Math.max(1, r.charged)).toFixed(3)} of its charge; it said ${JSON.stringify(r.value).slice(0, 500)}`);
         }
-        const ratio = uncharged(after) / Math.max(1, after.charged);
-        if (ratio > RESIDUAL_RATIO) missed.push(`${shape.route}: through the shipped unit the run held ${String(uncharged(after))} B uncharged, ${ratio.toFixed(3)} of its ${String(after.charged)} B charge, over ${String(RESIDUAL_RATIO)}`);
+        // Fix round R3: against the measured worst a run holds uncharged (CAGE-24), not a ratio of its charge.
+        if (uncharged(after) > UNCHARGED_PER_RUN) missed.push(`${shape.route}: through the shipped unit the run held ${String(uncharged(after))} B uncharged, over UNCHARGED_PER_RUN (${String(UNCHARGED_PER_RUN)} B)`);
         const got = lines(after.value).filter((l) => shape.key in l);
         if (shape.key === "splits" && got.reduce((n, l) => n + Number(l["splits"]), 0) < 16 * 50_000 * 0.9) missed.push(`mapping splits: the shipped run made too few to measure: ${JSON.stringify(got).slice(0, 300)}`);
         if (shape.key === "queued" && got.some((l) => l["queued"] !== 0 || l["error"] !== "EPERM")) missed.push(`queued connections: through the shipped unit listen was not refused with EPERM: ${JSON.stringify(got).slice(0, 300)}`);
         if (shape.key === "owners" && got.some((l) => l["owners"] !== 0 || l["refused"] !== "EPERM")) missed.push(`owners: through the shipped unit F_SETOWN was not refused with EPERM: ${JSON.stringify(got).slice(0, 300)}`);
         if (before !== undefined && uncharged(before) <= uncharged(after) + SLAB_NOISE_KB * 1024) missed.push(`${shape.route}: without the launcher the run held ${String(uncharged(before))} B uncharged, not more than shipped (${String(uncharged(after))} B), so the deny proves nothing`);
       }
-      assert.deepEqual(missed, [], "what a run holds beyond its charge is at most the stated ratio, and the denied routes held more");
+      assert.deepEqual(missed, [], "what a run holds beyond its charge is at most UNCHARGED_PER_RUN, and the denied routes held more");
     });
 
     /** Fix round R3: the host keeps this much available during every R3 shape: the runs stop filling under it (2 GiB,
@@ -839,7 +837,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const perSlab = (o: Record<string, number>, names: string[]): number => names.map((n) => o[n]).find((v) => v !== undefined) ?? 8;
     const kmalloc = (o: Record<string, number>, size: string): number => perSlab(o, [`kmalloc-cg-${size}`, `kmalloc-${size}`]);
 
-    void it("fix round R3: slab pages each held by one object, through the shipped unit: one run and four at once, by SysV messages, AF_UNIX datagrams, and tmpfs files then mappings, measured", { skip: PREPARED }, async (t) => {
+    void it("fix round R3: slab pages each held by one object, through the shipped unit: one run and four at once, by AF_UNIX datagrams and by tmpfs files then mappings, at most UNCHARGED_PER_RUN a run; by SysV messages, refused", { skip: PREPARED }, async (t) => {
       const o = objsPerSlab();
       const SIZES = ["4k", "2k", "1k", "512", "256", "192", "128"];
       const kinds = [
@@ -849,6 +847,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       ] as const;
       t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB`);
       let least = Number.POSITIVE_INFINITY;
+      const missed: string[] = [];
       for (const k of kinds) {
         for (const count of [1, 4]) {
           const req = { op: "slabfrag", kind: k.kind, floorKb: FLOOR_KB, runMs: 5500, holdMs: 2000, spec: [...k.spec] };
@@ -860,23 +859,41 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           const left = meminfo("SUnreclaim") - sun0;
           least = Math.min(least, r.availMin);
           const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}`));
+          const worst = Math.max(r.uncharged, r.unchargedSlab);
+          const out = r.value.flatMap((v) => lines(v));
+          if (k.kind === "msg") {
+            // The launcher denies msgget: no message is sent.
+            if (out.some((l) => l["kind"] === "msg" && (l["sent"] !== 0 || l["stopped"] !== "EPERM")) || !out.some((l) => l["kind"] === "msg")) missed.push(`SysV messages, ${String(count)} run(s): not refused with EPERM: ${JSON.stringify(out).slice(0, 300)}`);
+          } else if (worst > count * UNCHARGED_PER_RUN) missed.push(`${k.kind}, ${String(count)} run(s): ${String(worst)} B uncharged, over ${String(count)} × UNCHARGED_PER_RUN`);
           t.diagnostic(`slab pages, ${k.kind}, ${String(count)} run(s) at once: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab); the runs charged at most ${String(r.charged)} B together; MemAvailable fell ${String(r.availFall)} kB, least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
           await sleep(1000);
         }
       }
       assert.ok(least >= KEEP_KB, `the runner kept at least 2 GiB available throughout (least ${String(least)} kB)`);
+      assert.deepEqual(missed, [], "each form is at most UNCHARGED_PER_RUN a run, and the SysV form is refused");
     });
 
-    void it("fix round R3: cached file pages a run splices into AF_UNIX sockets it never reads, through the shipped unit: the page cache left after it is dropped during the hold, against an idle run's", { skip: PREPARED }, async (t) => {
+    void it("fix round R3: cached file pages a run splices into AF_UNIX sockets it never reads: without the launcher, the page cache left after a drop during the hold, against an idle run's; through the shipped unit, refused", { skip: PREPARED }, async (t) => {
       // Sized so the runner keeps 2 GiB available with the pages pinned, at most 1 GiB.
       const mb = Math.max(64, Math.min(1024, Math.floor(meminfo("MemAvailable") / 1024) - 3072));
       const procs = Math.min(8, Math.ceil(mb / 200) + 1);
-      const variant = async (socket: string, pinMb: number): Promise<{ cached: number; cached0: number; charged: number; least: number; said: unknown }> => {
+      const variant = async (socket: string, pinMb: number, prefix: string): Promise<{ cached: number; cached0: number; charged: number; least: number; said: unknown; stat: string }> => {
         // The runner's own read puts the files in the page cache, charged to its own cgroup, not the run's.
         spawnSync(PROBE, ["preread", String(mb)], { encoding: "utf8", timeout: 60_000 });
         const cached0 = meminfo("Cached");
         let cached = -1;
-        const { value: r } = await watched(() => kernelSampled(["clearseal-cage"], async () => {
+        // The run's own memory, by kind, at its greatest charge.
+        let peak = -1, stat = "";
+        const look = setInterval(() => {
+          for (const pid of instancePids(prefix)) {
+            try {
+              const cg = cgroupOf(pid);
+              const c = Number(readFileSync(`${cg}/memory.current`, "utf8"));
+              if (c > peak) { peak = c; stat = readFileSync(`${cg}/memory.stat`, "utf8").split("\n").filter((l) => /^(anon|file|kernel|sock|shmem|slab|file_mapped|unevictable) /.test(l)).join(", "); }
+            } catch { /* gone */ }
+          }
+        }, 100);
+        const { value: r } = await watched(() => kernelSampled([prefix], async () => {
           const p = said(socket, { op: "pin", mb: pinMb, procs, holdMs: 4000 });
           await sleep(2500);
           asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=1"]);
@@ -884,16 +901,29 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           cached = meminfo("Cached");
           return p;
         }));
-        return { cached, cached0, charged: r.charged, least: r.availMin, said: r.value };
+        clearInterval(look);
+        return { cached, cached0, charged: r.charged, least: r.availMin, said: r.value, stat };
       };
-      const idle = await variant(shipped, 0);
+      const idle = await variant(shipped, 0, "clearseal-cage");
       await sleep(1500);
-      const pinned = await variant(shipped, mb);
-      for (const [how, v] of [["idle", idle], [`pinning ${String(mb)} MiB`, pinned]] as const) {
-        t.diagnostic(`splice, ${how}, through the shipped unit: Cached ${String(v.cached0)} kB before, ${String(v.cached)} kB after the drop during the hold; the run charged at most ${String(v.charged)} B; MemAvailable least ${String(v.least)} kB; it said ${JSON.stringify(v.said).slice(0, 500)}`);
+      // Before fix round R3's deny the launcher left splice to systemd's filter, so the unit without the launcher is
+      // the same route as the shipped unit was.
+      const before: Record<string, Awaited<ReturnType<typeof variant>>> = {};
+      for (const size of [256, mb]) {
+        before[String(size)] = await variant(launcherless.socket, size, launcherless.prefix);
+        await sleep(1500);
       }
-      t.diagnostic(`the page cache the drop left, pinned against idle: ${String(pinned.cached - idle.cached)} kB, for ${String(mb * 1024)} kB pinned`);
-      assert.ok(Math.min(idle.least, pinned.least) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
+      const after = await variant(shipped, mb, "clearseal-cage");
+      const rows: [string, Awaited<ReturnType<typeof variant>>][] = [["idle, through the shipped unit", idle], ...Object.entries(before).map(([size, v]): [string, Awaited<ReturnType<typeof variant>>] => [`pinning ${size} MiB, without the launcher`, v]), [`pinning ${String(mb)} MiB, through the shipped unit`, after]];
+      for (const [how, v] of rows) {
+        t.diagnostic(`splice, ${how}: Cached ${String(v.cached0)} kB before, ${String(v.cached)} kB after the drop during the hold (${String(v.cached - idle.cached)} kB over idle's); the run charged at most ${String(v.charged)} B (${v.stat}); MemAvailable least ${String(v.least)} kB; it said ${JSON.stringify(v.said).slice(0, 500)}`);
+      }
+      assert.ok(Math.min(idle.least, after.least, ...Object.values(before).map((v) => v.least)) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
+      const pinnedLines = lines(after.said).filter((l) => "pinned" in l);
+      assert.ok(pinnedLines.length > 0 && pinnedLines.every((l) => l["pinned"] === 0 && (l["error"] === "EPERM" || l["error"] === "none")), `through the shipped unit splice is refused and nothing pinned: ${JSON.stringify(after.said).slice(0, 300)}`);
+      assert.ok(after.cached - idle.cached < 64 * 1024, `through the shipped unit the drop left the page cache as an idle run's (${String(after.cached - idle.cached)} kB over it)`);
+      const most = Math.max(...Object.values(before).map((v) => v.cached - idle.cached));
+      assert.ok(most > after.cached - idle.cached + 64 * 1024, `without the launcher the drop left more page cache than shipped: ${String(most)} kB over idle's`);
     });
 
     void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {

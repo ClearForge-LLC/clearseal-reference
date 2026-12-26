@@ -181,9 +181,7 @@ mq_unlink
 mremap
 mseal
 msgctl
-msgget
 msgrcv
-msgsnd
 msync
 munlock
 munlockall
@@ -267,12 +265,10 @@ sched_setscheduler
 sched_yield
 select
 semctl
-semget
 semop
 semtimedop
 semtimedop_time64
 send
-sendfile
 sendfile64
 sendmmsg
 sendmsg
@@ -309,7 +305,6 @@ setuid32
 shmat
 shmctl
 shmdt
-shmget
 shutdown
 sigaction
 sigaltstack
@@ -323,7 +318,6 @@ sigsuspend
 socket
 socketcall
 socketpair
-splice
 stat
 stat64
 statfs
@@ -338,7 +332,6 @@ sync_file_range
 sync_file_range2
 syncfs
 sysinfo
-tee
 tgkill
 time
 timer_create
@@ -369,7 +362,6 @@ utimensat
 utimensat_time64
 utimes
 vfork
-vmsplice
 wait4
 waitid
 waitpid
