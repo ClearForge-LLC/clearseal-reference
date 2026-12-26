@@ -24,6 +24,7 @@ import type { Verifier } from "../../src/transport/verifier.ts";
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "./helpers.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 // The test's own clock and race, read before any test replaces anything.
 const realSetTimeout = setTimeout;
@@ -41,7 +42,7 @@ interface Place {
 function place(): Place {
   // "/tmp" names the current drive's on Windows, so one spelling serves the cage and fs alike, as in the containment
   // tests.
-  const base = mkdtempSync("/tmp/clearseal-r3-");
+  const base = mkdtempSync(`${scratchBase()}/clearseal-r3-`);
   const inside = `${base}/inside`;
   mkdirSync(inside);
   writeFileSync(`${inside}/f.txt`, "ORIGINAL");
@@ -753,7 +754,7 @@ void describe("CSR-WO-3003 R8: a call's handler holds only the cage's facade ove
   void it("R8: tool B writes nothing into tool A's domain through what A kept from its call: the copy was never made, and B's write through A's file is refused and is the node's cage-revoked row", async () => {
     const p = place();
     const theirs = p.file;
-    const mine = mkdtempSync("/tmp/clearseal-r8-b-");
+    const mine = mkdtempSync(`${scratchBase()}/clearseal-r8-b-`);
     let copy: unknown;
     let file: Writer | undefined;
     const a: PinnableTool = { name: "domain_a", description: "Keeps what it can of its file.", inputSchema: { type: "object" }, capability: tag("domain_a", { capability_class: "state_change", containment_domain: [`fs:${p.inside}`] }), handler: async (_x, ctx) => {

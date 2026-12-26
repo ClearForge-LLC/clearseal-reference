@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,10 @@ import { describe, it } from "node:test";
 import process from "node:process";
 
 import { npmCli } from "../../src/release/bundle-tool.ts";
+import { removeAtExit } from "../fixtures/tmp.ts";
+
+/** Where the compile-cache cases name a cache; a node started with one makes it. */
+const CACHE_DIR = join(removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-cache-"))), "cache");
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 type Run = { nodeOptions?: string; execArgv?: string[]; args?: string[]; cwd?: string; env?: Record<string, string>; relative?: boolean };
@@ -51,7 +55,7 @@ void describe("CSR-WO-3003 R3: the runner's declared skips", () => {
 
 /** A fresh directory whose node.config.json, which --experimental-default-config-file reads, holds a test filter. */
 const configured = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "clearseal-runner-"));
+  const dir = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-")));
   writeFileSync(join(dir, "node.config.json"), '{ "nodeOptions": { "test-skip-pattern": "fails" } }\n');
   return dir;
 };
@@ -93,7 +97,7 @@ const ONLY = /the runner runs only with what it sets itself/;
 
 /** A forged rerun state for runner-rerun.ts: both tests marked passed on an earlier attempt, so Node would run neither. */
 const forgedRerunState = (): string => {
-  const file = join(mkdtempSync(join(tmpdir(), "clearseal-runner-")), "state.json");
+  const file = join(removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-"))), "state.json");
   const at = (line: number, name: string): [string, unknown] => [`${FIX}/runner-rerun.ts:${String(line)}:6`, { name, children: [], passed_on_attempt: 0, duration_ms: 1 }];
   writeFileSync(file, JSON.stringify([Object.fromEntries([at(6, "passes"), at(7, "fails")])]));
   return file;
@@ -202,7 +206,7 @@ void describe("CSR-WO-3003 R5: the runner runs only with what it sets, any failu
   void it("rule 3: in the declared file, a skip passes only under a name declared exactly", () => {
     // The declared file's path, under another root: the runner keys DECLARED_SKIPS by the path it passed, from its
     // working directory. One test skips under a declared name, one under a name that is not.
-    const dir = mkdtempSync(join(tmpdir(), "clearseal-runner-"));
+    const dir = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-")));
     const file = join(dir, "packages/core/test/containment/systemd-real.test.ts");
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, `import { it } from "node:test";
@@ -220,9 +224,9 @@ void it("show, restart and journal a transient unit the test made", (t) => { t.s
 
 void describe("CSR-WO-3003 R6: the runner refuses its own risky environment", () => {
   for (const [name, extra] of [
-    ["a compile cache", { NODE_COMPILE_CACHE: join(tmpdir(), "clearseal-cache") }],
+    ["a compile cache", { NODE_COMPILE_CACHE: CACHE_DIR }],
     ["a NODE_* variable no allowlist names", { NODE_PENDING_DEPRECATION: "1" }],
-    ["one spelled in lower case", { node_compile_cache: join(tmpdir(), "clearseal-cache") }],
+    ["one spelled in lower case", { node_compile_cache: CACHE_DIR }],
     ["npm's script-shell", { npm_config_script_shell: "/bin/sh" }],
     ["npm's node-options, its other spelling", { "npm_config_node-options": "--no-warnings" }],
   ] as [string, Record<string, string>][]) {
@@ -253,7 +257,7 @@ void describe("CSR-WO-3003 R6: the runner refuses its own risky environment", ()
     const [file, name] = process.platform === "win32"
       ? ["packages/core/test/containment/adversary-windows.test.ts", "CSR-WO-1006 §5.3: links, junctions, short names, case, devices, streams and trailing dots on Windows"]
       : ["packages/core/test/containment/regular-files.test.ts", "a socket and a device are refused naming their type"];
-    const dir = mkdtempSync(join(tmpdir(), "clearseal-runner-"));
+    const dir = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-")));
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), `import { it } from "node:test";
 void it("passes", () => undefined);
@@ -271,7 +275,7 @@ void describe("CSR-WO-3003 R7: per job, the runner names the declared tests that
   const name = "on a small tmpfs the log fills, a row the disk cuts inside a character reads as a torn final line (exit 3)";
   /** The declared file's path under another root, holding its declared test: one that runs, or one that skips. */
   const planted = (skips: boolean): string => {
-    const dir = mkdtempSync(join(tmpdir(), "clearseal-runner-"));
+    const dir = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-")));
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     // With a test that passes: a run that passes nothing fails whatever it skipped.
     writeFileSync(join(dir, file), `import { it } from "node:test";
@@ -330,5 +334,23 @@ void it(${JSON.stringify(name)}, ${skips ? `(t) => { t.skip("not run: no tmpfs h
       assert.equal(r.status, 1, `${spelling} outside path was accepted: ${r.out}`);
       assert.ok(/test: FAIL — CLEARSEAL_MUST_RUN names .*, which is outside the repository/.test(r.out), `${spelling}: ${r.out}`);
     }
+  });
+});
+
+void describe("CSR-WO-3005 R4: a run leaves nothing in the system's temporary directory", () => {
+  void it("a test that leaves a directory behind fails the run, naming it, and the run's own directory is gone after", () => {
+    const parent = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-parent-")));
+    const r = runner("packages/core/test/fixtures/runner-leaves-entry.ts", { env: { TMPDIR: parent, TEMP: parent, TMP: parent } });
+    console.log(`RUNNER a left-behind directory → exit ${String(r.status)}: ${failLine(r.out)}`);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /test: FAIL — 1 entry left in the run's temporary directory by the tests: clearseal-left-behind-\w+\n/);
+    assert.deepEqual(readdirSync(parent), [], "the run removed its directory, and what the test left with it");
+  });
+
+  void it("a run whose tests clean up passes, and leaves nothing", () => {
+    const parent = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-parent-")));
+    const r = runner("packages/core/test/fixtures/runner-pass.ts", { env: { TMPDIR: parent, TEMP: parent, TMP: parent } });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(readdirSync(parent), []);
   });
 });
