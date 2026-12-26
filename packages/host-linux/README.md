@@ -193,9 +193,10 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - any of these checks meets an error of its own (the refusal names its code only);
   - a run closes without its completion frame, sends more than the cap, or runs past the timeout;
   - the run's own read-back shows a host namespace, privileges left, no seccomp filter, a capability, or the node's
-    uid, or fewer seccomp filters than systemd's and the launcher's together (CAGE-21). The count is the run's own word
-    and depends on systemd's release (31 of systemd 259.9's, measured): it is a second layer behind the unit pinned
-    byte for byte, not the check that keeps the launcher in place.
+    uid, or fewer seccomp filters than systemd's and the launcher's together, or a byte-range lock it tried that was
+    not refused with the launcher's EPERM (CAGE-21). The count is a lower bound and depends on systemd's release (31
+    of systemd 259.9's, measured). Both are the run's own word: they catch a broken install, not a hostile program,
+    and are a second layer behind the unit pinned byte for byte, not the check that keeps the launcher in place.
 - **What it proves** (`test/cage-real.test.ts`, the CI `cage` job only):
   - Blocked from inside: every egress class (TCP and UDP over IPv4 and IPv6, any inet socket, name lookups, the
     host's Unix path and abstract sockets) and the reaches to the file system, other processes, privilege (set-uid,
@@ -224,14 +225,16 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
   - **The launcher.** systemd filters a system call by its number only. The launcher, the unit's `ExecStart`, requires
-    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (39 instructions, no library), and runs the program
+    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (61 instructions, no library), and runs the program
     with an empty environment. It refuses and runs nothing otherwise. The filter kills any call that is not native
     x86-64 (i386 and x32). It returns an error for the calls below and leaves every other call to systemd's own
     filter, so it never widens what that filter denies. It reads each argument's low 32 bits, as the kernel does, so
     high bits in a register change nothing.
-  - **The three kernel routes `-3002` left open are closed** (CSR-WO-3002's FEEDBACK §0.16 and §0.17). Measured on
-    CI's runner (kernel 7.0, systemd 259.9), each through a copy of the unit without the launcher, then through the
-    shipped unit:
+  - **These routes are closed.** The three `-3002` left open (CSR-WO-3002's FEEDBACK §0.16 and §0.17), and the
+    ones a fix round found in the same classes: kernel memory the run's limit is not charged for, budgets the whole
+    host shares, and module autoload. This closes the routes listed, not uncharged kernel memory as a class. Measured
+    on CI's runner (kernel 7.0, systemd 259.9), each through a copy of the unit without the launcher, then through
+    the shipped unit:
 
     | Route | Denied | Without the launcher | Shipped |
     |---|---|---|---|
@@ -239,17 +242,33 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     | Socket-filter memory, partly charged, and the host's shared compiled-filter budget | `setsockopt` at `SOL_SOCKET` with `SO_ATTACH_FILTER`, `SO_ATTACH_REUSEPORT_CBPF`, `SO_ATTACH_BPF`, `SO_ATTACH_REUSEPORT_EBPF` (EPERM) | four runs: host free memory −1,069 MB, vmalloc +876 MB | no filter attached; free memory as an idle run's, vmalloc +2.5 MB |
     | The same budget, through seccomp filters a run puts on itself (systemd's `@system-service` allows `seccomp(2)` and `prctl`) | `seccomp(2)`; `prctl` `PR_SET_SECCOMP` (EPERM) | four runs of 40 processes, seven filters of 4096 instructions each: vmalloc +56 MB, slab +39 MB | none installed; vmalloc +3.6 MB, as an idle run's |
     | Protocol-module autoload | `socket` and `socketpair` for any family but `AF_UNIX` (EAFNOSUPPORT) | the host loaded phonet, caif, kcm, smc, sctp and l2tp_ip | none loaded |
+    | POSIX ACLs and other extended attributes, kept in kernel memory for the inode's life | `setxattr`, `lsetxattr`, `fsetxattr`, `setxattrat` (EPERM) | 4,000 directories with two ACLs each: slab +3.6 MB. The run's user namespace maps two ids, so each ACL is 68 bytes; a host without that mapping takes far more | none set; slab +0 MB |
+    | Memory policies a shared mapping keeps per range | `mbind`, `set_mempolicy`, `set_mempolicy_home_node` (EPERM) | 1,000,000 ranges of one memfd: slab +335 MB, the run charged 36 MB | none set; slab +0 MB |
+    | Leases, which outlive their descriptor through a mapping (`/tmp`, a tmpfs, takes them) | `fcntl` `F_SETLEASE`, `F_SETDELEG` (EPERM) | 8 processes of 10,000 each: slab +55 MB; the same by delegation, +54 MB | none taken; slab +0 MB |
+    | Names of anonymous mappings | `prctl` `PR_SET_VMA` (EPERM) | 8 processes of 50,000 mappings, each named: slab +126 MB, more than the run was charged for the mappings | none named; slab +0 MB |
+    | The host's shared native-AIO budget (`fs.aio-max-nr`, 65,536 on the runner) | `io_setup` (EPERM) | one run took all 65,536 events; an outside `io_setup(1)` got EAGAIN | none taken; the outside call succeeded |
+    | Module autoload through socket ioctls | `ioctl` `SIOCGIFBR`, `SIOCSIFBR`, `SIOCBRADDBR`, `SIOCBRDELBR`, `SIOCBRADDIF`, `SIOCBRDELIF`, `SIOCGIFVLAN`, `SIOCSIFVLAN` (EPERM) | each loaded `bridge` or `8021q`, from a run with no capability | none loaded; the kernel asked for none |
 
-    A seccomp filter outside the runs still installed during every hold. Node starts, spawns its child, and runs
-    every class under the launcher. The ordinary neighbours (`fcntl` `F_GETFL`, `F_SETFD`, `F_GETLK`; other socket
-    options; `AF_UNIX` sockets and pairs; other `prctl` options) answer as without it.
+    During every hold, a seccomp filter outside the runs still installed, and during the AIO one an outside
+    `io_setup(1)` succeeded. Node starts, spawns its child, and runs every class under the launcher. The ordinary
+    neighbours answer as without it: `fcntl` `F_GETFL`, `F_SETFD`, `F_GETLK`, `F_GETLEASE`, `F_GETDELEG`; other
+    socket options; `AF_UNIX` sockets and pairs; `FIONREAD` on one; other `prctl` options; `getxattr`, `listxattr`,
+    `madvise`, `get_mempolicy`.
+    - A file of a format the kernel does not know, run straight on the runner's 7.0 kernel, answers ENOEXEC, and the
+      kernel asks for no module (measured through its `module_request` trace event). Older kernels are not measured.
+    - The calls the unit allows, systemd's group expanded on the runner less every deny, are compared in the cage job
+      with a reviewed list (`test/cage/allowed-calls.txt`). A systemd release that widens the group fails
+      the job.
   - **What the launcher does not cover.**
-    - Module autoload through socket ioctls. On any socket, the ones for bridging and VLANs make the kernel ask for
-      the `bridge` and `8021q` modules, with no capability check before the request (read in the kernel's source at
-      v7.0, not measured; `ioctl` is not filtered). Blocking unused modules at install (`install <module>
+    - Module autoload in general. The filter closes the routes the kernel's source at v7.0 shows a run can reach:
+      socket creation, and the bridging and VLAN ioctls. Blocking unused modules at install (`install <module>
       /bin/false`), or turning module loading off (`kernel.modules_disabled`, or an empty `kernel.modprobe`), stays
       the operator's defence, and an install requirement for `-3001`.
-    - `fcntl`'s leases (`F_SETLEASE`) stay allowed: one per open file, so the 64-descriptor limit bounds them.
+    - Calls that load the whole host and not its memory: `sync` and `syncfs` flush every file system, and `prctl`
+      `PR_SCHED_CORE` switches the host's core scheduling on (on hosts with SMT), by the kernel's source at v7.0, not
+      measured. Both stay allowed, a decision for the gate (FEEDBACK §3.4).
+    - A program that needs byte-range locks (SQLite in a file, for one) or that sandboxes itself with seccomp is
+      refused those calls. A future child that needs them is a change to the filter.
     - The client still refuses a host with the TIPC module loaded (CAGE-19). The filter now denies TIPC pairs too, so
       this is a second layer.
     - Data a run queues unread in its Unix socket buffers is charged to the run: measured, a run that filled them was

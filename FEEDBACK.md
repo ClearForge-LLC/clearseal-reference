@@ -4,11 +4,13 @@ Branch `wo/CSR-WO-3005a` (PR #174), from `main` at `0468492`. `main`'s FEEDBACK 
 it stays in `0468492`. Every commit's author and committer is the project bot's noreply address. Nothing in the core
 or the edition changed, no served tool uses the cage, and nothing else of `-3005` is built.
 
-**Decision-needed: yes, three items** (§3):
+**Decision-needed: yes, three items, and one closed** (§3). Fix round R1 is §5.
 - The filter denies more than the work order's table: it also denies a program's own seccomp filters, a route of the
-  table's second row that the table did not list (§3.1).
-- CAGE-21's baseline depends on systemd's release (§3.2).
-- One module-autoload route is outside the table and stays open: the change review's Low (§3.3).
+  table's second row that the table did not list (§3.1). The external review's view: keep.
+- CAGE-21's baseline depends on systemd's release (§3.2). Since R1, CAGE-21 also requires the run's own lock attempt
+  refused with the launcher's EPERM, and keeps the count as a lower bound beside it.
+- Closed in R1: module autoload through the bridging and VLAN socket ioctls (§3.3).
+- New in R1: two host-wide calls outside the filter's classes stay allowed (§3.4).
 
 ## 0. Where it was measured
 
@@ -36,7 +38,8 @@ parked head's run is in the PR's description.
   It refuses (exit 65, nothing run) unless `NoNewPrivs` is set. It installs one fixed classic-BPF filter by `prctl`,
   then `execve`s the program with an empty environment. It fails closed with a distinct exit code at each step: 64 no
   program, 66 the filter not installed, 67 the program not run. It uses no library, no configuration and no flags.
-  Every constant it uses is pinned by a `_Static_assert`, and so is the filter's length (39 instructions).
+  Every constant it uses is pinned by a `_Static_assert`, and so is the filter's length (39 instructions here; 61
+  after fix round R1, §5).
 - **The filter**, which reads each argument's low 32 bits as the kernel does:
   - it kills the process for any architecture but x86-64 and for any call with the x32 bit;
   - it returns EPERM for `fcntl` with `F_SETLK`, `F_SETLKW`, `F_OFD_SETLK` or `F_OFD_SETLKW`, and for `flock`;
@@ -162,17 +165,25 @@ and the install. **Every one was killed.**
 - CAGE-21 is a second layer. The unit pinned byte for byte, the drop-in refusal and the loaded-unit checks are what
   keep the launcher in `ExecStart`. The count is also the run's own word.
 - Options: pin the count to the measured systemd release, refusing others, or leave it a lower bound. Left as built.
+- Since R1 (§5, R1-7), the program also tries a byte-range lock, which the launcher denies, and the client requires
+  the launcher's EPERM whatever the count. Both are the run's own word. They catch a broken install, not a hostile
+  program.
 
-### 3.3 Module autoload through socket ioctls (the change review's Low)
+### 3.3 Module autoload through socket ioctls (the change review's Low): closed in R1
 
 - On any socket, the bridging and VLAN ioctls make the kernel request the `bridge` and `8021q` modules, with no
   capability check before the request. They are handled in the generic socket ioctl, before the family's own code.
-- This was read in the kernel's source at v7.0 (`net/socket.c`); it is not measured. Using either module beyond
-  loading it needs a capability the run lacks.
-- Not fixed: it is outside the table, and the work order's stop rule logs a Low. It is stated in the README, with
-  the host's defence (block unused modules at install, or turn module loading off) for `-3001`.
-- **For the gate:** add an `ioctl` entry to the filter for those commands (a small change, measurable on the runner
-  as the families were), or keep it a stated limit.
+- R1-3 (§5) denies all eight commands, and the cage job measures each. Without the launcher, each loads its module.
+  Through the shipped unit, none does, and the kernel asks for nothing.
+
+### 3.4 Host-wide calls outside the filter's classes (R1's adversarial pass)
+
+- `sync` and `syncfs` flush the host's file systems, not only the run's: `syncfs` on a descriptor under the
+  read-only `/usr` reaches the host's root file system. `prctl` `PR_SCHED_CORE` switches the host's core scheduling
+  on, which costs other tasks on hosts with SMT. All three were read in the kernel's source at v7.0 and are not
+  measured. Each is a cost in time on the whole host, not memory, so outside the classes this work order closes.
+- **For the gate:** deny `sync` and `syncfs` by number and `PR_SCHED_CORE` by option, or keep them as stated
+  limits. A trace of Node's start showed no `PR_SCHED_CORE`; `sync` and `syncfs` were not traced. The README states them.
 
 ## 4. Adversarial pass, change review and reduction pass
 
@@ -190,7 +201,8 @@ No Critical or High.
     blank line, and the tests cover each.
   - Info: the launcher is dynamically linked, so the dynamic loader reads the service manager's environment before
     its `main`; only root sets that. A static build is possible, if the gate wants it.
-  - Info: `F_SETLEASE` stays allowed. Leases are one per open file and bounded by the 64-descriptor limit.
+  - Info: `F_SETLEASE` stays allowed. Leases are one per open file and bounded by the 64-descriptor limit. **Wrong,
+    corrected in R1 (R1-4):** a lease outlives its descriptor through a mapping, so descriptors do not bound it.
 - **Checked and sound:**
   - every jump offset, by hand;
   - the low-word loads against the kernel's argument types;
@@ -234,8 +246,112 @@ updates.**
 - `address-families` now keeps `inet_socket` blocked, which the filter holds.
 - Every cage row was rerun after the last filter change: 132 of 132 red by assertion.
 
-## 5. Gates
+## 5. Fix round R1
 
+From the parked head `9e07b35` the branch had moved on to `ef74462` (docs checked against the source, and one
+restored check), and R1 builds on that commit. Its run, 51889245016, was green on 34 of 34 jobs. R1's measurements are
+from run 51894945420 at `e5b3719`, on CI's runner (§0's runner: kernel 7.0, systemd 259.9, `vm.max_map_count`
+1,048,576, `fs.aio-max-nr` 65,536). Every new deny is in the launcher; the unit's lines did not change. The filter
+went from 39 to 61 instructions.
+
+| Id | What changed | Measured (run 51894945420) | Row or test |
+|---|---|---|---|
+| R1-1 | `setxattr`, `lsetxattr`, `fsetxattr`, `setxattrat` denied by number, each number asserted | ACLs on 4,000 directories without the launcher: slab +3.6 MB; on 4,000 mapped memfds, +3.4 MB. Shipped: none, EPERM, slab +0 | `acl`, `memfdacl` shapes; hermetic keys |
+| R1-2 | `mbind`, `set_mempolicy`, `set_mempolicy_home_node` denied by number | 1,000,000 policies without the launcher: slab +335 MB, the run charged 36 MB. Shipped: none, EPERM, slab +0. Node ran under the launcher | `policy` shape; hermetic keys |
+| R1-3 | `ioctl` denied for the six bridging and VLAN commands named, plus `SIOCBRADDIF` and `SIOCBRDELIF`, which the kernel's source hands to the same module request | each of the eight, its module unloaded first: without the launcher the kernel asked for `bridge` or `8021q` and loaded it; through the cage, EPERM and no request (its `module_request` trace event) | the ioctl module test; caged-only hermetic keys |
+| R1-3 | `binfmt` measured | an executable of unknown magic, run on the runner's 7.0 kernel: ENOEXEC, and no module requested. The README says that, and no more | the format test |
+| R1-4 | `F_SETLEASE` denied; the README and §4's sentence about descriptors bounding leases corrected | `/tmp` (a tmpfs) takes read leases, and a lease outlives its descriptor through a mapping: 80,000 without the launcher, slab +55 MB. Shipped: none, EPERM | `leases` shape; hermetic keys |
+| R1-4 | `F_SETDELEG` denied too (the adversarial pass: the same lease code, and it succeeded under the 59-instruction filter) | 80,000 delegations: slab +54 MB. Shipped: none, EPERM | `delegs` shape; hermetic keys |
+| R1-5 | `io_setup` denied by number | one run took all 65,536 events, and an outside `io_setup(1)` got EAGAIN during its hold. Shipped: EPERM, and the outside call succeeded | `aio` shape |
+| — | `prctl` `PR_SET_VMA` denied by option (the adversarial pass, which rated it Medium) | 400,000 named mappings: slab +126 MB, against about 80 MB the run was charged beyond an idle run. A run at its 256 MB limit could then hold roughly 350 MB uncharged, so **High by the brief's scale**. The rule stopped the round on it (§5.1). Shipped: none, EPERM, slab +0 | `vmanames` shape; hermetic keys |
+| R1-6 | hermetic tests: a launcher under itself (exit 66); the arch and x32 kills from a second thread; netlink and vsock families | in `launcher.test.ts`, any Linux x86-64 job | the three mutants named are killed |
+| R1-7 | CAGE-21: the program tries a SQLite write in its `/tmp`, which takes a byte-range lock; the client requires the launcher's EPERM (`SQLITE_PERM`) beside the count's lower bound | the reach test reads EPERM; the launcher row reads `taken` and is refused | `fixture-cage-lock-judged` |
+| R1-8a | the README says the routes listed are closed, not uncharged kernel memory as a class | | |
+| R1-8b | the calls the unit allows (systemd's `@system-service`, every nested group expanded on the runner, less the unit's and the launcher's number-only denies, the latter read from the launcher's source) compared with `test/cage/allowed-calls.txt` | 378 on the runner, equal to the list | the allowed-calls test |
+
+Through the shipped unit, every new shape's slab and vmalloc stayed within the existing margins over an idle run's
+(an idle run's plus 16 MiB), as did free memory (an idle run's plus 128 MiB). Every shape's processes each said 0 and EPERM.
+
+- **Sizes.** The ACL shapes were at the brief's size. The run's user namespace maps two ids, so each ACL holds two
+  named entries (68 bytes), which explains the far smaller rise than the brief's. Policies were 1,000,000. Leases
+  were 8 × 10,000, smaller than the brief's: 8 × 40,000 did not finish inside the run's time at its CPU quota, since
+  one file's leases take quadratic time. They now go 1,000 to a file. AIO asked for 65,536 events.
+- **Hermetic neighbours** answer as without the launcher: `getxattr`, `listxattr`, `FIONREAD` on `AF_UNIX`,
+  `F_GETLEASE`, `F_GETDELEG`, `madvise`, `get_mempolicy`, and those of §2.4. The key set is exact.
+- **Mutation.** 46 mutants: one per filter rule, the kills, and the launcher's guards.
+  - **The filter's 42**, run through an emulator against an independent statement of the filter (487,200 calls
+    each): all killed. That statement also matched the shipped filter on every call, and shifted jumps were caught as
+    a positive control.
+  - **Hermetic** (`launcher.test.ts`): 38 killed. The four that add the bridge commands back survive there, because
+    the kernel answers those commands with its own EPERM after its module request. The CI module test, which reads
+    the load, is what tells them apart.
+  - **Left out locally, by design.** Four mutants (the two VLAN commands, the whole `ioctl` branch, and the filter
+    not installed) would let the hermetic caged-only VLAN call reach the build host's kernel. An earlier sweep's
+    `ioctl`-branch mutant did just that and loaded the VLAN module there; see the PR's report.
+  - The three surviving mutants of the earlier round are killed: the nested launcher, the thread kill, and the family
+    narrowed to `AF_INET`.
+- **Records.**
+  - An edition child that uses SQLite needs `fcntl` byte-range locks, which the launcher denies: SQLite then answers
+    `SQLITE_PERM`.
+  - A future child that wants to sandbox itself with seccomp is denied too.
+  - The operator's two decisions stay his (§3.1, §3.2), with the external review's view: keep the program's own
+    seccomp filters denied. CAGE-21 is now R1-7's errno check plus the count's lower bound.
+
+### 5.1 Stopped on a High
+
+`PR_SET_VMA` measured at the brief's High scale. The work-order rule stops the round on a new High, so it is
+reported here and in the PR, not folded into R1's own items. It is denied on the branch and measured closed. Whether R1
+parks with it, or the re-test sees it first, is the operator's call.
+
+### 5.2 Adversarial pass, change review and reduction pass (R1)
+
+**Adversarial pass** (a fresh subagent, as the hostile program, at `8d00c8c`, reading the kernel's source at v7.0):
+no Critical or High rated.
+- It searched for other reachable module requests. It found none outside the routes closed: `dev_load`'s requests
+  sit behind capability checks in the initial namespace, and the `AF_UNIX` ioctls reach nothing else. Ttys, devices,
+  file system types, crypto and keys are not reachable from the cage.
+- **Fixed:** `F_SETDELEG` (R1-4's route), `PR_SET_VMA` (§5.1).
+- **Recorded:** `sync`, `syncfs` and `PR_SCHED_CORE` (§3.4). Small objects bounded by descriptors or per-uid limits
+  (eventfd, timerfd and signalfd contexts; inotify watches, which are charged), and a kernel older than 7.0's module
+  request for an unknown binary format, which is not measured.
+- **Checked and sound:** all 59 jump offsets by hand, the low-word loads against the kernel's argument types, and no
+  64-bit `F_SETLK64`.
+
+**Change review** (a fresh read-only reviewer, of `ef74462..e5b3719`): **0 findings, 3 hardening, 6 threat-model
+updates.** It traced all 61 instructions, and each jump lands where its comment says.
+- Hardening, recorded for the gate:
+  - no test fails if `runCaged` stops calling `judgeLock` (the row empties the function, and the one `runCaged` call
+    is through the shipped unit). A row that deletes the call would prove the wiring;
+  - the hermetic caged-only calls (the bridging and VLAN ioctls, vsock) are kept from loading modules on a developer's
+    host only by the filter under test. Running them in the CI cage job only would remove that;
+  - the unknown-format test has no positive control that the trace records a request, and the claim rests on the
+    kernel measured (7.0).
+- Threat-model updates: the filter's list as above; CAGE-21's two parts are the run's own word; `allowed-calls.txt`
+  is reviewed like the filter (since the reduction pass the number-only denies are read from the launcher's source,
+  not restated); the cage job acts as root on the runner (the container engine, its bridge, three modules, the trace
+  event); module autoload on exec is excluded by measurement on 7.0, not by the filter; and, from recall, not
+  verified, budgets counted up the user-namespace chain (inotify instances, for one) may be host-wide.
+
+**Reduction pass (diff): −12 net · 2 duplicates removed · 0 dead paths removed · 0 protected kept · 4 findings below**
+(a fresh subagent's read of R1's diff, applied and checked: the full check, and the kill mutants rerun)
+- Removed:
+  - the probe's second kill helper, merged into the first, whose two-thread form is now an argument;
+  - the allowed-calls test's own list of the launcher's number-only denies. It is read from the launcher's source,
+    so a new deny that the list forgot no longer goes unseen;
+  - the launcher header's paragraph on R1, which its blocks' own comments say; and a count in the README that the
+    list file holds.
+- Declined, as findings:
+  - one ioctl prober instead of two (the caged-only keys and the cage job's op): it would rewrite a security test's
+    assertion, so it is left for the gate;
+  - merging the request types that share a shape: the type checker then fails to narrow them, as measured;
+  - dropping the netlink and vsock hermetic keys: R1-6 asks for them;
+  - the three descriptions of the lock check (client, program, README), one for each reader's entry point.
+
+
+## 6. Gates
+
+- R1: `node scripts/check.mjs`, 25 steps, each exited 0, at this commit's tree; the leak gate clean on `--tree` and
+  `--history`; every `fixture-cage` deletion row red by assertion (25 of 25, with the new one), at `8d00c8c`.
 - `node scripts/check.mjs`: 25 steps, each exited 0, at `b268c20`'s tree. The leak gate is clean on `--tree` and
   `--history`.
 - The CI run at the parked head is in the PR's description.
