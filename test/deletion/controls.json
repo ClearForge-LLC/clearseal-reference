@@ -21647,6 +21647,21 @@
       "mustFail": [
         "CAGE-21: a run that shows fewer seccomp filters than systemd's and the launcher's, or no well-formed count, is refused without echoing it"
       ]
+    },
+    {
+      "id": "fixture-cage-lock-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R1-7, CAGE-21 (test/cage/client.ts, judgeLock): the run's own lock attempt was refused with the launcher's EPERM, whatever systemd's count of filters (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-lock-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-21: a run whose own lock attempt was not refused with the launcher's EPERM, or whose answer is not well formed, is refused without echoing it"
+      ]
     }
   ]
 }
