@@ -866,7 +866,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         { kind: "files", spec: files, via: ship },
         { kind: "all", spec: [...dgram, ...files], via: ship },
       ] as const;
-      t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB, net.core.wmem_max ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}`);
+      t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB, net.core.wmem_max ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}, wmem_default ${readFileSync("/proc/sys/net/core/wmem_default", "utf8").trim()}, net.unix.max_dgram_qlen ${readFileSync("/proc/sys/net/unix/max_dgram_qlen", "utf8").trim()}`);
       let least = Number.POSITIVE_INFINITY;
       const missed: string[] = [];
       for (const k of kinds) {
