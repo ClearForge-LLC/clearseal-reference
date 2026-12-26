@@ -1383,6 +1383,7 @@ fixture-cage-launcher-judged
 fixture-cage-launcher-source-judged
 fixture-cage-overcommit-judged
 fixture-cage-signal-budget-judged
+fixture-cage-host-memory-judged
 fixture-cage-filters-judged
 fixture-cage-lock-judged
 fixture-cage-lock-applied

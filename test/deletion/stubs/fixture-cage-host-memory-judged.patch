@@ -1,0 +1,17 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index b3b7711..b6a88ed 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -578,11 +578,5 @@ export function judgeSignalBudget(limits: string, socketUnit: string): string[]
+ /** CAGE-24: the host's MemTotal (its /proc/meminfo, readOr's "absent" when it cannot be read) is at least the shipped
+  *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN, and HOST_MARGIN beside them. */
+ export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string): string[] {
+-  const units: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
+-  const runs = Number(/^MaxConnections=(\d+)\r?$/m.exec(socketUnit)?.[1] ?? Number.NaN);
+-  const max = /^MemoryMax=(\d+)([KMG])\r?$/m.exec(serviceUnit);
+-  const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
+-  if (!Number.isInteger(runs) || max === null || !Number.isFinite(total)) return ["the host's MemTotal, or the units' MaxConnections or MemoryMax, could not be read"];
+-  const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + HOST_MARGIN;
+-  return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(need / 2 ** 20)} MiB that ${String(runs)} runs at once may hold, charged and not, with ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
++  return [];
+ }
