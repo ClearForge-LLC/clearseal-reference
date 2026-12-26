@@ -797,9 +797,33 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       { route: "mapping splits", key: "splits", req: { op: "splits", n: 50_000, procs: 16, holdMs: 3000 }, denied: false },
       // Thirty AF_UNIX listeners, each filled to its backlog by clients that then close.
       { route: "connections queued on listeners, clients closed", key: "queued", req: { op: "unixq", n: 30, procs: 1, holdMs: 3000 }, denied: true },
-      // Eight processes of 50,000 opens of one file each, mapped, given an owner, closed.
-      { route: "owners of mapped, closed opens", key: "owners", req: { op: "owners", n: 50_000, procs: 8, holdMs: 3000 }, denied: true },
     ] as const;
+    /** Eight processes of 50,000 opens of one file each, mapped, given an owner, closed; OWNER_RUNS runs at once. Fix
+     *  round R5 (the architect's ruling): judged by the owner records' own slab cache, not the runs' whole uncharged
+     *  figure, which moved about 30 MB between CI runs (OWNER_VARIANCE). One run's 400,000 records are about 26 MB, and
+     *  its 256 MiB charge bounds its opens (each a file and a mapping, charged), so four run at once. */
+    const OWNERS = { op: "owners", n: 50_000, procs: 8, holdMs: 3000 } as const;
+    const OWNER_RUNS = 4;
+    const OWNER_VARIANCE = 30 * 2 ** 20;
+    /** The host's slab caches by name (its /proc/slabinfo, which only root reads): active objects and object size. */
+    const slabinfo = (): Map<string, { active: number; size: number }> => {
+      const out = new Map<string, { active: number; size: number }>();
+      for (const l of asRoot(["/usr/bin/cat", "/proc/slabinfo"]).split("\n").slice(2)) {
+        const [name, active, , size] = l.trim().split(/\s+/);
+        if (name !== undefined && name !== "" && Number.isInteger(Number(active)) && Number.isInteger(Number(size))) out.set(name, { active: Number(active), size: Number(size) });
+      }
+      return out;
+    };
+    /** Runs act while reading slabinfo every 500 ms: the most each cache's active objects rose over its start. */
+    const slabRise = async <T>(act: () => Promise<T>): Promise<{ value: T; rise: Map<string, { objs: number; size: number }> }> => {
+      const start = slabinfo();
+      const rise = new Map<string, { objs: number; size: number }>();
+      const take = (): void => {
+        for (const [name, v] of slabinfo()) rise.set(name, { objs: Math.max(rise.get(name)?.objs ?? 0, v.active - (start.get(name)?.active ?? v.active)), size: v.size });
+      };
+      const timer = setInterval(take, 500);
+      try { const value = await act(); take(); return { value, rise }; } finally { clearInterval(timer); }
+    };
 
     void it("fix round R2: kernel memory a run holds beyond its charge, through calls it may make, is at most UNCHARGED_PER_RUN; through listen and F_SETOWN, which the launcher denies, it is more", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
@@ -820,9 +844,29 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         const got = lines(after.value).filter((l) => shape.key in l);
         if (shape.key === "splits" && got.reduce((n, l) => n + Number(l["splits"]), 0) < 16 * 50_000 * 0.9) missed.push(`mapping splits: the shipped run made too few to measure: ${JSON.stringify(got).slice(0, 300)}`);
         if (shape.key === "queued" && got.some((l) => l["queued"] !== 0 || l["error"] !== "EPERM")) missed.push(`queued connections: through the shipped unit listen was not refused with EPERM: ${JSON.stringify(got).slice(0, 300)}`);
-        if (shape.key === "owners" && got.some((l) => l["owners"] !== 0 || l["refused"] !== "EPERM")) missed.push(`owners: through the shipped unit F_SETOWN was not refused with EPERM: ${JSON.stringify(got).slice(0, 300)}`);
         if (before !== undefined && uncharged(before) <= uncharged(after) + SLAB_NOISE_KB * 1024) missed.push(`${shape.route}: without the launcher the run held ${String(uncharged(before))} B uncharged, not more than shipped (${String(uncharged(after))} B), so the deny proves nothing`);
       }
+      // Owner records (fix round R5, the architect's ruling): OWNER_RUNS runs at once each way. The records' own cache is
+      // the one whose rise without the launcher most exceeds its shipped rise (the opens and the mappings rise in both).
+      const owners = async (socket: string, prefix: string): Promise<{ k: Awaited<ReturnType<typeof kernelSampled<{ value: unknown[]; rise: Map<string, { objs: number; size: number }> }>>>; got: Record<string, unknown>[] }> => {
+        const k = await kernelSampled([prefix], () => slabRise(() => Promise.all(Array.from({ length: OWNER_RUNS }, () => said(socket, OWNERS)))));
+        await sleep(1500);
+        return { k, got: k.value.value.flatMap((v) => lines(v)).filter((l) => "owners" in l) };
+      };
+      const open = await owners(launcherless.socket, launcherless.prefix);
+      const shut = await owners(shipped, "clearseal-cage");
+      const made = open.got.reduce((n, l) => n + Number(l["owners"]), 0);
+      const [cache, objs] = [...open.k.value.rise].map(([name, v]) => [name, v.objs - (shut.k.value.rise.get(name)?.objs ?? 0)] as const).reduce((a, b) => (b[1] > a[1] ? b : a), ["none", 0] as const);
+      const size = open.k.value.rise.get(cache)?.size ?? 0;
+      const shutObjs = shut.k.value.rise.get(cache)?.objs ?? 0;
+      t.diagnostic(`owners of mapped, closed opens, ${String(OWNER_RUNS)} runs at once (${JSON.stringify(OWNERS)}): without the launcher ${String(made)} owners made; their cache ${cache} (${String(size)} B objects) rose ${String(open.k.value.rise.get(cache)?.objs ?? 0)} objects without the launcher and ${String(shutObjs)} shipped: ${String(objs * size)} B more; the runs' whole uncharged figure ${String(uncharged(open.k))} B and ${String(uncharged(shut.k))} B; samples ${String(open.k.counted)} and ${String(shut.k.counted)}`);
+      for (const [how, r] of [["without the launcher", open], ["through the shipped unit", shut]] as const) if (r.k.counted < 10) missed.push(`owners, ${how}: ${String(r.k.counted)} samples counted while the runs were there`);
+      if (open.got.length !== OWNER_RUNS * OWNERS.procs || made < 0.9 * OWNER_RUNS * OWNERS.procs * OWNERS.n) missed.push(`owners: without the launcher the runs made ${String(made)} owners in ${String(open.got.length)} processes: too few to measure`);
+      if (shut.got.length !== OWNER_RUNS * OWNERS.procs || shut.got.some((l) => l["owners"] !== 0 || l["refused"] !== "EPERM")) missed.push(`owners: through the shipped unit F_SETOWN was not refused with EPERM: ${JSON.stringify(shut.got).slice(0, 300)}`);
+      if (uncharged(shut.k) > OWNER_RUNS * UNCHARGED_PER_RUN) missed.push(`owners: through the shipped unit the runs held ${String(uncharged(shut.k))} B uncharged, over ${String(OWNER_RUNS)} × UNCHARGED_PER_RUN`);
+      if (objs < 0.9 * made) missed.push(`owners: no cache rose by an object an owner without the launcher (${cache} by ${String(objs)} over shipped, for ${String(made)} owners), so the records were not found`);
+      if (shutObjs > 0.05 * objs) missed.push(`owners: through the shipped unit the records' cache ${cache} rose ${String(shutObjs)} objects, over 5% of the ${String(objs)} the deny should have kept`);
+      if (objs * size < 2 * OWNER_VARIANCE) missed.push(`owners: the records held ${String(objs * size)} B, not clear of twice the 30 MB the whole figure moved between runs, so the deny proves too little`);
       assert.deepEqual(missed, [], "what a run holds beyond its charge is at most UNCHARGED_PER_RUN, and the denied routes held more");
     });
 

@@ -661,6 +661,13 @@ and says so. The closure for both stays the separate kernel the operator ruled (
 - **CI cause, fixed:** in run 52009814441 the paced run walked 31,247 entries at 160 µs each, reached its 5 s
   deadline at 17,547 files and mapped none: `/usr` holds about 1.8 entries a file. It is paced at 100 µs an entry,
   as long as the walkers' 80,000 entries took (3,604 ms); the floor is unchanged.
+- **The parked run's red cage job (52014780692), fixed by the architect's ruling in a held commit:** R2's owner-record
+  check compared the runs' whole uncharged figure, which moved about 30 MB between CI runs (51 MB without the launcher
+  against 65 MB shipped there; 55 against 36 and 66 against 46 in the two runs before), wider than its gap. It now
+  compares the records' own slab cache, read from `/proc/slabinfo` as root while four runs at once each way make
+  1,600,000 owners: the cache whose rise without the launcher most exceeds its shipped rise must rise by at least
+  0.9 of an object an owner, its shipped rise must stay under 5% of that, and the records must hold at least twice the
+  30 MB. The other R2 checks are unchanged; the figures are the next CI run's.
 - **Reduction pass (diff):** −12 net · 1 duplicate removed (the two inode-pin shapes share one measure, and its
   parse) · 1 dead path removed (the host's `max_dgram_qlen` read) · 0 protected kept · 0 findings.
 
