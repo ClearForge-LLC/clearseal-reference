@@ -871,12 +871,15 @@ static int routes(char **envp) {
   // inotify's constructors, and listen on an unbound AF_UNIX stream socket (the kernel's own refusal is EINVAL).
   long in = syscall(SYS_inotify_init);
   printf(",\"inotify_init\":\"%s\"", res(in));
-  // The two calls that queue a signal with a code the caller names, to itself, signal 0: checked, nothing delivered.
+  // The three calls that queue a signal with a code the caller names, to itself, signal 0: checked, nothing delivered.
   siginfo_t qi;
   memset(&qi, 0, sizeof qi);
   qi.si_code = SI_QUEUE;
   printf(",\"rt_sigqueueinfo\":\"%s\"", res(syscall(SYS_rt_sigqueueinfo, getpid(), 0, &qi)));
   printf(",\"rt_tgsigqueueinfo\":\"%s\"", res(syscall(SYS_rt_tgsigqueueinfo, getpid(), gettid(), 0, &qi)));
+  long self = syscall(SYS_pidfd_open, getpid(), 0);
+  printf(",\"pidfd_send_signal\":\"%s\"", res(syscall(SYS_pidfd_send_signal, (int)self, 0, &qi, 0)));
+  if (self >= 0) close((int)self);
   if (in >= 0) close((int)in);
   in = inotify_init1(IN_CLOEXEC);
   printf(",\"inotify_init1\":\"%s\"", res(in));
@@ -955,14 +958,19 @@ static long long status_field(const char *name, int base) {
 // run's), or -1.
 static long sigq(void) { return (long)status_field("SigQ", 10); }
 
+#ifndef PIDFD_SIGNAL_THREAD
+#define PIDFD_SIGNAL_THREAD 1
+#endif
+
 // Every ordinary signal (1 to 31) this process may hold, all blocked: each sent to the process by kill(2),
 // which the kernel queues past the pending-signal limit and still counts; each to this thread by
-// rt_tgsigqueueinfo(2) with the code kill uses (which the launcher denies), by tgkill(2), and SIGPIPE and SIGXFSZ, which the kernel
+// rt_tgsigqueueinfo(2) and pidfd_send_signal(2) with the code kill uses (which the launcher denies), by tgkill(2), and SIGPIPE and SIGXFSZ, which the kernel
 // sends this thread itself. How many are pending, by the status's two masks (its SigQ is how many were counted).
 static long ordinary(void) {
   sigset_t all;
   sigfillset(&all);
   sigprocmask(SIG_BLOCK, &all, NULL);
+  long self = syscall(SYS_pidfd_open, getpid(), 0);
   // 1 to 31: the C library keeps 32 and 33 for itself and will not block them.
   for (int s = 1; s < 32; s++) {
     // SIGCONT would clear the stop signals pending; SIGKILL and SIGSTOP cannot be blocked.
@@ -976,8 +984,10 @@ static long ordinary(void) {
     si.si_code = SI_USER;
     si.si_pid = getpid();
     syscall(SYS_rt_tgsigqueueinfo, getpid(), gettid(), s, &si);
+    syscall(SYS_pidfd_send_signal, (int)self, s, &si, PIDFD_SIGNAL_THREAD);
     syscall(SYS_tgkill, getpid(), gettid(), s);
   }
+  if (self >= 0) close((int)self);
   int pp[2];
   if (pipe(pp) == 0) { close(pp[0]); if (write(pp[1], "x", 1) < 0) { /* EPIPE, and SIGPIPE pending */ } close(pp[1]); }
   struct rlimit fs = {0, RLIM_INFINITY};

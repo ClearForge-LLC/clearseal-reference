@@ -364,16 +364,18 @@ updates.** It traced all 61 instructions, and each jump lands where its comment 
 From R1's parked head `3e4310e`. R2's measurements are from run 51920480049 at `c9ce88c`, on §0's runner (its
 `fs.inotify.max_user_instances` 1280, the root user's pending-signal limit 58,121). That run failed two checks, both
 fixed after it: the reviewed list still held the two signal calls R2 denies, and the inotify shape's processes were
-capped at 16 (896 instances, under the runner's 1280). The parked head's run is in the PR's description. The filter
-went from 61 to 74 instructions; the unit gained three lines.
+capped at 16 (896 instances, under the runner's 1280). Run 51923672180 at `27f37cf` was green on 34 of 34 jobs and
+measured inotify. The close-out's check then found `pidfd_send_signal` (R2-1, below), denied after that run. The
+parked head's run is in the PR's description. The filter went from 61 to 75 instructions; the unit gained three
+lines.
 
 | Id | What changed | Measured (run 51920480049) | Row or test |
 |---|---|---|---|
-| R2-1 | The host root user's per-user budgets. systemd makes the run's user namespace while root, so root owns it, and the kernel counts each per-user counter at every level of the chain. `inotify_init`, `inotify_init1` denied; the unit's `LimitSIGPENDING=64`, `LimitMSGQUEUE=0`, `LimitMEMLOCK=0` | the owner: `NS_GET_OWNER_UID` gives 0. Real-time signals without the line: 58,064 queued, and a root `sigqueue` outside got EAGAIN; shipped, at most 64 and root's call succeeded. Message queues without the line: 9, then EMFILE, and a root `mq_open` got EMFILE; shipped, none and root's succeeded. Inotify: the parked head's run (24 processes of 56). Every counter, tried once shipped: the eight namespace types by `unshare`, a user namespace by `clone` (EPERM) and `clone3` (ENOSYS), `setns` (EPERM), `fanotify_init`, `inotify_init1`, `mlock`, `SHM_LOCK` (EPERM), `mq_open` (EMFILE), signals and timers at most 64 | `inotify`, `sigpending`, `mqueue` shapes, each with root's own call outside; the owner and counters tests; rows `sigpending-limit`, `msgqueue-limit`, `memlock-limit` |
-| R2-1 | `rt_sigqueueinfo`, `rt_tgsigqueueinfo` denied, each number asserted: queued to itself with kill's code, an ordinary signal passes the pending-signal limit and is still counted against root, once in each thread. The shapes queue real-time signals by `tgkill` | 60 processes holding every ordinary signal: root's queued count rose 3,136 without the launcher, 1,599 shipped. A thread-aimed `pidfd_send_signal` gets tkill's code, so the limit counts it: measured on the build host's 7.0 kernel, the count stayed at the limit | the ordinary-signal shape (at most `SIGNALS_PER_RUN`, and the launcherless run more than 1.5 times it); hermetic route keys |
+| R2-1 | The host root user's per-user budgets. systemd makes the run's user namespace while root, so root owns it, and the kernel counts each per-user counter at every level of the chain. `inotify_init`, `inotify_init1` denied; the unit's `LimitSIGPENDING=64`, `LimitMSGQUEUE=0`, `LimitMEMLOCK=0` | the owner: `NS_GET_OWNER_UID` gives 0. Real-time signals without the line: 58,064 queued, and a root `sigqueue` outside got EAGAIN; shipped, at most 64 and root's call succeeded. Message queues without the line: 9, then EMFILE, and a root `mq_open` got EMFILE; shipped, none and root's succeeded. Inotify, run 51923672180 (24 processes of 56): without the launcher a root `inotify_init` outside got EMFILE; shipped, none made and root's succeeded. Every counter, tried once shipped: the eight namespace types by `unshare`, a user namespace by `clone` (EPERM) and `clone3` (ENOSYS), `setns` (EPERM), `fanotify_init`, `inotify_init1`, `mlock`, `SHM_LOCK` (EPERM), `mq_open` (EMFILE), signals and timers at most 64 | `inotify`, `sigpending`, `mqueue` shapes, each with root's own call outside; the owner and counters tests; rows `sigpending-limit`, `msgqueue-limit`, `memlock-limit` |
+| R2-1 | `rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `pidfd_send_signal` denied, each number asserted: queued to its own thread with kill's code, an ordinary signal passes the pending-signal limit and is still counted against root, once in each thread. The shapes queue real-time signals by `tgkill` | 60 processes holding every ordinary signal: root's queued count rose 3,136 without the launcher, 1,599 shipped (both runs). `pidfd_send_signal` to the caller's own thread with a code it names passed the limit under the 74-instruction filter (build host, 7.0 kernel: the count rose from 64 to 92); with no siginfo it takes tkill's code and the limit counts it | the ordinary-signal shape (at most `SIGNALS_PER_RUN`, and the launcherless run more than 1.5 times it); hermetic route keys |
 | R2-1 | CAGE-23: the client refuses a host whose root pending-signal limit (PID 1's soft limit) is under `MaxConnections` runs of `SIGNALS_PER_RUN`, twice over, or cannot be read | | `fixture-cage-signal-budget-judged` |
 | R2-2 | `listen`; `fcntl` `F_SETOWN`, `F_SETOWN_EX`, `F_SETSIG`, `F_NOTIFY`; `ioctl` `FIOSETOWN`, `SIOCSPGRP`, `FIOASYNC` denied. An owner record is an uncharged allocation, kept through a mapping after the descriptor closes. `FIOASYNC`'s own allocation is charged: it is denied with its siblings so the owner commands are one set | uncharged, against the run's charge: 30 listeners filled to their backlog, 95.0 MB (0.367) without the launcher, 0 shipped; 400,000 owned, mapped, closed opens, 38.6 MB (0.230) without, 17.0 MB (0.104) shipped, the mappings' own residual | `unixq`, `owners` shapes; hermetic route keys |
-| R2-2 | the residual: mapping splits | 16 processes of 50,000 splits: 31.7 MB uncharged, 0.163 of the charge. The job asserts at most 0.25 | `splits` shape |
+| R2-2 | the residual: mapping splits | 16 processes of 50,000 splits: 31.7 MB uncharged, 0.163 of the charge; in run 51923672180, 39.9 MB, 0.196. The job asserts at most 0.3 | `splits` shape |
 | R2-3 | CAGE-22: the client refuses `vm.overcommit_memory` 2, or a setting it cannot read | | `fixture-cage-overcommit-judged` |
 | R2-4 | the install records `launcher.c`'s digest (`launcher.c.sha256`); CAGE-20 compares it with the shipped source's | the cage job installs and reads it | `fixture-cage-launcher-source-judged` |
 | R2-5 | `__NR_setxattrat` falls back to 463 where the C library's headers lack it | a build with the name undefined gives the same filter | hermetic test |
@@ -383,25 +385,25 @@ went from 61 to 74 instructions; the unit gained three lines.
 
 ### 6.1 Checks
 
-- **Filter.** An emulator run against an independent statement of the 74-instruction filter: 491,140 calls, 0
-  mismatches. Each of R2's 15 guards mutated once:
-  - in the emulator, 14 killed; the `setxattrat` fallback survives there, since the build host's headers define the name;
-  - hermetically (`launcher.test.ts`, the module gate off), 14 killed; `FS_IOC_ADD_ENCRYPTION_KEY` survives there,
+- **Filter.** An emulator run against an independent statement of the 75-instruction filter: 491,928 calls, 0
+  mismatches. Each of R2's 16 guards mutated once:
+  - in the emulator, 15 killed; the `setxattrat` fallback survives there, since the build host's headers define the name;
+  - hermetically (`launcher.test.ts`, the module gate off), 15 killed; `FS_IOC_ADD_ENCRYPTION_KEY` survives there,
     as designed: its call runs on CI's runners only, and the emulator kills it.
   - The build host's module list was the same before and after: no test reached the module loader.
 - **Judges.** CAGE-20's source digest, CAGE-22 and CAGE-23, each a pure function with hermetic cases and a deletion
   row. Every cage row is red by assertion (29 of 29), and the coverage gate passes.
 - **Node under the launcher** (traced on the build host): no call R2 denies, but SQLite's `F_SETLK`, answered EPERM as before.
-- **Reviewed list.** The calls the unit allows, less every deny: 373 (R1's 378, less `inotify_init`, `inotify_init1`,
-  `listen`, `rt_sigqueueinfo`, `rt_tgsigqueueinfo`).
+- **Reviewed list.** The calls the unit allows, less every deny: 372 (R1's 378, less `inotify_init`, `inotify_init1`,
+  `listen`, `rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `pidfd_send_signal`).
 
 ### 6.2 Residuals, for the operator to accept as stated limits
 
 - **Ordinary signals.** A run holds at most 28 per process, 2 per thread (the kernel's own `SIGPIPE` and `SIGXFSZ`),
   and the 64 its limit allows: under `TasksMax=64`, 1,984 (`SIGNALS_PER_RUN`), against 1,599 measured. CAGE-23
   requires the host root user's limit to hold four runs of that, twice over (15,872). `TasksMax` stays.
-- **Mapping splits.** The kernel does not charge a mapping tree's nodes to the run: at most 0.25 of its charge,
-  asserted (0.163 measured). The README's sizing rule: memory beyond `MaxConnections` × `MemoryMax` by that ratio.
+- **Mapping splits.** The kernel does not charge a mapping tree's nodes to the run: at most 0.3 of its charge,
+  asserted (0.163 and 0.196 measured in two runs). The README's sizing rule: memory beyond `MaxConnections` × `MemoryMax` by that ratio.
 
 ### 6.3 Adversarial pass, change review and reduction pass (R2)
 
@@ -413,8 +415,10 @@ review (a fresh read-only reviewer) of R2's first part. Both traced every jump.
 - **Fixed:** `F_NOTIFY` (the same owner record); `FS_IOC_ADD_ENCRYPTION_KEY`; `FIOASYNC`'s comment, which said its
   allocation was uncharged; the counters and the real-time shape now also hold ordinary signals; the counters try
   `clone`, `clone3` and `setns` as well as `unshare`.
-- **Checked and closed by the kernel's code:** a thread-aimed `pidfd_send_signal`, which takes tkill's code and so
-  is counted against the limit (measured).
+- **Found in the close-out's check, and denied:** `pidfd_send_signal` to the caller's own thread with a code it
+  names, the same route as `rt_tgsigqueueinfo` (measured past the limit on the build host). Without the deny a
+  shipped run could hold about 3,648, not 1,984; CAGE-23's 15,872 still covered four. Node signals by `kill(2)`
+  (traced), and the hermetic suite runs Node and the cage's program under the launcher.
 
 **Reduction pass (diff): −2 net · 3 duplicates removed · 1 dead paths removed · 2 protected kept · 4 findings below**
 (a fresh subagent's read of R2's diff, applied and checked: the hermetic files, the rows, the full check)

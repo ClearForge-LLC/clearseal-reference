@@ -54,7 +54,7 @@ _Static_assert(__NR_inotify_init == 253 && __NR_inotify_init1 == 294 && __NR_lis
 _Static_assert(F_SETOWN == 8 && F_SETOWN_EX == 15 && F_SETSIG == 10, "owner and signal commands");
 _Static_assert(FIOSETOWN == 0x8901 && SIOCSPGRP == 0x8902 && FIOASYNC == 0x5452, "owner and signal ioctls");
 _Static_assert(F_NOTIFY == 1026, "the directory-notice command");
-_Static_assert(__NR_rt_sigqueueinfo == 129 && __NR_rt_tgsigqueueinfo == 297, "the signal-queueing calls");
+_Static_assert(__NR_rt_sigqueueinfo == 129 && __NR_rt_tgsigqueueinfo == 297 && __NR_pidfd_send_signal == 424, "the signal-queueing calls");
 _Static_assert(FS_IOC_ADD_ENCRYPTION_KEY == 0xc0506617, "the encryption-key ioctl");
 _Static_assert(__NR_mbind == 237 && __NR_set_mempolicy == 238 && __NR_set_mempolicy_home_node == 450, "memory policy calls");
 _Static_assert(__NR_io_setup == 206 && __NR_ioctl == 16, "io_setup and ioctl");
@@ -97,91 +97,92 @@ static struct sock_filter FILTER[] = {
     // memory-policy setters (a shared mapping's policies are kept per range in its inode, not charged); io_setup
     // (the host's shared native-AIO budget); inotify's two constructors (an instance is counted against the host
     // root user's budget, the owner of the run's user namespace); listen (a connection queued on a listener holds
-    // kernel memory the run is not charged for after its client has gone); and the two calls that queue a signal
-    // with any code a program names (an ordinary signal queued to itself that way passes the pending-signal limit
-    // and is still counted against the host root user's budget, once in every thread).
-    /*  6 */ IF_EQ(__NR_flock, 14, 0),                            // 21
-    /*  7 */ IF_EQ(__NR_seccomp, 13, 0),                          // 21
-    /*  8 */ IF_EQ(__NR_setxattr, 12, 0),                         // 21
-    /*  9 */ IF_EQ(__NR_lsetxattr, 11, 0),                        // 21
-    /* 10 */ IF_EQ(__NR_fsetxattr, 10, 0),                        // 21
-    /* 11 */ IF_EQ(__NR_setxattrat, 9, 0),                        // 21
-    /* 12 */ IF_EQ(__NR_mbind, 8, 0),                             // 21
-    /* 13 */ IF_EQ(__NR_set_mempolicy, 7, 0),                     // 21
-    /* 14 */ IF_EQ(__NR_set_mempolicy_home_node, 6, 0),           // 21
-    /* 15 */ IF_EQ(__NR_io_setup, 5, 0),                          // 21
-    /* 16 */ IF_EQ(__NR_inotify_init, 4, 0),                      // 21
-    /* 17 */ IF_EQ(__NR_inotify_init1, 3, 0),                     // 21
-    /* 18 */ IF_EQ(__NR_listen, 2, 0),                            // 21
-    /* 19 */ IF_EQ(__NR_rt_sigqueueinfo, 1, 0),                   // 21
-    /* 20 */ IF_EQ(__NR_rt_tgsigqueueinfo, 0, 1),                 // rt_tgsigqueueinfo: 21; any other call: 22
-    /* 21 */ DENY(EPERM),
+    // kernel memory the run is not charged for after its client has gone); and the three calls that queue a signal
+    // with any code a program names, to itself (an ordinary signal queued that way to a thread passes the
+    // pending-signal limit and is still counted against the host root user's budget, once in every thread).
+    /*  6 */ IF_EQ(__NR_flock, 15, 0),                            // 22
+    /*  7 */ IF_EQ(__NR_seccomp, 14, 0),                          // 22
+    /*  8 */ IF_EQ(__NR_setxattr, 13, 0),                         // 22
+    /*  9 */ IF_EQ(__NR_lsetxattr, 12, 0),                        // 22
+    /* 10 */ IF_EQ(__NR_fsetxattr, 11, 0),                        // 22
+    /* 11 */ IF_EQ(__NR_setxattrat, 10, 0),                       // 22
+    /* 12 */ IF_EQ(__NR_mbind, 9, 0),                             // 22
+    /* 13 */ IF_EQ(__NR_set_mempolicy, 8, 0),                     // 22
+    /* 14 */ IF_EQ(__NR_set_mempolicy_home_node, 7, 0),           // 22
+    /* 15 */ IF_EQ(__NR_io_setup, 6, 0),                          // 22
+    /* 16 */ IF_EQ(__NR_inotify_init, 5, 0),                      // 22
+    /* 17 */ IF_EQ(__NR_inotify_init1, 4, 0),                     // 22
+    /* 18 */ IF_EQ(__NR_listen, 3, 0),                            // 22
+    /* 19 */ IF_EQ(__NR_rt_sigqueueinfo, 2, 0),                   // 22
+    /* 20 */ IF_EQ(__NR_rt_tgsigqueueinfo, 1, 0),                 // 22
+    /* 21 */ IF_EQ(__NR_pidfd_send_signal, 0, 1),                 // pidfd_send_signal: 22; any other call: 23
+    /* 22 */ DENY(EPERM),
     // fcntl: the byte-range and open-file-description lock commands, leases and delegations, and the owner, signal
     // and directory-notice commands (each gives the open file an owner record the run is not charged for; a mapping
     // keeps a file's after the descriptor is closed).
-    /* 22 */ IF_EQ(__NR_fcntl, 0, 13),                            // fcntl: 23; else 36
-    /* 23 */ LOAD(ARG(1)),
-    /* 24 */ IF_EQ(F_SETLK, 10, 0),                               // 35
-    /* 25 */ IF_EQ(F_SETLKW, 9, 0),                               // 35
-    /* 26 */ IF_EQ(F_OFD_SETLK, 8, 0),                            // 35
-    /* 27 */ IF_EQ(F_OFD_SETLKW, 7, 0),                           // 35
-    /* 28 */ IF_EQ(F_SETLEASE, 6, 0),                             // 35
-    /* 29 */ IF_EQ(CLEARSEAL_F_SETDELEG, 5, 0),                   // 35
-    /* 30 */ IF_EQ(F_SETOWN, 4, 0),                               // 35
-    /* 31 */ IF_EQ(F_SETOWN_EX, 3, 0),                            // 35
-    /* 32 */ IF_EQ(F_SETSIG, 2, 0),                               // 35
-    /* 33 */ IF_EQ(F_NOTIFY, 1, 0),                               // 35; any other command: 34
-    /* 34 */ ALLOW,
-    /* 35 */ DENY(EPERM),
+    /* 23 */ IF_EQ(__NR_fcntl, 0, 13),                            // fcntl: 24; else 37
+    /* 24 */ LOAD(ARG(1)),
+    /* 25 */ IF_EQ(F_SETLK, 10, 0),                               // 36
+    /* 26 */ IF_EQ(F_SETLKW, 9, 0),                               // 36
+    /* 27 */ IF_EQ(F_OFD_SETLK, 8, 0),                            // 36
+    /* 28 */ IF_EQ(F_OFD_SETLKW, 7, 0),                           // 36
+    /* 29 */ IF_EQ(F_SETLEASE, 6, 0),                             // 36
+    /* 30 */ IF_EQ(CLEARSEAL_F_SETDELEG, 5, 0),                   // 36
+    /* 31 */ IF_EQ(F_SETOWN, 4, 0),                               // 36
+    /* 32 */ IF_EQ(F_SETOWN_EX, 3, 0),                            // 36
+    /* 33 */ IF_EQ(F_SETSIG, 2, 0),                               // 36
+    /* 34 */ IF_EQ(F_NOTIFY, 1, 0),                               // 36; any other command: 35
+    /* 35 */ ALLOW,
+    /* 36 */ DENY(EPERM),
     // ioctl: the bridging and VLAN commands, which any socket hands to their modules' hooks, asking for the module
     // when it is not loaded, with no capability check before the request; the owner commands' siblings; FIOASYNC,
     // whose allocation is charged to the run, denied with them so the owner and signal commands are one set; and
     // adding a file-system encryption key, which an unprivileged caller may do on a file system that has the feature,
     // kept on the host's super block after the run, not charged to it.
-    /* 36 */ IF_EQ(__NR_ioctl, 0, 15),                            // ioctl: 37; else 52
-    /* 37 */ LOAD(ARG(1)),
-    /* 38 */ IF_EQ(SIOCGIFBR, 12, 0),                             // 51
-    /* 39 */ IF_EQ(SIOCSIFBR, 11, 0),                             // 51
-    /* 40 */ IF_EQ(SIOCBRADDBR, 10, 0),                           // 51
-    /* 41 */ IF_EQ(SIOCBRDELBR, 9, 0),                            // 51
-    /* 42 */ IF_EQ(SIOCBRADDIF, 8, 0),                            // 51
-    /* 43 */ IF_EQ(SIOCBRDELIF, 7, 0),                            // 51
-    /* 44 */ IF_EQ(SIOCGIFVLAN, 6, 0),                            // 51
-    /* 45 */ IF_EQ(SIOCSIFVLAN, 5, 0),                            // 51
-    /* 46 */ IF_EQ(FIOSETOWN, 4, 0),                              // 51
-    /* 47 */ IF_EQ(SIOCSPGRP, 3, 0),                              // 51
-    /* 48 */ IF_EQ(FIOASYNC, 2, 0),                               // 51
-    /* 49 */ IF_EQ(FS_IOC_ADD_ENCRYPTION_KEY, 1, 0),              // 51; any other command: 50
-    /* 50 */ ALLOW,
-    /* 51 */ DENY(EPERM),
+    /* 37 */ IF_EQ(__NR_ioctl, 0, 15),                            // ioctl: 38; else 53
+    /* 38 */ LOAD(ARG(1)),
+    /* 39 */ IF_EQ(SIOCGIFBR, 12, 0),                             // 52
+    /* 40 */ IF_EQ(SIOCSIFBR, 11, 0),                             // 52
+    /* 41 */ IF_EQ(SIOCBRADDBR, 10, 0),                           // 52
+    /* 42 */ IF_EQ(SIOCBRDELBR, 9, 0),                            // 52
+    /* 43 */ IF_EQ(SIOCBRADDIF, 8, 0),                            // 52
+    /* 44 */ IF_EQ(SIOCBRDELIF, 7, 0),                            // 52
+    /* 45 */ IF_EQ(SIOCGIFVLAN, 6, 0),                            // 52
+    /* 46 */ IF_EQ(SIOCSIFVLAN, 5, 0),                            // 52
+    /* 47 */ IF_EQ(FIOSETOWN, 4, 0),                              // 52
+    /* 48 */ IF_EQ(SIOCSPGRP, 3, 0),                              // 52
+    /* 49 */ IF_EQ(FIOASYNC, 2, 0),                               // 52
+    /* 50 */ IF_EQ(FS_IOC_ADD_ENCRYPTION_KEY, 1, 0),              // 52; any other command: 51
+    /* 51 */ ALLOW,
+    /* 52 */ DENY(EPERM),
     // setsockopt: the socket-filter options, at SOL_SOCKET.
-    /* 52 */ IF_EQ(__NR_setsockopt, 0, 9),                        // setsockopt: 53; else 62
-    /* 53 */ LOAD(ARG(1)),
-    /* 54 */ IF_EQ(SOL_SOCKET, 0, 5),                             // SOL_SOCKET: 55; any other level: 60
-    /* 55 */ LOAD(ARG(2)),
-    /* 56 */ IF_EQ(SO_ATTACH_FILTER, 4, 0),                       // 61
-    /* 57 */ IF_EQ(SO_ATTACH_BPF, 3, 0),                          // 61
-    /* 58 */ IF_EQ(SO_ATTACH_REUSEPORT_CBPF, 2, 0),               // 61
-    /* 59 */ IF_EQ(SO_ATTACH_REUSEPORT_EBPF, 1, 0),               // 61; any other option: 60
-    /* 60 */ ALLOW,
-    /* 61 */ DENY(EPERM),
+    /* 53 */ IF_EQ(__NR_setsockopt, 0, 9),                        // setsockopt: 54; else 63
+    /* 54 */ LOAD(ARG(1)),
+    /* 55 */ IF_EQ(SOL_SOCKET, 0, 5),                             // SOL_SOCKET: 56; any other level: 61
+    /* 56 */ LOAD(ARG(2)),
+    /* 57 */ IF_EQ(SO_ATTACH_FILTER, 4, 0),                       // 62
+    /* 58 */ IF_EQ(SO_ATTACH_BPF, 3, 0),                          // 62
+    /* 59 */ IF_EQ(SO_ATTACH_REUSEPORT_CBPF, 2, 0),               // 62
+    /* 60 */ IF_EQ(SO_ATTACH_REUSEPORT_EBPF, 1, 0),               // 62; any other option: 61
+    /* 61 */ ALLOW,
+    /* 62 */ DENY(EPERM),
     // prctl's PR_SET_SECCOMP (no filter of the program's own) and PR_SET_VMA (a name kept per mapping in kernel
     // memory the run's limit is not charged for).
-    /* 62 */ IF_EQ(__NR_prctl, 0, 5),                             // prctl: 63; else 68
-    /* 63 */ LOAD(ARG(0)),
-    /* 64 */ IF_EQ(PR_SET_SECCOMP, 2, 0),                         // 67
-    /* 65 */ IF_EQ(PR_SET_VMA, 1, 0),                             // 67; any other option: 66
-    /* 66 */ ALLOW,
-    /* 67 */ DENY(EPERM),
+    /* 63 */ IF_EQ(__NR_prctl, 0, 5),                             // prctl: 64; else 69
+    /* 64 */ LOAD(ARG(0)),
+    /* 65 */ IF_EQ(PR_SET_SECCOMP, 2, 0),                         // 68
+    /* 66 */ IF_EQ(PR_SET_VMA, 1, 0),                             // 68; any other option: 67
+    /* 67 */ ALLOW,
+    /* 68 */ DENY(EPERM),
     // socketpair and socket: AF_UNIX only.
-    /* 68 */ IF_EQ(__NR_socketpair, 1, 0),                        // 70
-    /* 69 */ IF_EQ(__NR_socket, 0, 3),                            // socket: 70; any other call: 73
-    /* 70 */ LOAD(ARG(0)),
-    /* 71 */ IF_EQ(AF_UNIX, 1, 0),                                // AF_UNIX: 73; any other family: 72
-    /* 72 */ DENY(EAFNOSUPPORT),
-    /* 73 */ ALLOW,
+    /* 69 */ IF_EQ(__NR_socketpair, 1, 0),                        // 71
+    /* 70 */ IF_EQ(__NR_socket, 0, 3),                            // socket: 71; any other call: 74
+    /* 71 */ LOAD(ARG(0)),
+    /* 72 */ IF_EQ(AF_UNIX, 1, 0),                                // AF_UNIX: 74; any other family: 73
+    /* 73 */ DENY(EAFNOSUPPORT),
+    /* 74 */ ALLOW,
 };
-_Static_assert(sizeof FILTER / sizeof FILTER[0] == 74, "the filter is the 74 instructions listed");
+_Static_assert(sizeof FILTER / sizeof FILTER[0] == 75, "the filter is the 75 instructions listed");
 
 static int fail(int code, const char *what) {
   // The unit sends standard error to null; this is for a run by hand or a test.

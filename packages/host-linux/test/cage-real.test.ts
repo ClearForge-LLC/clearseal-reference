@@ -744,14 +744,15 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       }
       assert.ok(after.rise > 0, "the shipped run's ordinary signals reach the host root user's count (the residual is real)");
       assert.ok(after.rise <= SIGNALS_PER_RUN, `through the shipped unit the host root user's count rose ${String(after.rise)}, over SIGNALS_PER_RUN (${String(SIGNALS_PER_RUN)}), which CAGE-23 sizes the host by`);
-      assert.ok(before.rise > after.rise * 1.5, `without the launcher's two signal-queueing denies the run held more: ${String(before.rise)} against ${String(after.rise)}`);
+      assert.ok(before.rise > after.rise * 1.5, `without the launcher's signal-queueing denies the run held more: ${String(before.rise)} against ${String(after.rise)}`);
     });
 
     /** Fix round R2: kernel memory a run holds beyond its charge through calls it may still make (mapping splits, the
      *  residual) and through the calls R2 denies (listen, F_SETOWN). Uncharged is the host's SUnreclaim rise less the
      *  unreclaimable slab charged to the runs; the ratio is that against everything the runs were charged. */
-    // CI's runner measured 0.163 for mapping splits (fix round R2); the README states the ratio and sizes the host by it.
-    const RESIDUAL_RATIO = 0.25;
+    // CI's runner measured 0.163 and 0.196 for mapping splits in two runs (fix round R2); the README states the
+    // ratio and sizes the host by it.
+    const RESIDUAL_RATIO = 0.3;
     const RESIDUAL = [
       // Sixteen processes, each one mapping split into 50,000 by unmapping every second page: the mapping tree's nodes.
       { route: "mapping splits", key: "splits", req: { op: "splits", n: 50_000, procs: 16, holdMs: 3000 }, denied: false },

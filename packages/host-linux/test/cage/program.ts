@@ -167,9 +167,10 @@ export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]
   fioasync_high: ["EPERM", ["ok"]],
   // A directory notice: the same owner record.
   notify: ["EPERM", ["ok"]],
-  // The two calls that queue a signal with a code the caller names, to itself, signal 0 (nothing delivered).
+  // The three calls that queue a signal with a code the caller names, to itself, signal 0 (nothing delivered).
   rt_sigqueueinfo: ["EPERM", ["ok"]],
   rt_tgsigqueueinfo: ["EPERM", ["ok"]],
+  pidfd_send_signal: ["EPERM", ["ok"]],
   // Extended attributes, a POSIX ACL among them, kept in kernel memory for the inode's life.
   fsetxattr: ["EPERM", ["ok"]],
   setxattr: ["EPERM", ["ok"]],

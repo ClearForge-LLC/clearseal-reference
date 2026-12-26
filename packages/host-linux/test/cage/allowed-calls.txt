@@ -205,7 +205,6 @@ openat2
 pause
 personality
 pidfd_open
-pidfd_send_signal
 pipe
 pipe2
 poll

@@ -231,7 +231,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
   - **The launcher.** systemd filters a system call by its number only. The launcher, the unit's `ExecStart`, requires
-    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (74 instructions, no library), and runs the program
+    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (75 instructions, no library), and runs the program
     with an empty environment. It refuses and runs nothing otherwise. The filter kills any call that is not native
     x86-64 (i386 and x32). It returns an error for the calls below and leaves every other call to systemd's own
     filter, so it never widens what that filter denies. It reads each argument's low 32 bits, as the kernel does, so
@@ -256,7 +256,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     | Module autoload through socket ioctls | `ioctl` `SIOCGIFBR`, `SIOCSIFBR`, `SIOCBRADDBR`, `SIOCBRDELBR`, `SIOCBRADDIF`, `SIOCBRDELIF`, `SIOCGIFVLAN`, `SIOCSIFVLAN` (EPERM) | each loaded `bridge` or `8021q`, from a run with no capability | none loaded; the kernel asked for none |
     | inotify instances, counted against the host root user's budget (below) | `inotify_init`, `inotify_init1` (EPERM) | 56 in each of as many processes as the host's `fs.inotify.max_user_instances` takes (1280 on the runner): a root `inotify_init` outside the run got EMFILE | none made; root's call succeeded |
     | Queued real-time signals and timers, counted the same way | the unit's `LimitSIGPENDING=64` | 58,064 queued in one run, the whole of root's limit: a root `sigqueue` outside got EAGAIN | at most 64; root's call succeeded |
-    | Ordinary signals queued to a thread with a code the caller names | `rt_sigqueueinfo`, `rt_tgsigqueueinfo` (EPERM) | 60 processes: the host root user's queued count +3,136 | +1,599: the residual, below |
+    | Ordinary signals queued to a thread with a code the caller names | `rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `pidfd_send_signal` (EPERM) | 60 processes: the host root user's queued count +3,136 | +1,599: the residual, below |
     | POSIX message-queue bytes, counted the same way | the unit's `LimitMSGQUEUE=0` | 9 queues of the default size, then EMFILE: a root `mq_open` outside got EMFILE | none made; root's call succeeded |
     | Locked memory, counted the same way | the unit's `LimitMEMLOCK=0` | `mlock` and `shmctl` `SHM_LOCK` succeeded | both EPERM |
     | Connections queued on a listener after their clients close | `listen` (EPERM) | 30 listeners filled to their backlog: 95 MB held uncharged, 0.367 of the run's charge | none listened; 0 uncharged |
@@ -301,13 +301,13 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     - *Ordinary signals.* The kernel queues an ordinary signal sent with kill's code past the run's pending-signal
       limit, and still counts it against the host root user: one of each of 28 per process, the kernel's own
       `SIGPIPE` and `SIGXFSZ` one each per thread, and the 64 the limit allows. With `TasksMax=64`, a run holds at
-      most 1,984 (measured: 1,599 for 60 processes; 3,136 without the launcher's two denies). The host root user's
+      most 1,984 (measured: 1,599 for 60 processes; 3,136 without the launcher's three denies). The host root user's
       pending-signal limit must hold `MaxConnections` runs of that, twice over: at least 15,872. The client refuses a
       host under it (CAGE-23).
     - *Mapping splits.* A run's mapping tree grows with every split it makes, and the kernel does not charge the tree's
-      nodes to the run: 16 processes of 50,000 splits held 31.7 MB uncharged, 0.163 of the run's charge. The job
-      asserts at most 0.25. Size the host's memory above `MaxConnections` × `MemoryMax` (4 × 256 MiB) by that ratio:
-      at least 1.25 GiB beside what the host itself uses.
+      nodes to the run: 16 processes of 50,000 splits held 31.7 MB and 39.9 MB uncharged in two runs, 0.163 and 0.196
+      of the run's charge. The job asserts at most 0.3. Size the host's memory above `MaxConnections` × `MemoryMax`
+      (4 × 256 MiB) by that ratio: at least 1.3 GiB beside what the host itself uses.
   - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
     its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice
     with its own limits is a sizing question for `-3001` and `-3005`.
