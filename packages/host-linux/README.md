@@ -187,12 +187,16 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     pending-signal limit (PID 1's) is under what `MaxConnections` runs may hold of the signals the kernel queues past
     a run's own limit, twice over (CAGE-23, below; an install for `-3001` needs at least 15,872, or unlimited), or the
     host's memory is under what `MaxConnections` runs may hold, each its `MemoryMax` and the most kernel memory a run
-    was measured to hold uncharged, with the inodes runs may pin by mapping (those in use on the file system holding
-    `/usr`, at 2 KiB each, counted once for the host) and 2 GiB beside them (CAGE-24, below: 6 GiB and the inode
-    term for the shipped units, 8,287 MiB on CI's runner, whose MemTotal is 15,700 MiB), or that file system reports no inode count (as
-    btrfs does) or none in use, cannot be read, or is not ext4 (the type the cost was measured on), or a file system
-    is mounted below `/usr` (but under `/usr/local`, which the unit hides), or `/bin`, `/sbin`, `/lib`, `/lib32` or
-    `/lib64` is there and not a link into `/usr` (each case a run sees inodes the term does not count), or its
+    was shown to hold uncharged (1.5 GiB, a measured floor), with the inodes and dentries runs may pin by mapping
+    (every inode in use on every mounted ext4 file system at 2 KiB, since they share one inode cache, and every inode
+    in use on the file system holding `/usr` at 4 KiB, a dentry's page; counted once for the host) and 2 GiB beside
+    them (CAGE-24, below: 9 GiB and the inode terms for the shipped units, ⟦need⟧ MiB on CI's runner, whose MemTotal
+    is 15,983 MiB), or the file system holding `/usr` reports no inode count (as btrfs does) or none in use, cannot be
+    read, or is not ext4 (the type the cost was measured on), or an ext4 file system's count cannot be read, or `/usr`
+    is not a directory, or a file system is mounted below `/usr` (but under `/usr/local`, which the unit hides), or
+    `/bin`, `/sbin`, `/lib`, `/lib32` or `/lib64` is there and does not end, however many links on, inside `/usr` on
+    its device (each case a run sees inodes the term does not count; the mount table and `statfs` are the node's own
+    mount namespace's), or its
     `net.core.wmem_max` or `wmem_default` is over 4 MiB or cannot be read (CAGE-24: the uncharged figure was measured
     at 4 MiB, and a run's socket buffers, with what it may hold uncharged in them, grow with them),
     or a unit has no `MaxConnections=` or `MemoryMax=` line, or two (systemd takes the last), or `MaxConnections` is
@@ -243,7 +247,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
   - **The launcher.** systemd filters a system call by its number only. The launcher, the unit's `ExecStart`, requires
-    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (83 instructions, no library), and runs the program
+    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (86 instructions, no library), and runs the program
     with an empty environment. It refuses and runs nothing otherwise. The filter kills any call that is not native
     x86-64 (i386 and x32). It returns an error for the calls below and leaves every other call to systemd's own
     filter, so it never widens what that filter denies. It reads each argument's low 32 bits, as the kernel does, so
@@ -335,16 +339,23 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,723 MB |
       | tmpfs files, then mappings | 260 MB | 1,024 MB |
       | All of those that are left, one after another in one run | 649 MB | 2,193 MB |
+      | Fix round R5: small datagrams first (100, 704 and 1,728 B, 1 in 28, 16 and 16 kept), then tmpfs files, then mapping splits in 10 children, then 3,776 and 7,872 B (1 in 8 and 4), 8 s | ⟦o1⟧ MB | ⟦o4⟧ MB |
 
       Counting the samples after the runs had gone too, four combined runs read 2,385 MB: memory the host still holds
       while the kernel frees it late, when the slots are free again. Mapping splits alone, the form R2 stated, held
       58.3 MB by this measure. Each run's memory came back when
       it ended (SUnreclaim within 12 MB of its start, 4 s after). The figures depend on the host: a run's socket
       buffers are as large as the host's `net.core.wmem_max` lets them be (4 MiB on the runner; each kept socket had
-      8 MiB), and CAGE-24 refuses a host where it is larger (fix round R4). The combined run filled until its 7 s ran out: these are the worst of the
-      forms driven in that time, not a ceiling. The job asserts each form at most 768 MiB a run (`UNCHARGED_PER_RUN`,
-      the worst measured rounded up), and that each measurement counted samples. The client refuses a host whose
-      `MemTotal` is under `MaxConnections` × (`MemoryMax` + 768 MiB) + the inode term below + 2 GiB (CAGE-24).
+      8 MiB), and CAGE-24 refuses a host where it is larger (fix round R4). The combined run filled until its 7 s ran out.
+      Fix round R5: the order matters. Largest first spends the budget early, and one process's mappings stop at
+      `vm.max_map_count`; small datagrams first, while the budget is whole, and mappings spread over forked children,
+      each with its own count, were shown elsewhere to hold 912 to 1,096 MB in one run and 3,685 MB in four, past R4's
+      768 MiB a run. The job drives that order as its worst form. **These figures are measured floors, not a ceiling**:
+      the worst of the forms driven in that time, and a later, better-ordered fill may exceed them. The job asserts each
+      form at most 1.5 GiB a run (`UNCHARGED_PER_RUN`: the higher of the job's figure and 1,096 MB, with headroom),
+      and that each run of each measurement printed its own lines and counted samples. The client refuses a host whose
+      `MemTotal` is under `MaxConnections` × (`MemoryMax` + 1.5 GiB) + the inode terms below + 2 GiB (CAGE-24). The
+      closure is a separate kernel: the virtual machine the operator ruled for `-3005` (below).
     - *Host inodes pinned by reference (fix round R4).* A mapping keeps its file's inode and dentry for as long as it
       lasts, with the descriptor closed. The host had them cached already, charged to whoever read them first, and
       the run pays only for the mapping. No filter closes it: `open`, `mmap` and `close` are every program's own. A
@@ -356,11 +367,23 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       the other of R4's two runs). The
       file system holding `/usr` on the runner has 1,096,751 inodes in use, a term of 2,143 MiB. The client counts them at 2 KiB each
       (`INODE_PIN`), once for the host, and refuses a file system it cannot count that way (above); the job asserts
-      the measured cost under it, and that the mappings were in place before the drop and held past it. Binding only the files Node needs, not `/usr`, would close this by construction; that
-      is recorded for `-3005`.
+      the measured cost under it, and that the mappings were in place before the drop and held past it.
+      Fix round R5: that cost assumed the inode's neighbours stay cached. Every ext4 file system shares one inode
+      cache, and every file system one dentry cache: when `/usr` is not yet cached and the host walks another file
+      system while a run walks `/usr`, their objects share slab pages, and once reclaim frees the host's, each
+      pinned inode keeps its page (about 32 KiB of inodes and a 4 KiB dentry page). Shown elsewhere: 1,233 MB held
+      for 99 MB charged, over 59,105 files. The preconditions are `/usr` on another file system from many other files,
+      a large host walk during the run, and `/usr` not yet cached. CAGE-24 now counts every inode in use on every
+      mounted ext4 file system at 2 KiB, and every inode in use on `/usr`'s at 4 KiB for its dentry's page; the job
+      drives the shape on a loop ext4 of ⟦loopfiles⟧ files walked on every CPU beside a run paced through 20,000 of
+      `/usr`'s, and asserts the held slab, ⟦paced⟧, within the terms. So the inode pin's bound depends on the host's
+      other file systems. A hard link is one more name, and one more dentry, for an inode: the dentry term counts
+      inodes, and root controls `/usr`, where the names are the distribution's. Binding only the files Node needs,
+      not `/usr`, would shrink this by construction; that is recorded for `-3005`, and the virtual machine closes it.
   - **Uncharged kernel memory on a shared kernel is a stated limit (operator ruling, fix round R4).** A shared kernel
-    cannot bound it exactly: the figures are the forms measured, in a run's 10 s, on one runner's kernel and settings.
-    It is bounded by `UNCHARGED_PER_RUN`, the inode term and CAGE-24's refusal of a host too small for them. A truly
+    cannot bound it exactly: the figures are the forms measured, in a run's 10 s, on one runner's kernel and settings,
+    and each is a measured floor (fix round R5 raised both bounds to what was shown). It is bounded, as far as was
+    measured, by `UNCHARGED_PER_RUN`, the inode terms and CAGE-24's refusal of a host too small for them. A truly
     hostile long-lived program, the rest of `-3005` with no 10 s limit, runs in its own small virtual machine
     (operator ruling, fix round R4): that is `-3005`'s design input.
   - **A root process's own signal limit (install requirement for `-3001`).** The kernel compares the host root

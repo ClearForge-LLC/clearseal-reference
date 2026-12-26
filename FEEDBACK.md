@@ -4,8 +4,8 @@ Branch `wo/CSR-WO-3005a` (PR #174), from `main` at `0468492`. `main`'s FEEDBACK 
 it stays in `0468492`. Every commit's author and committer is the project bot's noreply address. Nothing in the core
 or the edition changed, no served tool uses the cage, and nothing else of `-3005` is built.
 
-**Decision-needed: yes, five items open, four closed** (§3, §6, §7, §8). Fix round R1 is §5; fix round R2 is §6;
-fix round R3 is §7; fix round R4 is §8.
+**Decision-needed: yes, five items open, four closed** (§3, §6, §7, §8, §9). Fix round R1 is §5; fix round R2 is §6;
+fix round R3 is §7; fix round R4 is §8; fix round R5 is §9.
 - The filter denies more than the work order's table: it also denies a program's own seccomp filters, a route of the
   table's second row that the table did not list (§3.1). The external review's view: keep.
 - CAGE-21's baseline depends on systemd's release (§3.2). Since R1, CAGE-21 also requires the run's own lock attempt
@@ -18,6 +18,8 @@ fix round R3 is §7; fix round R4 is §8.
 - New in R3 (§7.2), closed in R4: slab pages each held by one object is a stated limit by the operator's ruling,
   bounded by `UNCHARGED_PER_RUN` and CAGE-24 (§8.1); the Landlock calls are denied (§8).
 - New in R4 (§8.3): CAGE-24's inode term, `INODE_PIN` from CI's measure, and the threshold it gives, to confirm.
+  R5 (§9.2) widens it to every ext4 file system and adds a dentry term, and raises `UNCHARGED_PER_RUN` to 1.5 GiB:
+  the threshold on CI's runner, and how near it comes to the runner's memory, to confirm.
 
 ## 0. Where it was measured
 
@@ -581,9 +583,9 @@ of the unit). No Critical, High or Medium. Five Lows, all introduced by this rou
   inode.
 Hardening, one done and two recorded: a sample count that is not a number now fails `judgeFill` (done); the
 one-line reader does not follow systemd's continuation lines or sections (recorded: the installed units are
-checked byte-equal to the shipped ones first, so the text it reads is the shipped text); `net.unix.max_dgram_qlen`,
-which shapes the small-datagram forms, is not read (recorded, 512 on the build host; a value to measure on CI before
-pinning it). Its other routes for pinning a cached object by reference (descriptors, `SCM_RIGHTS` in flight, a
+checked byte-equal to the shipped ones first, so the text it reads is the shipped text); `net.unix.max_dgram_qlen`
+is not read (fix round R5: it is per network namespace, and `PrivateNetwork=` gives each run its own, so the host's
+value does not shape a run's datagrams; nothing to pin). Its other routes for pinning a cached object by reference (descriptors, `SCM_RIGHTS` in flight, a
 task's working directory, pidfds) are bounded by `LimitNOFILE=64` and `TasksMax=64`; fanotify, io_uring and inotify
 are refused. Every judge's arithmetic fails closed on NaN, Infinity and units outside K, M and G.
 
@@ -611,8 +613,43 @@ full check)
   context); `node-compile-cache` is npm's, made in any temporary directory it is given, and only the runner's directory
   removes it.
 
-## 9. Gates
+## 9. Fix round R5
 
+From R4's parked head `d6ba5fe`. The fourth external re-test found no Critical or High, and two Mediums inside the
+accepted class (§8.1) but past its stated bounds, which were measured floors: R5 raises the bounds to what was shown
+and says so. The closure for both stays the separate kernel the operator ruled (§8.1). Measured in run ⟦run⟧ on
+§0's runner. No exhaustion shape ran on the build host.
+
+| Id | What changed | Measured | Row or test |
+|---|---|---|---|
+| R5-1 | The slab shape's worst form is a better order: small datagrams first (100, 704 and 1,728 B, 1 in 28, 16 and 16 kept) while the budget is whole, then tmpfs files, then mapping splits in 10 forked children (each its own `vm.max_map_count`), then 3,776 and 7,872 B (1 in 8 and 4), for 8 s of the run's 10; the earlier forms stay. `UNCHARGED_PER_RUN` is 1.5 GiB (from 768 MiB): the higher of the job's figure and the 1,096 MB shown elsewhere, with headroom. README, CAGE-24 and the job's bound follow; the README says it is a measured floor, not a ceiling, that a later better-ordered fill may pass it, and that the closure is a separate kernel | ⟦o1⟧ MB one run, ⟦o4⟧ MB four at once | the slab shape; `fixture-cage-host-memory-judged` |
+| R5-2 | CAGE-24's inode term counts every inode in use on every mounted ext4 file system (once a device, read through a mount point whose own device is it) at `INODE_PIN`, since they share one inode cache, and adds a dentry term: every inode in use on `/usr`'s file system at 4 KiB (`DENTRY_PIN`), a dentry's page, since the dentry cache is shared by every file system. A host whose ext4 count cannot be read, or with none found, is refused. A CI shape: a loop ext4 of ⟦loopfiles⟧ empty files, walked by the runner on every CPU while a run, its caches dropped first, walks 20,000 of `/usr`'s files paced among them and maps them; an idle run beside the same walk is the baseline | held beyond the charge ⟦paced⟧ B, ⟦pacedper⟧ B an inode mapped, against the terms' ⟦term⟧ MiB with the loop mounted; CAGE-24's threshold on the runner ⟦need⟧ MiB, against MemTotal 15,983 MiB (16,366,600 kB; R4's 15,700 MiB was wrong) | `fixture-cage-ext4-term-judged`, `fixture-cage-ext4-unreadable-refused`, `fixture-cage-dentry-term-judged`, `fixture-cage-ext4-device-checked`; the paced pin shape |
+| R5-3 | `judgeUsrLayout` refuses unless `/usr` is a directory (by `lstat`), follows each bound link to its end (`realpath`, however many hops) and requires it inside `/usr` on `/usr`'s device. The comment now says the mount table and `statfs` are the node's own mount namespace's | hermetic: `/usr` a link with a mount under its target; a two-hop `lib64` link out and one back in; a link inside `/usr`'s path on another device | `fixture-cage-usr-directory-judged`, `fixture-cage-link-device-judged`, `fixture-cage-link-end-judged` |
+| R5-4 | `judgeFill` judges each run's lines on their own: one frame, at least one phase, every phase kept something, and the runs' count | hermetic: four frames from one run and none from three is failed by run | `fixture-cage-fill-judged-per-run`, `fixture-cage-fill-runs-counted` |
+| R5-5 | The runner catches a run directory it cannot read or remove and reports it as one more problem after the tests' failures, never in their place. Its comment states what it cannot see: a path a test spells itself, Node's compile cache where `NODE_COMPILE_CACHE` points elsewhere, and a detached writer after the run's end | hermetic: a failing test beside a directory whose mode keeps its file; the failure, the entry and the removal's EACCES, in that order | `runner-removal-reported` |
+| R5-6 | README: the filter's 86 instructions. The host's `net.unix.max_dgram_qlen` is no longer read: it is per network namespace, and `PrivateNetwork=` gives each run its own | | |
+| R5-7 | The probe's cage-unit test (a cgroup namespace's root with a memory limit) also matches a memory-limited container; its comment says what it checks, and the CI gate stays the rule | | |
+| R5-8 | README: a hard link is one more name and one more dentry for an inode; the dentry term counts inodes, and root controls `/usr` | | |
+
+### 9.1 Checks
+
+- ⟦checks⟧
+
+### 9.2 Decision-needed
+
+- **CAGE-24's threshold with R5's terms.** On CI's runner it is ⟦need⟧ MiB of MemTotal's 15,983 MiB:
+  4 × (256 MiB + 1.5 GiB), the ext4 term (⟦ext4⟧ inodes in use at 2 KiB), the dentry term (⟦usr⟧ at 4 KiB) and
+  2 GiB. The dentry term counts every inode in use on `/usr`'s file system, about five times what a run can see on
+  the runner (⟦walked⟧ entries under `/usr`), because a walk on every preflight would cost seconds; binding only the
+  files Node needs (recorded for `-3005`) would shrink both terms. The operator's to confirm.
+
+### 9.3 Adversarial pass and reduction pass (R5)
+
+- ⟦passes⟧
+
+## 10. Gates
+
+- R5: ⟦gates⟧
 - R4: `node scripts/check.mjs`, 25 steps, each exited 0, at `4b17732`'s tree (capped, the cage suite and module gate off); the leak gate clean on `--tree` and `--history`; every cage deletion row red by assertion (35 of 35, with R4's five), the runner's rows (20 of 20, with R4-6's one), and the coverage gate passes. The first full check found the job-shape test pinning the old environment line, fixed before the push. The whole deletion set is CI's.
 - R3: `node scripts/check.mjs`, 25 steps, each exited 0, at the parked head's tree; the leak gate clean on `--tree`
   and `--history`; every cage deletion row red by assertion (30 of 30, with R3's one), at that tree.
