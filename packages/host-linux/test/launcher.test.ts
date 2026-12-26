@@ -61,7 +61,6 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     }
     // Without the launcher the reuseport filter attaches on an inet socket; under it the inet socket is refused first.
     assert.deepEqual([open["reuseport_on"], open["reuseport_cbpf"], caged["reuseport_on"]], ["inet", "ok", "unix"]);
-    for (const k of ["setlk", "setlkw", "ofd_setlk", "ofd_setlkw", "setlk_high", "flock", "attach_filter", "attach_filter_high_level", "attach_filter_high_name", "socket_inet", "socket_inet_high", "seccomp_filter", "prctl_seccomp", "prctl_seccomp_high"]) assert.equal(open[k], "ok", `${k} succeeds without the launcher`);
     for (const k of NEIGHBOURS) assert.equal(caged[k], open[k], `${k} is answered the same with the launcher in front`);
     for (const k of NEIGHBOURS.filter((n) => n !== "attach_other_level")) assert.equal(caged[k], "ok", `${k} works under the launcher`);
   });

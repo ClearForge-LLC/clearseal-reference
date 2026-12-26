@@ -163,7 +163,9 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
 - **Shape.** `cage/` ships two unit files: a socket (`/run/clearseal-cage.sock`, `Accept=yes`, mode 0600, owned by the
   node's user through one install drop-in) and a template service. Each connection is one run of one fixed program
   (`test/cage/program.ts`) under the template's sandbox: §0.2's full set, with a dynamic user and a private PID
-  namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task, descriptor and CPU limits, at most four runs at once, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
+  namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task, descriptor and CPU limits, at most four runs at once, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`.
+  The unit runs the program through the cage's launcher (`cage/launcher.c`, CSR-WO-3005a), which adds a system-call
+  filter of its own that checks arguments (below). Its file system is
   an allow-list: the root is an empty root-owned directory (`/usr/local/lib/clearseal-cage-root`, which the client
   checks stays empty), with the kernel's API file systems and only the system's programs bound in read-only (`/usr`
   and the links into it). `/usr/local`, `/run`, `/var`, the shared memory, the message queues, the huge pages, the
@@ -184,12 +186,16 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
     not loaded them as they are on disk, or the interpreter is not the installed one;
+  - the launcher is absent, or its digest is not the one its install recorded beside it (CAGE-20). This catches a
+    stale or mismatched install; it is not proof of where the binary came from, since root writes both;
   - a path the kernel walks to any of them (each directory and link, followed) is not root's alone, or the run's root
     is not empty root-owned directories;
   - any of these checks meets an error of its own (the refusal names its code only);
   - a run closes without its completion frame, sends more than the cap, or runs past the timeout;
   - the run's own read-back shows a host namespace, privileges left, no seccomp filter, a capability, or the node's
-    uid.
+    uid, or fewer seccomp filters than systemd's and the launcher's together (CAGE-21). The count is the run's own word
+    and depends on systemd's release (31 of systemd 259.9's, measured): it is a second layer behind the unit pinned
+    byte for byte, not the check that keeps the launcher in place.
 - **What it proves** (`test/cage-real.test.ts`, the CI `cage` job only):
   - Blocked from inside: every egress class (TCP and UDP over IPv4 and IPv6, any inet socket, name lookups, the
     host's Unix path and abstract sockets) and the reaches to the file system, other processes, privilege (set-uid,
@@ -217,44 +223,41 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     a host that gives huge pages, and both counts 0 for every size is an install requirement for `-3001`.
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
-  - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only). Measured on CI's
-    runner: inet and vsock pairs fail; a TIPC pair fails while the `tipc` module is not loaded, and once it is loaded
-    a run gets a working pair of TIPC sockets. They live in the run's own network namespace, with no bearer (adding
-    one needs a capability the run lacks), so by TIPC's design they reach nothing outside it (not measured); they do
-    put the TIPC code within a run's reach, and the client refuses a host with it loaded. A caged `socketpair` for a
-    family or protocol whose module is not loaded makes the host load it. That is measured for phonet, caif, kcm and
-    smc, and through the inet family for sctp and l2tp_ip, none of which the runner turns off. tipc has no family
-    alias there, so no run loaded it. A check at preflight does not stop a later load. Node needs
-    `socketpair` to start a child, so the unit cannot deny it whole: the launcher's filter allows `AF_UNIX` only (see
-    the stated limits below). Until then, blocking unused protocol modules at install (`install <module> /bin/false`)
-    is the operator's defence, and an install requirement for `-3001`.
-  - **Kernel memory a run pins that its memory limit is not charged for.** `MemoryMax` bounds what is charged to
-    the run's cgroup, and some kernel objects are not. Measured on CI's runner (kernel 7.0, cgroup v2):
-    - Byte-range locks are not charged. Without the descriptor limit, 2,048,000 locks pinned about 393 MB of
-      unreclaimable kernel memory, with the run charged at most 44 MB. `LimitNOFILE=64` stopped that request at
-      62,464 locks. It does not bound the class: open-file-description locks on mapped memfds, each descriptor
-      closed, held 2,560,000 locks under the limit, about 513 MB, with at most 63 MB charged, in one run. Only the
-      run's CPU quota, its 10 s, and the host's map count bound them.
-    - Classic socket filters are only partly charged. Two runs of 3,000 each took about 586 MB of the host's free
-      memory, with at most 321 MB charged. The descriptor limit stopped each at 61, but forty processes of 60 still
-      took about 453 MB, with 285 MB charged. Four runs at once of filters with absolute loads, which compile larger,
-      took about 1,063 MB, with 793 MB charged.
-    - The compiled filters count against a budget the whole host shares (`net.core.bpf_jit_limit`, about 504 MiB
-      there). A seccomp filter outside the runs still installed at every size measured. More, or larger, filters
-      could use the budget up for everyone; that is not measured.
-    - Data queued in Unix socket buffers is charged: a run that filled them was OOM-killed at its own memory limit.
-  - **Stated limits, by operator ruling (FEEDBACK §0.17).** The fixture merges with these kernel routes open. A
-    launcher with an argument-checking system-call filter of our own is a requirement before `-3005` runs any
-    hostile child. It must close all three routes:
-    - **Uncharged lock memory:** the byte-range lock commands and the open-file-description ones (`fcntl`'s
-      `F_SETLK`, `F_SETLKW`, `F_OFD_SETLK`, `F_OFD_SETLKW`), and `flock`.
-    - **Partly uncharged filter memory, and the host's shared filter budget:** the socket-filter options
-      `SO_ATTACH_FILTER` and `SO_ATTACH_REUSEPORT_CBPF`.
-    - **Protocol-module autoload** (measured in R3): `socketpair` for any family but `AF_UNIX`.
+  - **The launcher.** systemd filters a system call by its number only. The launcher, the unit's `ExecStart`, requires
+    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (39 instructions, no library), and runs the program
+    with an empty environment. It refuses and runs nothing otherwise. The filter kills any call that is not native
+    x86-64 (i386 and x32). It returns an error for the calls below and leaves every other call to systemd's own
+    filter, so it never widens what that filter denies. It reads each argument's low 32 bits, as the kernel does, so
+    high bits in a register change nothing.
+  - **The three kernel routes `-3002` left open are closed** (CSR-WO-3002's FEEDBACK §0.16 and §0.17). Measured on
+    CI's runner (kernel 7.0, systemd 259.9), each through a copy of the unit without the launcher, then through the
+    shipped unit:
 
-    Until then, blocking unused protocol modules at install is the operator's defence for `-3001`. The lock and
-    filter routes have no install-time defence; the bounds above (`LimitNOFILE=64`, at most four runs) are all
-    there is.
+    | Route | Denied | Without the launcher | Shipped |
+    |---|---|---|---|
+    | Lock memory the run is not charged for | `fcntl` `F_SETLK`, `F_SETLKW`, `F_OFD_SETLK`, `F_OFD_SETLKW`; `flock` (EPERM) | 2,560,000 open-file-description locks in one run: unreclaimable slab +514 MB | no lock taken; slab +0 MB |
+    | Socket-filter memory, partly charged, and the host's shared compiled-filter budget | `setsockopt` at `SOL_SOCKET` with `SO_ATTACH_FILTER`, `SO_ATTACH_REUSEPORT_CBPF`, `SO_ATTACH_BPF`, `SO_ATTACH_REUSEPORT_EBPF` (EPERM) | four runs: host free memory −1,069 MB, vmalloc +876 MB | no filter attached; free memory as an idle run's, vmalloc +2.5 MB |
+    | The same budget, through seccomp filters a run puts on itself (systemd's `@system-service` allows `seccomp(2)` and `prctl`) | `seccomp(2)`; `prctl` `PR_SET_SECCOMP` (EPERM) | four runs of 40 processes, seven filters of 4096 instructions each: vmalloc +56 MB, slab +39 MB | none installed; vmalloc +3.6 MB, as an idle run's |
+    | Protocol-module autoload | `socket` and `socketpair` for any family but `AF_UNIX` (EAFNOSUPPORT) | the host loaded phonet, caif, kcm, smc, sctp and l2tp_ip | none loaded |
+
+    A seccomp filter outside the runs still installed during every hold. Node starts, spawns its child, and runs
+    every class under the launcher. The ordinary neighbours (`fcntl` `F_GETFL`, `F_SETFD`, `F_GETLK`; other socket
+    options; `AF_UNIX` sockets and pairs; other `prctl` options) answer as without it.
+  - **What the launcher does not cover.**
+    - Module autoload by other routes. Running a file of a format the kernel does not know makes it ask for a
+      `binfmt-` module, and no filter on arguments can see a file's contents. The socket ioctls for bridging and
+      VLANs make it ask for `bridge` and `8021q`, without a capability check (found in review, not measured;
+      `ioctl` is not filtered). Blocking unused modules at install (`install <module> /bin/false`), or turning
+      module loading off (`kernel.modules_disabled`, or an empty `kernel.modprobe`), stays the operator's defence,
+      and an install requirement for `-3001`.
+    - `fcntl`'s leases (`F_SETLEASE`) stay allowed: one per open file, so the 64-descriptor limit bounds them.
+    - The client still refuses a host with the TIPC module loaded (CAGE-19). The filter now denies TIPC pairs too, so
+      this is a second layer.
+    - Data a run queues unread in its Unix socket buffers is charged to the run: measured, a run that filled them was
+      OOM-killed at its own memory limit.
+    - The launcher is x86-64 only and dynamically linked: before its `main`, the dynamic loader reads the service
+      manager's environment, which only root sets.
+    - `LimitNOFILE=64` and `MaxConnections=4` stay, as layers now, not the defence.
   - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
     its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice
     with its own limits is a sizing question for `-3001` and `-3005`.

@@ -161,7 +161,7 @@ jobs:
       - run: |
           set -u
           uname -m; uname -r
-          for p in /usr/bin/env /usr/bin/python3; do printf '%s -> %s\n' "$p" "$(readlink -f "$p")"; done
+          for p in /usr/bin/python3; do printf '%s -> %s\n' "$p" "$(readlink -f "$p")"; done
           printf 'core_pattern: %s\n' "$(cat /proc/sys/kernel/core_pattern)"
           printf 'controllers: %s\n' "$(cat /sys/fs/cgroup/cgroup.controllers)"
           printf 'io_uring_disabled: %s\n' "$(cat /proc/sys/kernel/io_uring_disabled 2>&1)"
