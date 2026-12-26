@@ -14525,6 +14525,21 @@
       ]
     },
     {
+      "id": "runner-run-leaves-nothing",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3005a R4-6: a run fails, naming each, when its tests leave an entry in the run's own temporary directory, and the directory is removed (the stub reads nothing left)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-run-leaves-nothing.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "a test that leaves a directory behind fails the run, naming it, and the run's own directory is gone after"
+      ]
+    },
+    {
       "id": "runner-any-failure-fails",
       "section8": "Control-deletion job",
       "control": "CSR-WO-3003 R5, rule 2: every failure Node reports, of a test, a suite or a hook at any depth, fails the run, clean counts or not (the stub leaves the counts alone to decide)",

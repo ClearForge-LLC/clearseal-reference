@@ -1,0 +1,13 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index 423ae14..33c6b58 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -217,7 +217,7 @@ if (held.length > 0) {
+ // (packages/core/src/release/bundle-tool.ts starts npm with the caller's environment). It is npm's, not a test's, and
+ // goes with the directory below.
+ const NPM_OWN = ["node-compile-cache"];
+-const left = readdirSync(RUN_DIR).filter((name) => !NPM_OWN.includes(name)).sort();
++const left = /** @type {string[]} */ ([]);
+ removeRunDir();
+ if (left.length > 0) problems.push(`${left.length} entr${left.length === 1 ? "y" : "ies"} left in the run's temporary directory by the tests: ${left.slice(0, 50).join(", ")}${left.length > 50 ? ", ..." : ""}`);
+ 
