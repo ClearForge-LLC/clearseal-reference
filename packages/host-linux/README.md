@@ -191,7 +191,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     (every inode in use on every mounted ext4 file system at 2 KiB, since they share one inode cache, and every inode
     in use on the file system holding `/usr` at the dentry cache's slab size, 4 KiB with up to 15 possible CPUs;
     counted once for the host) and 2 GiB beside
-    them (CAGE-24, below: 9 GiB and the inode terms for the shipped units, ⟦need⟧ MiB on CI's runner, whose MemTotal
+    them (CAGE-24, below: 9 GiB and the inode terms for the shipped units, 15,644 MiB on CI's runner, whose MemTotal
     is 15,983 MiB), or the file system holding `/usr` reports no inode count (as btrfs does) or none in use, cannot be
     read, or is not ext4 (the type the cost was measured on), or an ext4 file system's count cannot be read, or `/usr`
     is not a directory, or a file system is mounted below `/usr` (but under `/usr/local`, which the unit hides), or
@@ -341,7 +341,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,723 MB |
       | tmpfs files, then mappings | 260 MB | 1,024 MB |
       | All of those that are left, one after another in one run | 649 MB | 2,193 MB |
-      | Fix round R5: small datagrams first (100, 704 and 1,728 B, 1 in 28, 16 and 16 kept), then tmpfs files, then mapping splits in 10 children, then 3,776 and 7,872 B (1 in 8 and 4), 8 s | ⟦o1⟧ MB | ⟦o4⟧ MB |
+      | Fix round R5: small datagrams first (100, 704 and 1,728 B, 1 in 28, 16 and 16 kept), then tmpfs files, then mapping splits in 10 children, then 3,776 and 7,872 B (1 in 8 and 4), 8 s | 483 MB | 2,083 MB |
 
       Counting the samples after the runs had gone too, four combined runs read 2,385 MB: memory the host still holds
       while the kernel frees it late, when the slots are free again. Mapping splits alone, the form R2 stated, held
@@ -352,7 +352,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       Fix round R5: the order matters. Largest first spends the budget early, and one process's mappings stop at
       `vm.max_map_count`; small datagrams first, while the budget is whole, and mappings spread over forked children,
       each with its own count, were shown elsewhere to hold 912 to 1,096 MB in one run and 3,685 MB in four, past R4's
-      768 MiB a run. The job drives that order as its worst form. **These figures are measured floors, not a ceiling**:
+      768 MiB a run. The job drives that order beside the others; on CI's runner it held 483 MB in one run and 2,083
+      MB in four (the shipped unit's budget stop ended its later phases early), under the figure shown elsewhere. **These figures are measured floors, not a ceiling**:
       the worst of the forms driven in that time, and a later, better-ordered fill may exceed them. The job asserts each
       form at most 1.5 GiB a run (`UNCHARGED_PER_RUN`: the higher of the job's figure and 1,096 MB, with headroom),
       and that each run of each measurement printed its own lines and counted samples. The client refuses a host whose
@@ -383,8 +384,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       what the node's own mount namespace shows, when the run starts: an ext4 file system mounted only in another
       namespace (a container runtime's, a service's private mounts, a detached mount still in use), or mounted after
       the check, shares the cache and is not counted; the node runs in the host's mount namespace. The job
-      drives the shape on a loop ext4 of ⟦loopfiles⟧ files walked on every CPU beside a run paced through 20,000 of
-      `/usr`'s, and asserts the held slab, ⟦paced⟧, within the terms. So the inode pin's bound depends on the host's
+      drives the shape on a loop ext4 of 320,000 files walked on every CPU beside a run paced through 20,000 of
+      `/usr`'s, and asserts the held slab within the terms (6,428 MiB on the runner, 7,054 MiB with the loop mounted). So the inode pin's bound depends on the host's
       other file systems. A hard link is one more name, and one more dentry, for an inode: the dentry term counts
       inodes, and root controls `/usr`, where the names are the distribution's. Binding only the files Node needs,
       not `/usr`, would shrink this by construction; that is recorded for `-3005`, and the virtual machine closes it.

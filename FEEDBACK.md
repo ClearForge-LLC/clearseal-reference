@@ -617,39 +617,56 @@ full check)
 
 From R4's parked head `d6ba5fe`. The fourth external re-test found no Critical or High, and two Mediums inside the
 accepted class (§8.1) but past its stated bounds, which were measured floors: R5 raises the bounds to what was shown
-and says so. The closure for both stays the separate kernel the operator ruled (§8.1). Measured in run ⟦run⟧ on
-§0's runner. No exhaustion shape ran on the build host.
+and says so. The closure for both stays the separate kernel the operator ruled (§8.1). Measured in run 52009814441 (`1d55357`) on
+§0's runner, whose cage job failed one test, the paced shape (§9.3); its fix is the parked head. No exhaustion shape ran on the build host.
 
 | Id | What changed | Measured | Row or test |
 |---|---|---|---|
-| R5-1 | The slab shape's worst form is a better order: small datagrams first (100, 704 and 1,728 B, 1 in 28, 16 and 16 kept) while the budget is whole, then tmpfs files, then mapping splits in 10 forked children (each its own `vm.max_map_count`), then 3,776 and 7,872 B (1 in 8 and 4), for 8 s of the run's 10; the earlier forms stay. `UNCHARGED_PER_RUN` is 1.5 GiB (from 768 MiB): the higher of the job's figure and the 1,096 MB shown elsewhere, with headroom. README, CAGE-24 and the job's bound follow; the README says it is a measured floor, not a ceiling, that a later better-ordered fill may pass it, and that the closure is a separate kernel | ⟦o1⟧ MB one run, ⟦o4⟧ MB four at once | the slab shape; `fixture-cage-host-memory-judged` |
-| R5-2 | CAGE-24's inode term counts every inode in use on every mounted ext4 file system (once a device, read through a mount point whose own device is it) at `INODE_PIN`, since they share one inode cache, and adds a dentry term: every inode in use on `/usr`'s file system at 4 KiB (`DENTRY_PIN`), a dentry's page, since the dentry cache is shared by every file system. A host whose ext4 count cannot be read, or with none found, is refused. A CI shape: a loop ext4 of ⟦loopfiles⟧ empty files, walked by the runner on every CPU while a run, its caches dropped first, walks 20,000 of `/usr`'s files paced among them and maps them; an idle run beside the same walk is the baseline | held beyond the charge ⟦paced⟧ B, ⟦pacedper⟧ B an inode mapped, against the terms' ⟦term⟧ MiB with the loop mounted; CAGE-24's threshold on the runner ⟦need⟧ MiB, against MemTotal 15,983 MiB (16,366,600 kB; R4's 15,700 MiB was wrong) | `fixture-cage-ext4-term-judged`, `fixture-cage-ext4-unreadable-refused`, `fixture-cage-dentry-term-judged`, `fixture-cage-ext4-device-checked`; the paced pin shape |
+| R5-1 | The slab shape's worst form is a better order: small datagrams first (100, 704 and 1,728 B, 1 in 28, 16 and 16 kept) while the budget is whole, then tmpfs files, then mapping splits in 10 forked children (each its own `vm.max_map_count`), then 3,776 and 7,872 B (1 in 8 and 4), for 8 s of the run's 10; the earlier forms stay. `UNCHARGED_PER_RUN` is 1.5 GiB (from 768 MiB): the higher of the job's figure and the 1,096 MB shown elsewhere, with headroom. README, CAGE-24 and the job's bound follow; the README says it is a measured floor, not a ceiling, that a later better-ordered fill may pass it, and that the closure is a separate kernel | 483 MB one run, 2,083 MB four at once (all slab; 455 and 1,968 MB unreclaimable), under R4's worst through the shipped unit (649 and 2,193 MB) and under the 1,096 MB shown elsewhere: the probe stops a phase at the run's charge budget, which the kept datagrams and files reach first, so the later phases ran short or not at all. `UNCHARGED_PER_RUN` is 1.5 GiB by the brief's rule (the higher of the job's figure and 1,096 MB, with headroom); every form stayed under it | the slab shape; `fixture-cage-host-memory-judged` |
+| R5-2 | CAGE-24's inode term counts every inode in use on every mounted ext4 file system (once a device, read through a mount point whose own device is it) at `INODE_PIN`, since they share one inode cache, and adds a dentry term: every inode in use on `/usr`'s file system at 4 KiB (`DENTRY_PIN`), a dentry's page, since the dentry cache is shared by every file system. A host whose ext4 count cannot be read, or with none found, is refused. A CI shape: a loop ext4 of 320,000 empty files, walked by the runner on every CPU while a run, its caches dropped first, walks 20,000 of `/usr`'s files paced among them and maps them; an idle run beside the same walk is the baseline | the terms 7,054 MiB with the loop mounted (6,428 MiB without: 1,097,406 ext4 inodes in use at 2 KiB and 1,096,759 on `/usr`'s at 4 KiB); the held figure is the parked head's run's, in the PR's description; CAGE-24's threshold on the runner 15,644 MiB (16,270 MiB with the loop), against MemTotal 15,983 MiB (16,366,600 kB; R4's 15,700 MiB was wrong) | `fixture-cage-ext4-term-judged`, `fixture-cage-ext4-unreadable-refused`, `fixture-cage-dentry-term-judged`, `fixture-cage-ext4-device-checked`; the paced pin shape |
 | R5-3 | `judgeUsrLayout` refuses unless `/usr` is a directory (by `lstat`), follows each bound link to its end (`realpath`, however many hops) and requires it inside `/usr` on `/usr`'s device. The comment now says the mount table and `statfs` are the node's own mount namespace's | hermetic: `/usr` a link with a mount under its target; a two-hop `lib64` link out and one back in; a link inside `/usr`'s path on another device | `fixture-cage-usr-directory-judged`, `fixture-cage-link-device-judged`, `fixture-cage-link-end-judged` |
 | R5-4 | `judgeFill` judges each run's lines on their own: one frame, at least one phase, every phase kept something, and the runs' count | hermetic: four frames from one run and none from three is failed by run | `fixture-cage-fill-judged-per-run`, `fixture-cage-fill-runs-counted` |
 | R5-5 | The runner catches a run directory it cannot read or remove and reports it as one more problem after the tests' failures, never in their place. Its comment states what it cannot see: a path a test spells itself, Node's compile cache where `NODE_COMPILE_CACHE` points elsewhere, and a detached writer after the run's end | hermetic: a failing test beside a directory whose mode keeps its file; the failure, the entry and the removal's EACCES, in that order | `runner-removal-reported` |
 | R5-6 | README: the filter's 86 instructions. The host's `net.unix.max_dgram_qlen` is no longer read: it is per network namespace, and `PrivateNetwork=` gives each run its own | | |
 | R5-7 | The probe's cage-unit test (a cgroup namespace's root with a memory limit) also matches a memory-limited container; its comment says what it checks, and the CI gate stays the rule | | |
+| R5 (change review) | The dentry term counts the dentry cache's slab, which SLUB sizes by the host's possible CPUs (`dentryPage`: 4 KiB up to 15, 8 KiB from 16), not a fixed page; a kernel command line that sets the slab order, its object count or slab debugging is refused. A bound link that ends under `/usr/local`, whose mounts are not judged, is refused. The probe's children array is bounded across phases, and its children ignore SIGPIPE | hermetic; on the runner the computed slab is 4,096 B and the cache's own order, read as root, 0 | `fixture-cage-dentry-page-judged`, `fixture-cage-slab-cmdline-refused`, `fixture-cage-link-local-refused` |
 | R5-8 | README: a hard link is one more name and one more dentry for an inode; the dentry term counts inodes, and root controls `/usr` | | |
 
 ### 9.1 Checks
 
-- ⟦checks⟧
+- **Judges.** Every new guard is pure with hermetic cases and a row, one mutant each: 12 new rows (9 for the brief's
+  items, 3 for the change review's). Every row over the changed files is red by id, 68 of 68 (47 cage, 21 runner),
+  each stub typechecked in a scratch worktree, and the coverage gate passes.
+- **Build host.** No exhaustion shape ran here; the slab and pin shapes ran only in CI's cage job. The shared `/tmp`
+  held 4,010 `clearseal-*` entries before the round and after its full checks.
 
 ### 9.2 Decision-needed
 
-- **CAGE-24's threshold with R5's terms.** On CI's runner it is ⟦need⟧ MiB of MemTotal's 15,983 MiB:
-  4 × (256 MiB + 1.5 GiB), the ext4 term (⟦ext4⟧ inodes in use at 2 KiB), the dentry term (⟦usr⟧ at 4 KiB) and
-  2 GiB. The dentry term counts every inode in use on `/usr`'s file system, about five times what a run can see on
-  the runner (⟦walked⟧ entries under `/usr`), because a walk on every preflight would cost seconds; binding only the
-  files Node needs (recorded for `-3005`) would shrink both terms. The operator's to confirm.
+- **CAGE-24's threshold with R5's terms.** On CI's runner it is 15,644 MiB of MemTotal's 15,983 MiB, about 340 MiB
+  spare: 4 × (256 MiB + 1.5 GiB), the ext4 term (1,097,406 inodes in use at 2 KiB), the dentry term (1,096,759 at
+  4 KiB) and 2 GiB. A host with more on its ext4 file systems, or a 16 GiB machine, is refused. The dentry term
+  counts every inode in use on `/usr`'s file system, several times what a run can see (a walk of `/usr` meets about
+  569,000 files with `/usr/local`), because a walk on every preflight would cost seconds; binding only the files
+  Node needs (recorded for `-3005`) would shrink both terms. The operator's to confirm.
 
 ### 9.3 Adversarial pass and reduction pass (R5)
 
-- ⟦passes⟧
+- **Change review** (an independent read-only reviewer, on the round's diff): one Medium, acted on (the dentry slab
+  size, above); hardening, one done (link ends under `/usr/local`) and one recorded (`pinTerm` does not check that
+  `/usr`'s device is among the ext4 devices counted: every ext4-driver mount shows in the mount table as ext2, ext3
+  or ext4, so it is); threat-model updates in the README (the node's own mount namespace, at the run's start). Minor
+  items: the children array's bound and SIGPIPE (done); the ordered form's later phases may not start (recorded:
+  its figures are floors, and the lines show which ran); the paced shape's bound is the whole-host term (as the brief
+  asks).
+- **CI cause, fixed:** in run 52009814441 the paced run walked 31,247 entries at 160 µs each, reached its 5 s
+  deadline at 17,547 files and mapped none: `/usr` holds about 1.8 entries a file. It is paced at 100 µs an entry,
+  as long as the walkers' 80,000 entries took (3,604 ms); the floor is unchanged.
+- **Reduction pass (diff):** −12 net · 1 duplicate removed (the two inode-pin shapes share one measure, and its
+  parse) · 1 dead path removed (the host's `max_dgram_qlen` read) · 0 protected kept · 0 findings.
 
 ## 10. Gates
 
-- R5: ⟦gates⟧
+- R5: `node scripts/check.mjs`, 25 steps, each exited 0, at `17e3ca1`'s tree (capped, the cage suite and module gate off; the commit after it changes only Markdown); the leak gate clean on `--tree` and `--history`; 68 of 68 rows over the changed files red by id; the coverage gate passes. The first full check found the paced shape's skip undeclared, fixed before the push.
 - R4: `node scripts/check.mjs`, 25 steps, each exited 0, at `4b17732`'s tree (capped, the cage suite and module gate off); the leak gate clean on `--tree` and `--history`; every cage deletion row red by assertion (35 of 35, with R4's five), the runner's rows (20 of 20, with R4-6's one), and the coverage gate passes. The first full check found the job-shape test pinning the old environment line, fixed before the push. The whole deletion set is CI's.
 - R3: `node scripts/check.mjs`, 25 steps, each exited 0, at the parked head's tree; the leak gate clean on `--tree`
   and `--history`; every cage deletion row red by assertion (30 of 30, with R3's one), at that tree.
