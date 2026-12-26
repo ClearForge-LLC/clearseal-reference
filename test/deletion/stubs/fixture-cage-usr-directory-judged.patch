@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index f696564..12916a7 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -697,7 +697,7 @@ function usrPath(): UsrPath {
+ export function judgeUsrLayout(mountinfo: string, usr: UsrPath, links: Record<string, LinkEnd>): string[] {
+   const mounts = mountsOf(mountinfo);
+   if (mounts === undefined) return ["the host's mount table could not be read"];
+-  if (usr === "unreadable" || !usr.dir) return ["/usr is not a directory (it is a link, or cannot be read): a run sees what CAGE-24's inode terms do not count"];
++  if (usr === "unreadable") return ["/usr is not a directory (it is a link, or cannot be read): a run sees what CAGE-24's inode terms do not count"];
+   const below = mounts.map((m) => m.point).filter((m) => m.startsWith("/usr/") && m !== "/usr/local" && !m.startsWith("/usr/local/"));
+   const problems = below.length === 0 ? [] : [`a file system is mounted below /usr (${below.slice(0, 3).join(", ")}): a run sees inodes CAGE-24's inode term does not count`];
+   for (const l of USR_LINKS) {

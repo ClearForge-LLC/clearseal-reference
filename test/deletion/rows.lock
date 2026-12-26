@@ -1393,3 +1393,13 @@ fixture-cage-fill-judged
 fixture-cage-filters-judged
 fixture-cage-lock-judged
 fixture-cage-lock-applied
+fixture-cage-ext4-term-judged
+fixture-cage-ext4-unreadable-refused
+fixture-cage-dentry-term-judged
+fixture-cage-usr-directory-judged
+fixture-cage-link-device-judged
+fixture-cage-link-end-judged
+fixture-cage-ext4-device-checked
+fixture-cage-fill-judged-per-run
+fixture-cage-fill-runs-counted
+runner-removal-reported

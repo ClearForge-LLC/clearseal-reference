@@ -14540,6 +14540,21 @@
       ]
     },
     {
+      "id": "runner-removal-reported",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3005a R5-5: a run directory the runner cannot remove is reported as one more problem, after the tests' failures, never in place of them (the stub lets the removal throw)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-removal-reported.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "a directory the run cannot remove is reported after the tests' failures, never in place of them"
+      ]
+    },
+    {
       "id": "runner-any-failure-fails",
       "section8": "Control-deletion job",
       "control": "CSR-WO-3003 R5, rule 2: every failure Node reports, of a test, a suite or a hook at any depth, fails the run, clean counts or not (the stub leaves the counts alone to decide)",
@@ -21696,7 +21711,7 @@
     {
       "id": "fixture-cage-host-memory-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3005a R3 and R4, CAGE-24 (test/cage/client.ts, judgeHostMemory): a host whose MemTotal is under MaxConnections runs of MemoryMax plus UNCHARGED_PER_RUN, the inodes in use on /usr's file system at INODE_PIN, and HOST_MARGIN, or unreadable, is refused (the stub judges nothing)",
+      "control": "CSR-WO-3005a R3 to R5, CAGE-24 (test/cage/client.ts, judgeHostMemory): a host whose MemTotal is under MaxConnections runs of MemoryMax plus UNCHARGED_PER_RUN, the inode and dentry terms, and HOST_MARGIN, or unreadable, is refused (the stub judges nothing)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21705,13 +21720,13 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+        "CAGE-24, fix rounds R3 to R5: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes and dentries runs may pin once and the margin, or unreadable, is refused by name"
       ]
     },
     {
       "id": "fixture-cage-inode-pin-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3005a R4-1, CAGE-24 (test/cage/client.ts, judgeHostMemory's pinned term): the inodes in use on the file system holding /usr count at INODE_PIN each, and a file system that reports no inode count or none in use, of a type it was not measured on, or a failed statfs, is refused (the stub counts none)",
+      "control": "CSR-WO-3005a R4-1 and R5-2, CAGE-24 (test/cage/client.ts, judgeHostMemory's pinned term): the inode and dentry terms count, and a host whose counts cannot be read is refused (the stub counts none)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21720,13 +21735,13 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+        "CAGE-24, fix rounds R3 to R5: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes and dentries runs may pin once and the margin, or unreadable, is refused by name"
       ]
     },
     {
       "id": "fixture-cage-usr-layout-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3005a R4-1, CAGE-24 (test/cage/client.ts, judgeUsrLayout): a host with a file system mounted below /usr outside /usr/local, or a bound /bin, /sbin, /lib, /lib32 or /lib64 that is not a link into /usr, is refused, so the inode term counts every inode a run sees (the stub judges nothing)",
+      "control": "CSR-WO-3005a R4-1 and R5-3, CAGE-24 (test/cage/client.ts, judgeUsrLayout): a host with a file system mounted below /usr outside /usr/local, /usr not a directory, or a bound /bin, /sbin, /lib, /lib32 or /lib64 that does not end inside /usr on its device, is refused, so the inode term counts every inode a run sees (the stub judges nothing)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21735,7 +21750,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "CAGE-24, fix round R4: a host with a file system mounted below /usr, or a bound path that is not a link into /usr, is refused by name: the inode term would not count what a run sees"
+        "CAGE-24, fix rounds R4 and R5: a host with a file system mounted below /usr, /usr not a directory, or a bound path that does not end inside /usr on its device, is refused by name: the inode term would not count what a run sees"
       ]
     },
     {
@@ -21751,7 +21766,7 @@
       ],
       "mustFail": [
         "CAGE-23, fix round R2: a host whose root pending-signal limit is under what MaxConnections runs may hold, twice over, or unreadable, is refused by name",
-        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+        "CAGE-24, fix rounds R3 to R5: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes and dentries runs may pin once and the margin, or unreadable, is refused by name"
       ]
     },
     {
@@ -21772,7 +21787,7 @@
     {
       "id": "fixture-cage-fill-judged",
       "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3005a R4-2 (test/cage/client.ts, judgeFill): the slab shape fails a measurement that filled nothing, lost a run's frame, kept nothing in a phase, fired the watchdog or counted too few samples (the stub judges nothing)",
+      "control": "CSR-WO-3005a R4-2 and R5-4 (test/cage/client.ts, judgeFill): the slab shape fails a measurement that filled nothing, lost a run or its frame, kept nothing in a phase, fired the watchdog or counted too few samples, each run judged on its own lines (the stub judges nothing)",
       "touches": [
         "packages/host-linux/test/cage/client.ts"
       ],
@@ -21827,6 +21842,141 @@
       ],
       "mustFail": [
         "runCaged's judges: a read-back that passes each passes all; a lock taken, too few filters, or a host namespace is each refused there"
+      ]
+    },
+    {
+      "id": "fixture-cage-ext4-term-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-2, CAGE-24 (test/cage/client.ts, pinTerm): the inodes in use on every mounted ext4 file system count at INODE_PIN, since they share one inode cache (the stub counts /usr's only)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-ext4-term-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R3 to R5: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes and dentries runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-ext4-unreadable-refused",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-2, CAGE-24 (test/cage/client.ts, pinTerm): an ext4 file system whose inode count cannot be read, or none found, is refused by name (the stub does not refuse)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-ext4-unreadable-refused.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R3 to R5: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes and dentries runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-dentry-term-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-2, CAGE-24 (test/cage/client.ts, pinTerm): the inodes in use on /usr's file system count at DENTRY_PIN for their dentries' pages (the stub counts no dentry)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-dentry-term-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R3 to R5: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes and dentries runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-usr-directory-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-3, CAGE-24 (test/cage/client.ts, judgeUsrLayout): /usr that is a link, not a directory, is refused (the stub does not look)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-usr-directory-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R4 and R5: a host with a file system mounted below /usr, /usr not a directory, or a bound path that does not end inside /usr on its device, is refused by name: the inode term would not count what a run sees"
+      ]
+    },
+    {
+      "id": "fixture-cage-link-device-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-3, CAGE-24 (test/cage/client.ts, judgeUsrLayout): a bound link that ends inside /usr's path on another device is refused (the stub compares paths only)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-link-device-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R4 and R5: a host with a file system mounted below /usr, /usr not a directory, or a bound path that does not end inside /usr on its device, is refused by name: the inode term would not count what a run sees"
+      ]
+    },
+    {
+      "id": "fixture-cage-link-end-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-3, CAGE-24 (test/cage/client.ts, linkEnd): a bound link is followed to its end, however many hops (the stub reads one hop)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-link-end-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "fix round R5: a link is followed to its end however many hops, and a mount point another file system covers is not read for its count"
+      ]
+    },
+    {
+      "id": "fixture-cage-ext4-device-checked",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-2, CAGE-24 (test/cage/client.ts, ext4Counts): an ext4 file system's count is read only through a mount point whose own device is it, not one another mount covers (the stub reads any)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-ext4-device-checked.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "fix round R5: a link is followed to its end however many hops, and a mount point another file system covers is not read for its count"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-judged-per-run",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-4 (test/cage/client.ts, judgeFill): each run's lines are judged on their own, not pooled across runs (the stub pools them)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-judged-per-run.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "fix round R4: the slab shape's verdict fails a measurement that filled nothing, lost a run, kept nothing, fired the watchdog or counted too few samples, as well as one over the bound"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-runs-counted",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R5-4 (test/cage/client.ts, judgeFill): a measurement with fewer runs' lines than its runs is failed (the stub does not count them)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-runs-counted.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "fix round R4: the slab shape's verdict fails a measurement that filled nothing, lost a run, kept nothing, fired the watchdog or counted too few samples, as well as one over the bound"
       ]
     }
   ]
