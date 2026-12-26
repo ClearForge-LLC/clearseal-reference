@@ -1582,9 +1582,36 @@ static void pin_body(int k, long mb, long procs, long ms) {
   sleep_ms(ms);
 }
 
+// The ops that spend a host budget (memory, slab, page cache, inodes, a per-user count) run only where they are meant
+// to: on CI (CI and GITHUB_ACTIONS both "true": the cage job's own calls on the host), or in a cage unit, the root of
+// its own cgroup namespace with a memory limit there. Never on a developer's or build host, capped or not.
+static int spends_host(const char *op) {
+  static const char *const ops[] = {"fill", "hugetlb", "pty", "locks", "filters", "ofdlocks", "sockbuf", "seccomp",
+    "stack", "policy", "leases", "delegs", "vmanames", "aio", "inotify", "ordinary", "sigpending", "mqueue",
+    "slabfrag", "preread", "pin", "splits", "unixq", "owners"};
+  for (size_t i = 0; i < sizeof ops / sizeof *ops; i++) if (!strcmp(op, ops[i])) return 1;
+  return 0;
+}
+static int may_spend_host(void) {
+  const char *ci = getenv("CI"), *gh = getenv("GITHUB_ACTIONS");
+  if (ci && gh && !strcmp(ci, "true") && !strcmp(gh, "true")) return 1;
+  char l[64] = "", m[64] = "";
+  FILE *f = fopen("/proc/self/cgroup", "r");
+  int root = f && fgets(l, sizeof l, f) && !strcmp(l, "0::/\n");
+  if (f) fclose(f);
+  f = root ? fopen("/sys/fs/cgroup/memory.max", "r") : NULL;
+  int capped = f && fgets(m, sizeof m, f) && m[0] >= '1' && m[0] <= '9';
+  if (f) fclose(f);
+  return root && capped;
+}
+
 int main(int argc, char **argv, char **envp) {
   if (argc < 2) return 2;
   const char *op = argv[1];
+  if (spends_host(op) && !may_spend_host()) {
+    printf("{\"refused\":\"%s spends a host budget: CI and cage units only\"}\n", op);
+    return 2;
+  }
   // The set-uid root copy answers its euid and nothing else: no op that takes a path or a port runs as root.
   if (geteuid() != getuid()) {
     if (strcmp(op, "euid")) return 2;

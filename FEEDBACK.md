@@ -465,7 +465,12 @@ filter went from 75 to 83 instructions.
   (30 of 30), and the coverage gate passes.
 - **Build host.** A first local trial of the files form ran the shared `/tmp` (a tmpfs) out of inodes, and its
   cleanup left the files behind. They were removed, the probe honours `TMPDIR` and removes every file it made, and
-  later local trials ran on disk.
+  later local trials ran on disk. Then ruled: no memory, slab, page-cache, inode or budget shape runs on a build host
+  at all, capped or on disk. The cage suite now needs `CI` and `GITHUB_ACTIONS` both `true` beside `CLEARSEAL_CAGE`
+  (its declared skip the same), like the module calls, and the probe refuses each such op unless it is on CI or in
+  a cage unit (the root of its own cgroup namespace, with a memory limit). On the build host the probe refused
+  `slabfrag`, `preread` and `splits` before running them, and the hermetic suites, which run none of those ops,
+  passed. The allowed paths are CI's to prove.
 
 ### 7.2 Decision-needed
 

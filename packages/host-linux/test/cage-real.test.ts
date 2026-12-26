@@ -27,7 +27,9 @@ import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/p
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
-const PREPARED = process.env["CLEARSEAL_CAGE"] === "1" && process.platform === "linux" ? false : "not run: needs the cage fixture's units installed (CLEARSEAL_CAGE=1, set by the CI job that installs them)";
+// Its shapes spend host budgets (memory, slab, page cache, inodes, per-user counts): CI's cage job only, never a
+// developer's or build host, so the job's variable is not enough alone (like the module calls': CI and GITHUB_ACTIONS).
+const PREPARED = process.env["CLEARSEAL_CAGE"] === "1" && process.env["CI"] === "true" && process.env["GITHUB_ACTIONS"] === "true" && process.platform === "linux" ? false : "not run: CI's cage job only (CLEARSEAL_CAGE=1, CI=true and GITHUB_ACTIONS=true), which installs the cage fixture's units";
 const OPEN_SOCKET = "/run/clearseal-cage-open.sock";
 const AT = String.fromCharCode(64);
 const SERVICE = readFileSync(UNITS[1]?.shipped ?? "", "utf8");
