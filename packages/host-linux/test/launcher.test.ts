@@ -32,11 +32,12 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
   let launcher = "";
   let probe = "";
   before(() => {
-    if (SKIP !== false) return;
-    dir = mkdtempSync(join(tmpdir(), "clearseal-launcher-"));
-    launcher = join(dir, "launcher");
-    probe = join(dir, "probe");
-    for (const [out, src] of [[launcher, join(CAGE, "launcher.c")], [probe, join(TEST_CAGE, "probe.c")]] as const) execFileSync("cc", ["-O2", "-Wall", "-Wextra", "-Werror", "-o", out, src], { encoding: "utf8", timeout: 60_000 });
+    if (SKIP === false) {
+      dir = mkdtempSync(join(tmpdir(), "clearseal-launcher-"));
+      launcher = join(dir, "launcher");
+      probe = join(dir, "probe");
+      for (const [out, src] of [[launcher, join(CAGE, "launcher.c")], [probe, join(TEST_CAGE, "probe.c")]] as const) execFileSync("cc", ["-O2", "-Wall", "-Wextra", "-Werror", "-o", out, src], { encoding: "utf8", timeout: 60_000 });
+    }
   });
   after(() => { if (dir !== "") rmSync(dir, { recursive: true, force: true }); });
 
