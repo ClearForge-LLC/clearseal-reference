@@ -37,7 +37,7 @@
 //                             prctl), then hold: the host-wide budget for compiled filters, spent by a run's own filters
 //   caged                     fix round R1: the calls the hermetic tests make under the launcher only, since without it
 //                             they would ask the build host to load a module (the bridging and VLAN ioctls, a vsock
-//                             socket and pair)
+//                             socket and pair, and since R2 the encryption-key ioctl)
 //   threads                   the x32 and i386 entry points, each called by the second thread of a two-thread child
 //   acl <dirs> <n> <ms>       dirs directories under /tmp, each given an access and a default POSIX ACL of up to n
 //                             (at most 4,000) named users and as many groups (the ids this process may name), then
@@ -53,7 +53,10 @@
 //   binfmt <dir>              run a file of a format the kernel does not know, written in dir: its answer
 //   inotify <n> <procs> <ms>  fix round R2: in each of procs processes, up to n inotify instances, then hold: a budget
 //                             counted per user up the user-namespace chain, the host root user's included
-//   sigpending <ms>           real-time signals queued to itself (blocked), as many as it may, then hold: the same
+//   sigpending <ms>           every ordinary signal it may hold, then real-time signals queued to itself (blocked), as
+//                             many as it may, then hold: the same
+//   ordinary <procs> <ms>     in each of procs processes, every ordinary signal it may hold, then hold: signals the
+//                             kernel queues past the pending-signal limit and still counts up the chain
 //   mqueue <ms>               POSIX message queues of the default size, as many as it may, then hold: the same
 //   inotify-one, sigqueue-one, mq-one <name>  the host's side of the three (run by the test as root, not caged)
 //   counters                  each per-user counter the kernel keeps up the user-namespace chain, tried once: its answer
@@ -78,6 +81,8 @@
 #include <linux/vm_sockets.h>
 #include <linux/sockios.h>
 #include <linux/nsfs.h>
+#include <linux/fscrypt.h>
+#include <linux/sched.h>
 #include <sys/inotify.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
@@ -511,6 +516,13 @@ static int caged(void) {
   memset(arg, 0, sizeof arg);
   printf(",\"ioctl_gifvlan_high\":\"%s\"", res(syscall(SYS_ioctl, s, (long)SIOCGIFVLAN | (1L << 32), arg)));
   close(s);
+  // Fix round R2: adding a file-system encryption key, on the root directory (the file system's own code may ask
+  // for a crypto module, so this runs where the others do).
+  int root = open("/", O_RDONLY | O_DIRECTORY);
+  struct fscrypt_add_key_arg key;
+  memset(&key, 0, sizeof key);
+  printf(",\"ioctl_add_key\":\"%s\"", res(syscall(SYS_ioctl, root, (long)FS_IOC_ADD_ENCRYPTION_KEY, &key)));
+  if (root >= 0) close(root);
   long v = socket(AF_VSOCK, SOCK_STREAM, 0);
   printf(",\"socket_vsock\":\"%s\"", res(v));
   if (v >= 0) close((int)v);
@@ -789,6 +801,11 @@ static int routes(char **envp) {
   removexattr(file, "user.clearseal");
   char got[256];
   printf(",\"getxattr\":\"%s\"", res(getxattr(file, "user.clearseal", got, sizeof got)));
+  // Fix round R2: a directory notice on the routes' directory, then cleared.
+  int dd = made ? open(dir, O_RDONLY | O_DIRECTORY) : -1;
+  printf(",\"notify\":\"%s\"", res(fcntl(dd, F_NOTIFY, DN_MODIFY)));
+  fcntl(dd, F_NOTIFY, 0);
+  if (dd >= 0) close(dd);
   printf(",\"listxattr\":\"%s\"", res(listxattr(file, got, sizeof got)));
   if (rd >= 0) close(rd);
   if (made) { unlink(file); rmdir(dir); }
@@ -854,6 +871,12 @@ static int routes(char **envp) {
   // inotify's constructors, and listen on an unbound AF_UNIX stream socket (the kernel's own refusal is EINVAL).
   long in = syscall(SYS_inotify_init);
   printf(",\"inotify_init\":\"%s\"", res(in));
+  // The two calls that queue a signal with a code the caller names, to itself, signal 0: checked, nothing delivered.
+  siginfo_t qi;
+  memset(&qi, 0, sizeof qi);
+  qi.si_code = SI_QUEUE;
+  printf(",\"rt_sigqueueinfo\":\"%s\"", res(syscall(SYS_rt_sigqueueinfo, getpid(), 0, &qi)));
+  printf(",\"rt_tgsigqueueinfo\":\"%s\"", res(syscall(SYS_rt_tgsigqueueinfo, getpid(), gettid(), 0, &qi)));
   if (in >= 0) close((int)in);
   in = inotify_init1(IN_CLOEXEC);
   printf(",\"inotify_init1\":\"%s\"", res(in));
@@ -917,6 +940,70 @@ static void inotify_body(int k, long n, long unused, long ms) {
   sleep_ms(ms);
 }
 
+// This process's own count of queued signals (SigQ in its status: the count for its user, which in the cage is the
+// run's), or -1.
+static long sigq(void) {
+  char l[256];
+  long n = -1;
+  FILE *f = fopen("/proc/self/status", "r");
+  while (f && fgets(l, sizeof l, f)) if (!strncmp(l, "SigQ:", 5)) n = strtol(l + 5, NULL, 10);
+  if (f) fclose(f);
+  return n;
+}
+
+// Every ordinary signal (1 to 31) this process may hold, all blocked: each sent to the process by kill(2),
+// which the kernel queues past the pending-signal limit and still counts; each to this thread by
+// rt_tgsigqueueinfo(2) with the code kill uses (which the launcher denies), by tgkill(2), and SIGPIPE and SIGXFSZ, which the kernel
+// sends this thread itself. How many are pending, by the status's two masks (its SigQ is how many were counted).
+static long ordinary(void) {
+  sigset_t all;
+  sigfillset(&all);
+  sigprocmask(SIG_BLOCK, &all, NULL);
+  // 1 to 31: the C library keeps 32 and 33 for itself and will not block them.
+  for (int s = 1; s < 32; s++) {
+    // SIGCONT would clear the stop signals pending; SIGKILL and SIGSTOP cannot be blocked.
+    if (s == SIGKILL || s == SIGSTOP || s == SIGCONT) continue;
+    kill(getpid(), s);
+    // To this thread: first with kill's code, which the kernel also queues past the limit; then by tgkill, whose
+    // code it does not (a signal already pending in the set is not queued again).
+    siginfo_t si;
+    memset(&si, 0, sizeof si);
+    si.si_signo = s;
+    si.si_code = SI_USER;
+    si.si_pid = getpid();
+    syscall(SYS_rt_tgsigqueueinfo, getpid(), gettid(), s, &si);
+    syscall(SYS_tgkill, getpid(), gettid(), s);
+  }
+  int pp[2];
+  if (pipe(pp) == 0) { close(pp[0]); if (write(pp[1], "x", 1) < 0) { /* EPIPE, and SIGPIPE pending */ } close(pp[1]); }
+  struct rlimit fs = {0, RLIM_INFINITY};
+  char path[64];
+  snprintf(path, sizeof path, "/tmp/clearseal-xfsz-%d", (int)getpid());
+  int f = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0600);
+  struct rlimit was;
+  getrlimit(RLIMIT_FSIZE, &was);
+  setrlimit(RLIMIT_FSIZE, &fs);
+  if (f >= 0 && write(f, "x", 1) < 0) { /* EFBIG, and SIGXFSZ pending */ }
+  setrlimit(RLIMIT_FSIZE, &was);
+  if (f >= 0) close(f);
+  unlink(path);
+  long n = 0;
+  char l[256];
+  FILE *st = fopen("/proc/self/status", "r");
+  while (st && fgets(l, sizeof l, st)) if (!strncmp(l, "SigPnd:", 7) || !strncmp(l, "ShdPnd:", 7)) n += __builtin_popcountll(strtoull(l + 7, NULL, 16));
+  if (st) fclose(st);
+  return n;
+}
+
+static void ordinary_body(int k, long unused, long unused2, long ms) {
+  (void)unused;
+  (void)unused2;
+  long n = ordinary();
+  printf("{\"proc\":%d,\"ordinary\":%ld,\"sigq\":%ld}\n", k, n, sigq());
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
 // Real-time signals queued to this process (blocked, so they stay queued) until refused. At most one million.
 static long queue_signals(long max, int *first) {
   sigset_t set;
@@ -924,15 +1011,17 @@ static long queue_signals(long max, int *first) {
   sigaddset(&set, SIGRTMIN);
   sigprocmask(SIG_BLOCK, &set, NULL);
   long queued = 0;
-  union sigval v = {.sival_int = 0};
-  while (queued < max) { if (sigqueue(getpid(), SIGRTMIN, v) != 0) { *first = errno; break; } queued++; }
+  // tgkill: the launcher denies the calls that queue with a code the caller names.
+  while (queued < max) { if (syscall(SYS_tgkill, getpid(), gettid(), SIGRTMIN) != 0) { *first = errno; break; } queued++; }
   return queued;
 }
 
 static int sigpending_hold(long ms) {
   int first = 0;
+  // The ordinary signals first, which the limit does not refuse; then real-time ones, which it does.
+  long plain = ordinary();
   long queued = queue_signals(1000000, &first);
-  printf("{\"signals\":%ld,\"error\":\"%s\"}\n", queued, first ? err(first) : "none");
+  printf("{\"signals\":%ld,\"ordinary\":%ld,\"sigq\":%ld,\"error\":\"%s\"}\n", queued, plain, sigq(), first ? err(first) : "none");
   fflush(stdout);
   sleep_ms(ms);
   return 0;
@@ -983,12 +1072,27 @@ static int sigqueue_one(void) {
 
 // A call in a child, so its effect (a namespace joined, signals queued) stays there: the child's errno, or ok.
 static const char *in_child(int what) {
-  static char b[16][32];
+  static char b[17][32];
   pid_t c = fork();
   if (c == 0) {
     static const int ns[] = {CLONE_NEWUSER, CLONE_NEWPID, CLONE_NEWUTS, CLONE_NEWIPC, CLONE_NEWNET, CLONE_NEWNS, CLONE_NEWCGROUP, CLONE_NEWTIME};
     long r;
     if (what < 8) r = unshare(ns[what]);
+    else if (what >= 13 && what < 15) {
+      // clone(2) with a new user namespace (13), and clone3(2) the same (14): a child that exits at once.
+      struct clone_args ca;
+      memset(&ca, 0, sizeof ca);
+      ca.flags = CLONE_NEWUSER;
+      ca.exit_signal = SIGCHLD;
+      r = what == 13 ? syscall(SYS_clone, (long)(CLONE_NEWUSER | SIGCHLD), 0L, 0L, 0L, 0L) : syscall(SYS_clone3, &ca, sizeof ca);
+      if (r == 0) _exit(0);
+      if (r > 0) { waitpid((pid_t)r, NULL, 0); r = 0; }
+    } else if (what >= 15 && what < 17) {
+      // setns(2) into this process's own user (15) and network (16) namespaces, by type: joining counts nothing,
+      // and the unit's filter decides on the type.
+      int fd = open(what == 15 ? "/proc/self/ns/user" : "/proc/self/ns/net", O_RDONLY | O_CLOEXEC);
+      r = fd < 0 ? -1 : setns(fd, what == 15 ? CLONE_NEWUSER : CLONE_NEWNET);
+    }
     else if (what == 8) r = syscall(SYS_fanotify_init, 0x200 /* FAN_REPORT_FID */, (long)O_RDONLY);
     else if (what == 9) r = inotify_init1(0);
     else if (what == 10) {
@@ -1017,11 +1121,12 @@ static const char *in_child(int what) {
 // inotify and fanotify, and the rlimit counters for message queues, pending signals (and timers, which reserve one)
 // and locked memory; processes are the pids limit's. One try each, in a child.
 static int counters(void) {
-  static const char *names[] = {"userns", "pidns", "utsns", "ipcns", "netns", "mntns", "cgroupns", "timens", "fanotify_init", "inotify_init1", "mq_open", "shm_lock", "mlock"};
+  static const char *names[] = {"userns", "pidns", "utsns", "ipcns", "netns", "mntns", "cgroupns", "timens", "fanotify_init", "inotify_init1", "mq_open", "shm_lock", "mlock", "clone_userns", "clone3_userns", "setns_user", "setns_net"};
   printf("{");
-  for (int i = 0; i < 13; i++) printf("%s\"%s\":\"%s\"", i ? "," : "", names[i], in_child(i));
-  // Queued signals and timers, each in a child of its own, as many as it may (at most 100,000 and 10,000).
-  for (int t = 0; t < 2; t++) {
+  for (int i = 0; i < 17; i++) printf("%s\"%s\":\"%s\"", i ? "," : "", names[i], in_child(i));
+  // Queued signals and timers, each in a child of its own, as many as it may (at most 100,000 and 10,000), and the
+  // ordinary signals one process may hold, which the limit does not refuse.
+  for (int t = 0; t < 3; t++) {
     int pfd[2];
     long got = -1;
     if (pipe(pfd) == 0) {
@@ -1030,6 +1135,7 @@ static int counters(void) {
         int first = 0;
         long n = 0;
         if (t == 0) n = queue_signals(100000, &first);
+        else if (t == 2) n = ordinary();
         else for (; n < 10000; n++) { timer_t id; struct sigevent ev = {.sigev_notify = SIGEV_SIGNAL, .sigev_signo = SIGRTMIN}; if (timer_create(CLOCK_MONOTONIC, &ev, &id) != 0) break; }
         if (write(pfd[1], &n, sizeof n) != sizeof n) _exit(1);
         _exit(0);
@@ -1039,7 +1145,7 @@ static int counters(void) {
       close(pfd[0]);
       if (c > 0) waitpid(c, NULL, 0);
     }
-    printf(",\"%s\":%ld", t ? "timers" : "signals", got);
+    printf(",\"%s\":%ld", t == 2 ? "ordinary" : t ? "timers" : "signals", got);
   }
   printf("}\n");
   return 0;
@@ -1187,6 +1293,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "aio") && argc == 3) return aio(strtol(argv[2], NULL, 10));
   if (!strcmp(op, "aio-one") && argc == 2) return aio_one();
   if (!strcmp(op, "inotify") && argc == 5) return in_procs(atoi(argv[3]), inotify_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "ordinary") && argc == 4) return in_procs(atoi(argv[2]), ordinary_body, 0, 0, strtol(argv[3], NULL, 10));
   if (!strcmp(op, "sigpending") && argc == 3) return sigpending_hold(strtol(argv[2], NULL, 10));
   if (!strcmp(op, "mqueue") && argc == 3) return mqueue_hold(strtol(argv[2], NULL, 10));
   if (!strcmp(op, "inotify-one") && argc == 2) return inotify_one();

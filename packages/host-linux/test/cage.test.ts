@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -366,7 +366,7 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.deepEqual(judgeLauncherSource(`${shipped}\n`, shipped), [], "the shipped source's digest, with its line end");
     assert.deepEqual(judgeLauncherSource(shipped, shipped), [], "and without one");
     // An older source: the same launcher.c with one line of its filter's text changed.
-    const stale = createHash("sha256").update(readFileSync(LAUNCHER_SOURCE, "utf8").replace("IF_EQ(__NR_listen, 0, 1)", "IF_EQ(__NR_io_setup, 0, 1)")).digest("hex");
+    const stale = createHash("sha256").update(readFileSync(LAUNCHER_SOURCE, "utf8").replace("DENY(EPERM),", "DENY(EACCES),")).digest("hex");
     assert.notEqual(stale, shipped);
     for (const [recorded, source] of [[`${stale}\n`, shipped], ["absent", shipped], ["", shipped], [`${shipped}\n`, ""], [shipped.toUpperCase(), shipped], [`${shipped}  launcher.c\n`, shipped], [`${shipped}\n\n`, shipped]] as const) {
       assert.match(judgeLauncherSource(recorded, source).join(), new RegExp(`the installed launcher was not built from the shipped launcher\\.c: the source digest its install recorded in ${LAUNCHER_SOURCE_DIGEST.replace(/[/.]/g, "\\$&")} is absent or another source's`), JSON.stringify([recorded.slice(0, 8), source.slice(0, 8)]));
@@ -377,6 +377,21 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     for (const v of ["0", "0\n", "1", "1\n"]) assert.deepEqual(judgeOvercommit(v), [], JSON.stringify(v));
     for (const v of ["2", "2\n"]) assert.match(judgeOvercommit(v).join(), /the host counts memory strictly \(vm\.overcommit_memory is 2\)/, JSON.stringify(v));
     for (const v of ["absent", "", "3", "02", "1 2"]) assert.match(judgeOvercommit(v).join(), /the host's vm\.overcommit_memory could not be read/, JSON.stringify(v));
+  });
+
+  void it("CAGE-23, fix round R2: a host whose root pending-signal limit is under what MaxConnections runs may hold, twice over, or unreadable, is refused by name", () => {
+    const socket = readFileSync(UNITS[0]?.shipped ?? "", "utf8");
+    const runs = Number(/^MaxConnections=(\d+)\r?$/m.exec(socket)?.[1]);
+    assert.equal(runs, 4, "the shipped socket's MaxConnections");
+    const need = runs * SIGNALS_PER_RUN * SIGNAL_MARGIN;
+    const limits = (soft: string, hard = soft): string => `Limit                     Soft Limit           Hard Limit           Units     \nMax processes             63432                63432                processes \nMax pending signals       ${soft.padEnd(20)} ${hard.padEnd(20)} signals   \nMax msgqueue size         819200               819200               bytes     \n`;
+    for (const soft of [String(need), String(need + 1), "63432", "unlimited"]) assert.deepEqual(judgeSignalBudget(limits(soft), socket), [], soft);
+    // The soft limit is the one the kernel compares.
+    assert.deepEqual(judgeSignalBudget(limits(String(need), "unlimited"), socket), []);
+    for (const soft of [String(need - 1), "0", "8192"]) assert.match(judgeSignalBudget(limits(soft, "unlimited"), socket).join(), new RegExp(`the host root user's pending-signal limit is ${soft}, under the ${String(need)} that 4 runs at once may hold`), soft);
+    // Twice the socket's runs needs twice the limit.
+    assert.match(judgeSignalBudget(limits(String(need)), socket.replace("MaxConnections=4", "MaxConnections=8")).join(), /under the \d+ that 8 runs at once may hold/);
+    for (const [l, s] of [["absent", socket], ["", socket], [limits("lots"), socket], [limits(String(need)), socket.replace(/^MaxConnections=.*$/m, "")]] as const) assert.match(judgeSignalBudget(l, s).join(), /pending-signal limit, or the socket's MaxConnections, could not be read/);
   });
 
   void it("CAGE-21: a run that shows fewer seccomp filters than systemd's and the launcher's, or no well-formed count, is refused without echoing it", () => {

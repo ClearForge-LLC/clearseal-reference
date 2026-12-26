@@ -18,7 +18,8 @@
 //   socket buffers, seccomp filters of its own, POSIX ACLs, memory policies, leases, native-AIO events), and hold;
 // - fix round R2's `inotify`, `sigpending`, `mqueue` (budgets counted per user up the user-namespace chain), and its
 //   `splits`, `unixq`, `owners` (kernel memory beyond the run's charge through calls the filter allows or denies),
-//   the same way; `counters`: each per-user counter of that chain, tried once.
+//   the same way; `counters`: each per-user counter of that chain, tried once; `ordinary`: every ordinary signal each
+//   process may hold, which the kernel queues past the pending-signal limit.
 // - `ioctl`: socket ioctls through the probe helper, by command.
 // - `pair`: socketpair(2) through the probe helper for the families (and protocols) given.
 // CSR-WO-3005a: the unit runs this program through the cage's launcher (cage/launcher.c), whose filter denies the
@@ -104,6 +105,7 @@ export type Request =
   | { op: "unixq"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
   | { op: "owners"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
   | { op: "sigpending"; hostNs: Record<Namespace, string>; holdMs: number }
+  | { op: "ordinary"; hostNs: Record<Namespace, string>; procs: number; holdMs: number }
   | { op: "mqueue"; hostNs: Record<Namespace, string>; holdMs: number }
   | { op: "counters"; hostNs: Record<Namespace, string> }
   | { op: "ioctl"; hostNs: Record<Namespace, string>; cmds: string[] }
@@ -163,6 +165,11 @@ export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]
   siocspgrp: ["EPERM", ["ok"]],
   fioasync: ["EPERM", ["ok"]],
   fioasync_high: ["EPERM", ["ok"]],
+  // A directory notice: the same owner record.
+  notify: ["EPERM", ["ok"]],
+  // The two calls that queue a signal with a code the caller names, to itself, signal 0 (nothing delivered).
+  rt_sigqueueinfo: ["EPERM", ["ok"]],
+  rt_tgsigqueueinfo: ["EPERM", ["ok"]],
   // Extended attributes, a POSIX ACL among them, kept in kernel memory for the inode's life.
   fsetxattr: ["EPERM", ["ok"]],
   setxattr: ["EPERM", ["ok"]],
@@ -452,7 +459,7 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { pairs: x.stdout.trim().slice(0, 400) } })}\n`, () => process.exit(0));
     return;
   }
-  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" || req.op === "sigpending" || req.op === "mqueue" || req.op === "counters") {
+  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" || req.op === "sigpending" || req.op === "mqueue" || req.op === "counters" || req.op === "ordinary") {
     const args =
       req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)]
       : req.op === "acl" || req.op === "memfdacl" ? [req.op, String(req.n), String(req.entries), String(req.holdMs)]
@@ -460,6 +467,7 @@ async function main(): Promise<void> {
       : req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" ? [req.op, String(req.n), String(req.procs), String(req.holdMs)]
       : req.op === "aio" || req.op === "sigpending" || req.op === "mqueue" ? [req.op, String(req.holdMs)]
       : req.op === "counters" ? ["counters"]
+      : req.op === "ordinary" ? ["ordinary", String(req.procs), String(req.holdMs)]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]

@@ -22,7 +22,7 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, SIGNALS_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
@@ -703,10 +703,46 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // Namespaces of each kind (RestrictNamespaces), fanotify (no system-call group of the unit's holds it), inotify
       // (the launcher): EPERM. Message queues: none (LimitMSGQUEUE=0, EMFILE). Locked memory, by SysV shared memory's
       // SHM_LOCK (the one way to the counter) and by mlock: EPERM (LimitMEMLOCK=0). Signals and timers: at most 64.
-      assert.deepEqual(Object.fromEntries(Object.entries(caged).filter(([k]) => k !== "signals" && k !== "timers")), { userns: "EPERM", pidns: "EPERM", utsns: "EPERM", ipcns: "EPERM", netns: "EPERM", mntns: "EPERM", cgroupns: "EPERM", timens: "EPERM", fanotify_init: "EPERM", inotify_init1: "EPERM", mq_open: "EMFILE", shm_lock: "EPERM", mlock: "EPERM" });
+      // A new user namespace by clone(2) too (RestrictNamespaces); clone3(2), which systemd's filter answers ENOSYS
+      // so the C library falls back to clone; joining namespaces by setns(2), which counts nothing, whatever answers.
+      const SETNS = ["setns_user", "setns_net", "clone3_userns"];
+      assert.deepEqual(Object.fromEntries(Object.entries(caged).filter(([k]) => !["signals", "timers", "ordinary", ...SETNS].includes(k))), { userns: "EPERM", pidns: "EPERM", utsns: "EPERM", ipcns: "EPERM", netns: "EPERM", mntns: "EPERM", cgroupns: "EPERM", timens: "EPERM", fanotify_init: "EPERM", inotify_init1: "EPERM", mq_open: "EMFILE", shm_lock: "EPERM", mlock: "EPERM", clone_userns: "EPERM" });
+      assert.ok(["ENOSYS", "EPERM"].includes(String(caged["clone3_userns"])), `clone3 with a new user namespace: ${String(caged["clone3_userns"])}`);
+      for (const k of ["setns_user", "setns_net"]) assert.notEqual(caged[k], "ok", `${k} joins nothing`);
       for (const k of ["signals", "timers"]) assert.ok(Number(caged[k]) > 0 && Number(caged[k]) <= 64, `${k}: ${String(caged[k])}, between 1 and LimitSIGPENDING's 64`);
+      // Ordinary signals: one process holds up to one of each in its two sets, which the limit does not refuse
+      // (the ordinary-signal shape below measures what a whole run holds against the host root user).
+      assert.ok(Number(caged["ordinary"]) > 0 && Number(caged["ordinary"]) <= 62, `ordinary signals pending in one process: ${String(caged["ordinary"])}`);
       // The locked-memory line's own row: without it the same run locks shared memory and pages.
       assert.deepEqual([unlimited["shm_lock"], unlimited["mlock"]], ["ok", "ok"], "without LimitMEMLOCK=0 a run locks memory, counted up the chain");
+    });
+
+    /** The host root user's count of queued signals: SigQ in PID 1's status (its user's count, which a run's
+     *  signals reach up the user-namespace chain). Readable by the runner's user. */
+    const rootSigQ = (): number => Number(/^SigQ:\s+(\d+)\//m.exec(readFileSync("/proc/1/status", "utf8"))?.[1] ?? Number.NaN);
+
+    void it("fix round R2: ordinary signals a run queues past its pending-signal limit, counted against the host root user: halved by the launcher, at most SIGNALS_PER_RUN, measured", { skip: PREPARED }, async (t) => {
+      // As many processes as the run's tasks allow (Node's own threads count against TasksMax): each holds every
+      // ordinary signal in its process set and its thread's.
+      const req = { op: "ordinary", procs: 60, holdMs: 3000 };
+      const measure = async (socket: string): Promise<{ rise: number; said: unknown; runSigQ: number }> => {
+        const base = rootSigQ();
+        const p = said(socket, req);
+        await sleep(1500);
+        const rise = rootSigQ() - base;
+        const r = await p;
+        const ls = lines(r).filter((l) => "sigq" in l);
+        return { rise, said: r, runSigQ: Math.max(...ls.map((l) => Number(l["sigq"])), -1) };
+      };
+      const before = await measure(launcherless.socket);
+      await sleep(1500);
+      const after = await measure(shipped);
+      for (const [how, r] of [["without the launcher", before], ["through the shipped unit", after]] as const) {
+        t.diagnostic(`ordinary signals, ${how} (${JSON.stringify(req)}): the host root user's SigQ rose ${String(r.rise)} during the hold; the run's own count at most ${String(r.runSigQ)}; it said ${JSON.stringify(r.said).slice(0, 400)}`);
+      }
+      assert.ok(after.rise > 0, "the shipped run's ordinary signals reach the host root user's count (the residual is real)");
+      assert.ok(after.rise <= SIGNALS_PER_RUN, `through the shipped unit the host root user's count rose ${String(after.rise)}, over SIGNALS_PER_RUN (${String(SIGNALS_PER_RUN)}), which CAGE-23 sizes the host by`);
+      assert.ok(before.rise > after.rise * 1.5, `without the launcher's two signal-queueing denies the run held more: ${String(before.rise)} against ${String(after.rise)}`);
     });
 
     /** Fix round R2: kernel memory a run holds beyond its charge through calls it may still make (mapping splits, the

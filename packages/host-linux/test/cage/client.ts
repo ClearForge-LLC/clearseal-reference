@@ -41,7 +41,10 @@
 //   systemd makes (a lower bound), and its own lock attempt answered with the launcher's EPERM, whatever systemd's count.
 //   Both are the run's own word: they catch an install that lost the launcher, not a hostile program;
 // - CAGE-22 judgeOvercommit (fix round R2): the host does not count memory strictly (vm.overcommit_memory is not 2),
-//   where a run's untouched shared mappings would spend the host's commit budget while it is charged almost nothing.
+//   where a run's untouched shared mappings would spend the host's commit budget while it is charged almost nothing;
+// - CAGE-23 judgeSignalBudget (fix round R2): the host root user's pending-signal limit (PID 1's) holds what
+//   MaxConnections runs at once may queue of the ordinary signals the kernel queues past a run's own limit (and
+//   still counts against root), with a margin.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -74,6 +77,11 @@ export const LAUNCHER_DIGEST = `${LAUNCHER}.sha256`;
 /** Fix round R2: the digest of the source the installed launcher was built from, recorded by its install, and the source shipped. */
 export const LAUNCHER_SOURCE_DIGEST = `${LAUNCHER}.c.sha256`;
 export const LAUNCHER_SOURCE = fileURLToPath(new URL("../../cage/launcher.c", import.meta.url));
+/** Fix round R2, CAGE-23: the most ordinary signals one run holds counted against the host root user, measured on
+ *  CI's runner (the cage job's ordinary-signal shape, which asserts a run holds no more), and the margin over
+ *  MaxConnections runs of that the host root user's pending-signal limit must leave. */
+export const SIGNALS_PER_RUN = 2112;
+export const SIGNAL_MARGIN = 2;
 /** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
  *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
  *  may make more or fewer, and the cage job measures it again. */
@@ -494,6 +502,7 @@ function checkHost(): void {
   problems.push(...judgeLauncher(digest(LAUNCHER), readOr(LAUNCHER_DIGEST)));
   problems.push(...judgeLauncherSource(readOr(LAUNCHER_SOURCE_DIGEST), digest(LAUNCHER_SOURCE)));
   problems.push(...judgeOvercommit(readOr("/proc/sys/vm/overcommit_memory")));
+  problems.push(...judgeSignalBudget(readOr("/proc/1/limits"), readFileSync(UNITS[0]?.shipped ?? "", "utf8")));
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
@@ -540,4 +549,15 @@ export function judgeLauncherSource(recorded: string, shipped: string): string[]
 export function judgeOvercommit(value: string): string[] {
   const v = value.trim();
   return v === "0" || v === "1" ? [] : [v === "2" ? "the host counts memory strictly (vm.overcommit_memory is 2): a run's untouched shared mappings would spend the host's commit budget" : "the host's vm.overcommit_memory could not be read"];
+}
+
+/** CAGE-23: PID 1's limits (its /proc file, readOr's "absent" when it cannot be read) give a soft pending-signal
+ *  limit, the host root user's budget, of at least the shipped socket's MaxConnections runs of SIGNALS_PER_RUN each,
+ *  times SIGNAL_MARGIN ("unlimited" passes). */
+export function judgeSignalBudget(limits: string, socketUnit: string): string[] {
+  const runs = Number(/^MaxConnections=(\d+)\r?$/m.exec(socketUnit)?.[1] ?? Number.NaN);
+  const soft = /^Max pending signals\s+(\d+|unlimited)\s/m.exec(limits)?.[1];
+  if (soft === undefined || !Number.isInteger(runs)) return ["the host root user's pending-signal limit, or the socket's MaxConnections, could not be read"];
+  const need = runs * SIGNALS_PER_RUN * SIGNAL_MARGIN;
+  return soft === "unlimited" || Number(soft) >= need ? [] : [`the host root user's pending-signal limit is ${soft}, under the ${String(need)} that ${String(runs)} runs at once may hold (${String(SIGNALS_PER_RUN)} each, twice over)`];
 }
