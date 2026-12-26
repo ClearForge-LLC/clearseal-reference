@@ -5,6 +5,10 @@
 // stay allowed is answered as it is without it; without the launcher each denied one succeeds or reaches the kernel's
 // own code, so each denial is red-proofed against the same program. The cage itself, the launcher in the unit's
 // ExecStart, is cage-real.test.ts (the CI `cage` job only). Linux on x86-64 only, as the launcher is.
+//
+// No call here may reach the kernel's module loader on a developer's or a build host. Every socket and pair of a
+// family other than AF_UNIX, and the bridging and VLAN ioctls, run only on CI's runners (GITHUB_ACTIONS), caged and
+// uncaged halves alike; elsewhere the probe's `routes-local` leaves them out, and their tests are declared skips.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -18,6 +22,8 @@ import { judgeReadBack } from "./cage/client.ts";
 import { ROUTES } from "./cage/program.ts";
 
 const SKIP = process.platform === "linux" && process.arch === "x64" ? false : "not run: the cage's launcher is for Linux on x86-64 only";
+/** The tests whose calls can ask the kernel for a module: CI's runners only. */
+const ON_CI = SKIP !== false ? SKIP : process.env["GITHUB_ACTIONS"] === "true" ? false : "not run: these calls can make the kernel load a module, so they run on CI's runners only";
 const CAGE = join(import.meta.dirname, "..", "cage");
 const TEST_CAGE = join(import.meta.dirname, "cage");
 /** The probe's `routes` keys that must be answered the same with the launcher in front as without it. */
@@ -26,10 +32,13 @@ const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndb
 const REFUSED_NEIGHBOURS = ["attach_other_level", "getxattr"];
 /** Keys that are no route and no neighbour: what the probe reports about itself. */
 const OTHER = ["reuseport_on", "x32", "i386", "seccomp_filters", "env"];
+/** The keys of `routes` that `routes-local` leaves out: its calls of families other than AF_UNIX. */
+const FAMILY_ROUTES = ["pair_inet", "pair_inet_high"];
 /** The probe's socket(2) keys: denied by the launcher, as the unit's address-family filter denies them too. */
 const SOCKET = { socket_inet: ["EAFNOSUPPORT", ["ok"]], socket_inet_high: ["EAFNOSUPPORT", ["ok"]], socket_netlink: ["EAFNOSUPPORT", ["ok"]] } as const;
-/** The probe's `caged` keys, run under the launcher only: without it each would ask this host to load a module (the
- *  bridging and VLAN ioctls, a vsock socket). Each answer must be the filter's; cage-real.test.ts measures the loads. */
+/** The probe's `caged` keys, run under the launcher only (and on CI's runners only): without it each would ask the
+ *  kernel to load a module (the bridging and VLAN ioctls, a vsock socket). Each answer must be the filter's;
+ *  cage-real.test.ts measures the loads. */
 const CAGED_ONLY: Readonly<Record<string, string>> = { ioctl_gifbr: "EPERM", ioctl_sifbr: "EPERM", ioctl_braddbr: "EPERM", ioctl_brdelbr: "EPERM", ioctl_braddif: "EPERM", ioctl_brdelif: "EPERM", ioctl_gifvlan: "EPERM", ioctl_sifvlan: "EPERM", ioctl_gifvlan_high: "EPERM", socket_vsock: "EAFNOSUPPORT", pair_vsock: "EAFNOSUPPORT" };
 
 void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in front of the program", () => {
@@ -53,32 +62,42 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     return JSON.parse(x.stdout.trim()) as Record<string, unknown>;
   };
 
-  void it("under the launcher each call and argument its filter denies gets its errno, high bits in a 32-bit argument included; without it each succeeds or reaches the kernel's code; every neighbour is answered the same", { skip: SKIP }, (t) => {
-    const open = routes([probe, "routes"]);
-    const caged = routes([probe, "nnp", launcher, probe, "routes"]);
+  /** The routes run both ways (`op` is `routes` or `routes-local`), every key judged: each denied one against its
+   *  past values, each neighbour the same both ways. */
+  const judgeRoutes = (t: { diagnostic: (m: string) => void }, op: string, denied: Record<string, readonly [string, readonly string[]]>): [Record<string, unknown>, Record<string, unknown>] => {
+    const open = routes([probe, op]);
+    const caged = routes([probe, "nnp", launcher, probe, op]);
     t.diagnostic(`without the launcher: ${JSON.stringify(open)}`);
     t.diagnostic(`with it: ${JSON.stringify(caged)}`);
-    const denied: Record<string, readonly [string, readonly string[]]> = { ...ROUTES, ...SOCKET };
     assert.deepEqual(Object.keys(caged).sort(), [...Object.keys(denied), ...NEIGHBOURS, ...OTHER].sort(), "every key the probe answers is judged here");
     for (const [k, [errno, past]] of Object.entries(denied)) {
       assert.equal(caged[k], errno, `${k} under the launcher`);
       assert.ok(past.includes(String(open[k])), `${k} without the launcher reached the kernel's code (${past.join(" or ")}), so its ${errno} is the filter's: ${String(open[k])}`);
     }
-    // Without the launcher the reuseport filter attaches on an inet socket; under it the inet socket is refused first.
-    assert.deepEqual([open["reuseport_on"], open["reuseport_cbpf"], caged["reuseport_on"]], ["inet", "ok", "unix"]);
     for (const k of NEIGHBOURS) assert.equal(caged[k], open[k], `${k} is answered the same with the launcher in front`);
     for (const k of NEIGHBOURS.filter((n) => !REFUSED_NEIGHBOURS.includes(n))) assert.equal(caged[k], "ok", `${k} works under the launcher`);
+    return [open, caged];
+  };
+
+  void it("under the launcher each call and argument its filter denies gets its errno, high bits in a 32-bit argument included; without it each succeeds or reaches the kernel's code; every neighbour is answered the same", { skip: SKIP }, (t) => {
+    const local = Object.fromEntries(Object.entries(ROUTES).filter(([k]) => !FAMILY_ROUTES.includes(k)));
+    const [open, caged] = judgeRoutes(t, "routes-local", local);
+    // With no inet socket the reuseport filter goes on the AF_UNIX one, where the kernel compiles it and refuses it.
+    assert.deepEqual([open["reuseport_on"], open["reuseport_cbpf"], caged["reuseport_on"]], ["unix", "EINVAL", "unix"]);
   });
 
-  void it("under the launcher the bridging and VLAN ioctls and a vsock socket get the filter's errno (run under it only, as they would load modules here)", { skip: SKIP }, (t) => {
-    const caged = routes([probe, "nnp", launcher, probe, "caged"]);
-    t.diagnostic(`with it: ${JSON.stringify(caged)}`);
-    assert.deepEqual(caged, CAGED_ONLY);
+  void it("on CI's runners only: the socket families other than AF_UNIX, both ways, and under the launcher the bridging and VLAN ioctls and a vsock socket (each would ask the kernel for a module)", { skip: ON_CI }, (t) => {
+    const [open, caged] = judgeRoutes(t, "routes", { ...ROUTES, ...SOCKET });
+    // Without the launcher the reuseport filter attaches on an inet socket; under it the inet socket is refused first.
+    assert.deepEqual([open["reuseport_on"], open["reuseport_cbpf"], caged["reuseport_on"]], ["inet", "ok", "unix"]);
+    const only = routes([probe, "nnp", launcher, probe, "caged"]);
+    t.diagnostic(`the caged-only calls, with it: ${JSON.stringify(only)}`);
+    assert.deepEqual(only, CAGED_ONLY);
   });
 
   void it("the x32 and i386 entry points kill the process under the launcher, and not without it", { skip: SKIP }, (t) => {
-    const open = routes([probe, "routes"]);
-    const caged = routes([probe, "nnp", launcher, probe, "routes"]);
+    const open = routes([probe, "routes-local"]);
+    const caged = routes([probe, "nnp", launcher, probe, "routes-local"]);
     t.diagnostic(`without the launcher: x32 ${String(open["x32"])}, i386 ${String(open["i386"])}`);
     assert.deepEqual([caged["x32"], caged["i386"]], ["signal SYS", "signal SYS"]);
     assert.ok(open["x32"] !== "signal SYS" && open["i386"] !== "signal SYS", "without the launcher neither entry point is killed by a filter");
@@ -90,8 +109,8 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
   });
 
   void it("the program runs with an empty environment, under exactly one filter more than it had", { skip: SKIP }, () => {
-    const open = routes([probe, "nnp", probe, "routes"]);
-    const caged = routes([probe, "nnp", launcher, probe, "routes"]);
+    const open = routes([probe, "nnp", probe, "routes-local"]);
+    const caged = routes([probe, "nnp", launcher, probe, "routes-local"]);
     assert.ok(Number(open["env"]) >= 2, `the planted environment reaches the program without the launcher: ${String(open["env"])}`);
     assert.equal(caged["env"], 0, "the launcher runs the program with no environment at all");
     assert.equal(caged["seccomp_filters"], Number(open["seccomp_filters"]) + 1, "the launcher installs one filter");

@@ -500,7 +500,7 @@ function checkHost(): void {
 export async function runCaged(request: Request): Promise<{ readBack: ReadBack; report: Record<string, unknown> }> {
   preflight();
   const result = readFrame(await exchange(CAGE_SOCKET, JSON.stringify(request)));
-  const wrong = [...judgeReadBack(result.readBack, process.getuid?.() ?? -1), ...judgeFilters(result.readBack.seccompFilters), ...judgeLock(result.readBack.lock)];
+  const wrong = judgeRun(result.readBack, process.getuid?.() ?? -1);
   if (wrong.length > 0) throw new CageRefusal(`the run was not caged: ${wrong.join("; ")}`);
   return result;
 }
@@ -511,4 +511,9 @@ export async function runCaged(request: Request): Promise<{ readBack: ReadBack; 
 export function judgeLock(lock: unknown): string[] {
   if (lock === "EPERM") return [];
   return [lock === "taken" || lock === "failed" ? `the run's lock attempt was ${lock}, not refused with the launcher's EPERM` : "the run's read-back has no well-formed lock answer"];
+}
+
+/** Every judge of a run's read-back, as runCaged applies them: CAGE-6, then CAGE-21's two parts. */
+export function judgeRun(readBack: ReadBack, nodeUid: number): string[] {
+  return [...judgeReadBack(readBack, nodeUid), ...judgeFilters(readBack.seccompFilters), ...judgeLock(readBack.lock)];
 }

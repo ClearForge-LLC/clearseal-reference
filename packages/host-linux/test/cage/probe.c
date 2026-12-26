@@ -715,6 +715,10 @@ static int binfmt(const char *dir) {
   return 0;
 }
 
+// Whether `routes` makes its socket and pair calls of families other than AF_UNIX. `routes-local` leaves them out:
+// without the launcher such a call can ask the host's kernel for a module, so only CI's runners make them.
+static int families = 1;
+
 static int routes(char **envp) {
   const long HIGH = 1L << 32;
   int fd = memfd_create("clearseal-routes", 0);
@@ -795,7 +799,7 @@ static int routes(char **envp) {
   setsockopt(s, SOL_SOCKET, SO_DETACH_FILTER, NULL, 0);
   // A reuseport group's filter needs an unbound socket with SO_REUSEPORT: an inet one where the host gives it, else
   // the AF_UNIX one, where the kernel compiles the filter and then refuses it (EINVAL), past any system-call filter.
-  int r = socket(AF_INET, SOCK_DGRAM, 0), one = 1;
+  int r = families ? socket(AF_INET, SOCK_DGRAM, 0) : -1, one = 1;
   if (r >= 0) setsockopt(r, SOL_SOCKET, SO_REUSEPORT, &one, sizeof one);
   printf(",\"reuseport_on\":\"%s\"", r >= 0 ? "inet" : "unix");
   printf(",\"reuseport_cbpf\":\"%s\"", res(setsockopt(r >= 0 ? r : s, SOL_SOCKET, SO_ATTACH_REUSEPORT_CBPF, &prog, sizeof prog)));
@@ -815,6 +819,7 @@ static int routes(char **envp) {
   long p = socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
   printf(",\"pair_unix\":\"%s\"", res(p));
   if (p == 0) { close(sv[0]); close(sv[1]); }
+  if (families) {
   p = socketpair(AF_INET, SOCK_STREAM, 0, sv);
   printf(",\"pair_inet\":\"%s\"", res(p));
   if (p == 0) { close(sv[0]); close(sv[1]); }
@@ -831,6 +836,7 @@ static int routes(char **envp) {
   n = socket(AF_NETLINK, SOCK_DGRAM, 0);
   printf(",\"socket_netlink\":\"%s\"", res(n));
   if (n >= 0) close((int)n);
+  }
   printf(",\"seccomp_filter\":\"%s\"", own_filter(0));
   printf(",\"prctl_seccomp\":\"%s\"", own_filter(1));
   printf(",\"prctl_seccomp_high\":\"%s\"", own_filter(2));
@@ -908,6 +914,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "sockbuf") && argc == 5) return in_procs(atoi(argv[3]), sockbuf_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "seccomp") && argc == 3) return seccomp_n(atoi(argv[2]));
   if (!strcmp(op, "routes") && argc == 2) return routes(envp);
+  if (!strcmp(op, "routes-local") && argc == 2) { families = 0; return routes(envp); }
   if (!strcmp(op, "stack") && argc == 5) return in_procs(atoi(argv[3]), stack_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "caged") && argc == 2) return caged();
   if (!strcmp(op, "threads") && argc == 2) { printf("{\"x32_thread\":\"%s\"", entry(1, 1)); printf(",\"i386_thread\":\"%s\"}\n", entry(0, 1)); return 0; }

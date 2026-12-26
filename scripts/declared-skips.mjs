@@ -180,9 +180,13 @@ export const DECLARED_SKIPS = Object.freeze({
       "under the launcher each call and argument its filter denies gets its errno, high bits in a 32-bit argument included; without it each succeeds or reaches the kernel's code; every neighbour is answered the same",
       "the x32 and i386 entry points kill the process under the launcher, and not without it",
       "the program runs with an empty environment, under exactly one filter more than it had",
-      "under the launcher the bridging and VLAN ioctls and a vsock socket get the filter's errno (run under it only, as they would load modules here)",
       "the launcher refuses, and runs nothing, without NoNewPrivs, without a program, when its filter cannot be installed, or when the program cannot be run",
       "Node starts under the launcher, runs the cage's program and reads back the launcher's filter and its refusal of a lock",
+    ),
+    // Calls that can make the kernel load a module (CSR-WO-3005a R1): CI's runners only, never a developer's host.
+    group(
+      () => process.platform !== "linux" || process.arch !== "x64" || process.env["GITHUB_ACTIONS"] !== "true",
+      "on CI's runners only: the socket families other than AF_UNIX, both ways, and under the launcher the bridging and VLAN ioctls and a vsock socket (each would ask the kernel for a module)",
     ),
   ),
   "packages/host-linux/test/hidepid-real.test.ts": groups(

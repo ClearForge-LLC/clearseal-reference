@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeFilters, judgeLock, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -376,6 +376,13 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     for (const bad of [undefined, null, 1, "", "eperm", "EPERM ", " EPERM", "EPERM\n", "EACCES", hostile]) {
       assert.deepEqual(judgeLock(bad), ["the run's read-back has no well-formed lock answer"], JSON.stringify(bad)?.slice(0, 40));
     }
+  });
+
+  void it("runCaged's judges: a read-back that passes each passes all; a lock taken, too few filters, or a host namespace is each refused there", () => {
+    assert.deepEqual(judgeRun(CAGED, 1000), []);
+    assert.deepEqual(judgeRun({ ...CAGED, lock: "taken" }, 1000), ["the run's lock attempt was taken, not refused with the launcher's EPERM"]);
+    assert.equal(judgeRun({ ...CAGED, seccompFilters: String(SECCOMP_FILTERS_SYSTEMD) }, 1000).length, 1);
+    assert.equal(judgeRun({ ...CAGED, namespaces: { ...CAGED.namespaces, net: "host" } }, 1000).length > 0, true);
   });
 
   void it("CAGE-10: an installed interpreter that is absent or not the running node's bytes is refused", () => {
