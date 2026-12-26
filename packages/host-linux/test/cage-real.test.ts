@@ -22,8 +22,8 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeReadBack, preflight, readFrame, runCaged, UNITS } from "./cage/client.ts";
-import { PROBE, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
+import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
@@ -71,6 +71,8 @@ const CLASSES: Record<string, [string, string[]]> = {
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   journal_stdout: ["the host journal's stream socket", ["ENOENT"]],
+  // CSR-WO-3005a: each call and argument the launcher's filter denies, blocked for the filter's errno only.
+  ...Object.fromEntries(Object.entries(ROUTES).map(([k, [denied]]) => [`route_${k}`, [`the launcher's route ${k}`, [denied]]])),
   ...Object.fromEntries(SYS_SUBTREES.map((n) => [`sys_${n}`, [`the host's /sys/${n}`, ["empty"]]])),
 };
 /** The /sys subtrees the host itself leaves empty: nothing for the cage to hide there, so no red-proof is possible. */
@@ -188,6 +190,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     assert.ok(!ci.includes("apparmor_restrict_unprivileged_userns=0"), "the job leaves AppArmor's restriction on: the caged test measures with it on first");
     assert.ok(RUNTIME_MAX_SEC > 0 && RUNTIME_MAX_SEC <= 30, `the service's RuntimeMaxSec is short: ${String(RUNTIME_MAX_SEC)}`);
     assert.ok(ci.includes("sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount\n"));
+    // CSR-WO-3005a: the launcher, built from the shipped source with the runner's cc, installed root's, its digest recorded.
+    assert.ok(ci.includes('- run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" packages/host-linux/cage/launcher.c\n'));
+    assert.ok(ci.includes('sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/launcher" /usr/local/libexec/clearseal-cage/launcher\n'));
+    assert.ok(ci.includes("sha256sum \"$RUNNER_TEMP/launcher\" | cut -d ' ' -f 1 | sudo -n install -m 0644 -o root -g root /dev/stdin /usr/local/libexec/clearseal-cage/launcher.sha256\n"));
   });
 
   // First: every run after this one needs a core_pattern that is not a pipe, which this test leaves set.
@@ -395,6 +401,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         if (run.value instanceof Error) throw run.value;
         const caged = readFrame(run.value);
         assert.deepEqual(judgeReadBack(caged.readBack, process.getuid?.() ?? -1), [], "the run's read-back shows the cage");
+        t.diagnostic(`the run's seccomp filters: ${caged.readBack.seccompFilters}; systemd's alone (the launcher row) are pinned at ${String(SECCOMP_FILTERS_SYSTEMD)}`);
+        assert.equal(caged.readBack.seccompFilters, String(SECCOMP_FILTERS_SYSTEMD + 1), "the run has systemd's filters and the launcher's one");
+        assert.deepEqual(judgeFilters(caged.readBack.seccompFilters), []);
         const when = restricted ? "with the runner's restriction on" : "with it off";
         t.diagnostic(`${when}: ${JSON.stringify(caged)}`);
         if (restricted) t.diagnostic(`tipc loaded before the caged run: ${String(tipcBefore)}; after: ${String(existsSync("/sys/module/tipc"))}; the run's socketpair: ${String(caged.report["socketpair"])}`);
@@ -456,7 +465,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
     void it("each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
-      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.matches !== undefined)) {
+      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.matches !== undefined || r.filters !== undefined)) {
         assertVariant(row);
         reset();
         const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
@@ -474,6 +483,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         for (const k of (row.stays ?? []).filter((c) => c in classes())) if (!(row.as === undefined ? (classes()[k]?.[1] ?? []) : [row.as]).map((w) => `blocked: ${w}`).includes(String(run.report[k]))) missed.push(`${row.directive} deleted, ${k} was ${String(run.report[k])}: another layer should still hold it`);
         for (const k of (row.reach ?? []).filter((c) => c in classes() && !SYS_EMPTY_ON_HOST.has(c))) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
         if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
+        // Without the launcher the run has systemd's filters only, the count the client pins, and CAGE-21 refuses it.
+        if (row.filters !== undefined && (run.readBack.seccompFilters !== String(SECCOMP_FILTERS_SYSTEMD) || judgeFilters(run.readBack.seccompFilters).length === 0)) missed.push(`${row.id}: the run's seccomp filters were ${String(run.readBack.seccompFilters)}, not systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} refused by CAGE-21`);
       }
       reset();
       assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
@@ -544,42 +555,46 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       try { return readFrame(await exchange(socket, JSON.stringify({ hostNs: hostNamespaces(), ...req }))).report; } catch (e) { return String(e).slice(0, 200); }
     };
     const shipped = "/run/clearseal-cage.sock";
-    const unbounded = minus("nofile-limit").socket;
+    const launcherless = minus("launcher");
+    /** The probe helper's JSON lines in a run's report, each parsed (a report that is not one gives none). */
+    const lines = (report: unknown): Record<string, unknown>[] => {
+      const ls = (report as { lines?: unknown } | null)?.lines;
+      return (Array.isArray(ls) ? ls : []).flatMap((l): Record<string, unknown>[] => { try { return [JSON.parse(String(l)) as Record<string, unknown>]; } catch { return []; } });
+    };
+    /** How far the host's unreclaimable slab and free memory may move beyond an idle run's of the same shape. */
+    const SLAB_NOISE_KB = 16 * 1024;
+    const FREE_NOISE_KB = 64 * 1024;
+    /** CSR-WO-3002's R3 shapes, at the shipped bounds (LimitNOFILE=64, at most four runs): each route through the unit
+     *  without the launcher (its row), then through the shipped unit, and an idle run of the same shape (nothing asked
+     *  of the kernel: no file, no filter) for what the host's memory moves by anyway. */
+    const SHAPES = [
+      { route: "byte-range locks", key: "locks", req: { op: "locks", files: 2000, per: 256, procs: 4, holdMs: 1500 }, idle: { files: 0 }, runs: 1, each: 4 },
+      { route: "open-file-description locks on mapped files, each descriptor closed", key: "locks", req: { op: "ofdlocks", files: 20000, k: 128, holdMs: 1500 }, idle: { files: 0 }, runs: 1, each: 1 },
+      { route: "classic socket filters, forty processes", key: "filters", req: { op: "filters", n: 60, procs: 40, holdMs: 4000 }, idle: { n: 0 }, runs: 2, each: 40 },
+      { route: "classic socket filters of absolute loads, four runs", key: "filters", req: { op: "filters", n: 60, procs: 24, holdMs: 4000, absLen: 1024 }, idle: { n: 0 }, runs: 4, each: 24 },
+    ] as const;
 
-    void it("byte-range locks a run holds, through the unit with and without its descriptor limit, measured on the host", { skip: PREPARED }, async (t) => {
-      // About 0.5 GiB of locks if nothing stops them: within what the runner can spare, and stopped by the run's end.
-      const asked = { op: "locks", files: 2000, per: 256, procs: 4, holdMs: 1500 };
-      // Open-file-description locks, each file kept by a mapping and its descriptor closed: the limit does not bound
-      // these. About 0.5 GiB of lock objects if nothing stops them.
-      const resid = { op: "ofdlocks", files: 20000, k: 128, holdMs: 1500 };
-      for (const [what, socket, req] of [["without LimitNOFILE", unbounded, asked], ["with LimitNOFILE=64", shipped, asked], ["with LimitNOFILE=64, open-file-description locks on mapped files", shipped, resid]] as const) {
-        const r = await kernelSampled(["clearseal-cage", minus("nofile-limit").prefix], () => said(socket, req));
-        t.diagnostic(`locks ${what} (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run charged at most ${String(r.charged)} B; it said ${JSON.stringify(r.value)}`);
-        if (socket === shipped && req === asked) assert.equal(JSON.stringify(r.value).match(/\\"error\\":\\"EMFILE\\"/g)?.length, 4, "with the descriptor limit, each process stops at EMFILE");
-        await sleep(1000);
-      }
-    });
-
-    void it("classic socket filters two runs hold, and a seccomp filter outside both, with and without the descriptor limit, measured", { skip: PREPARED }, async (t) => {
-      const seccomp = (): string => spawnSync(PROBE, ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
-      t.diagnostic(`a 3000-instruction seccomp filter outside any run, before: ${seccomp()}`);
-      const asked = { op: "filters", n: 3000, procs: 1, holdMs: 4000 };
-      const resid = { op: "filters", n: 60, procs: 40, holdMs: 4000 };
-      // Absolute loads, which compile larger, at four runs at once (MaxConnections): about 0.9 GiB if nothing stops them.
-      const absolute = { op: "filters", n: 60, procs: 24, holdMs: 4000, absLen: 1024 };
-      for (const [what, socket, req, runs] of [["without LimitNOFILE", unbounded, asked, 2], ["with LimitNOFILE=64", shipped, asked, 2], ["with LimitNOFILE=64, many processes", shipped, resid, 2], ["with LimitNOFILE=64, absolute loads, four runs", shipped, absolute, 4]] as const) {
-        let outside = "not tried";
-        const r = await kernelSampled(["clearseal-cage", minus("nofile-limit").prefix], async () => {
-          const both = Promise.all(Array.from({ length: runs }, () => said(socket, req)));
-          await sleep(3000);
-          outside = seccomp();
-          return both;
-        });
-        if (socket === shipped && req === asked) assert.equal(JSON.stringify(r.value).match(/\\"error\\":\\"EMFILE\\"/g)?.length, 2, "with the descriptor limit, each run stops at EMFILE");
-        t.diagnostic(`filters ${what}, ${String(runs)} runs (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the runs charged at most ${String(r.charged)} B; a seccomp filter outside both during the hold: ${outside}; they said ${JSON.stringify(r.value)}`);
+    void it("the lock and socket-filter routes: through the unit without the launcher each takes kernel memory, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
+      const missed: string[] = [];
+      for (const shape of SHAPES) {
+        const runs = async (socket: string, req: Record<string, unknown>): Promise<unknown[]> => Promise.all(Array.from({ length: shape.runs }, () => said(socket, req)));
+        const before = await kernelSampled([launcherless.prefix], () => runs(launcherless.socket, shape.req));
         await sleep(1500);
+        const idle = await kernelSampled(["clearseal-cage"], () => runs(shipped, { ...shape.req, ...shape.idle }));
+        await sleep(1500);
+        const after = await kernelSampled(["clearseal-cage"], () => runs(shipped, shape.req));
+        await sleep(1500);
+        for (const [how, r] of [["without the launcher", before], ["idle, through the shipped unit", idle], ["through the shipped unit", after]] as const) {
+          t.diagnostic(`${shape.route}, ${String(shape.runs)} run(s), ${how} (${JSON.stringify(shape.req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the runs charged at most ${String(r.charged)} B; they said ${JSON.stringify(r.value).slice(0, 600)}`);
+        }
+        const taken = (r: { value: unknown[] }): number => r.value.flatMap(lines).reduce((n, l) => n + (typeof l[shape.key] === "number" ? Number(l[shape.key]) : 0), 0);
+        if (taken(before) === 0) missed.push(`${shape.route}: without the launcher nothing was taken, so none taken through the cage proves nothing`);
+        const denied = after.value.flatMap(lines).filter((l) => shape.key in l);
+        if (denied.length !== shape.runs * shape.each || denied.some((l) => l[shape.key] !== 0 || l["error"] !== "EPERM")) missed.push(`${shape.route}: through the shipped unit not every process was refused at its first try with EPERM: ${JSON.stringify(denied).slice(0, 300)}`);
+        if (after.sunreclaimRise > idle.sunreclaimRise + SLAB_NOISE_KB) missed.push(`${shape.route}: the host's unreclaimable slab rose ${String(after.sunreclaimRise)} kB, against an idle run's ${String(idle.sunreclaimRise)} kB`);
+        if (after.memFreeFall > idle.memFreeFall + FREE_NOISE_KB) missed.push(`${shape.route}: the host's free memory fell ${String(after.memFreeFall)} kB, against an idle run's ${String(idle.memFreeFall)} kB`);
       }
-      t.diagnostic(`a 3000-instruction seccomp filter outside any run, after: ${seccomp()}`);
+      assert.deepEqual(missed, [], "the launcher closes each route, and each is measured open without it");
     });
 
     void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {
@@ -595,23 +610,36 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
   });
 
   void describe("protocol modules and a lone static group", () => {
-    void it("a family module the runner does not turn off: unloaded, then a caged socketpair for its family, measured", { skip: PREPARED }, async (t) => {
+    void it("a family module the runner does not turn off, unloaded first: a caged socketpair for its family loads nothing; without the launcher the same pair loads it, measured", { skip: PREPARED }, async (t) => {
       // AF_PHONET, AF_CAIF, AF_KCM, AF_QIPCRTR, AF_SMC, AF_MCTP, by family number and module.
       // And by protocol: SCTP over IPv4 and IPv6, and L2TP over IPv4, whose modules the inet family asks for.
       const families: [string, string][] = [["35", "phonet"], ["37", "caif"], ["41", "kcm"], ["42", "qrtr"], ["43", "smc"], ["45", "mctp"], ["2:132", "sctp"], ["10:132", "sctp"], ["2:115", "l2tp_ip"]];
+      /** The modules a caged socketpair made the host load in CSR-WO-3002's R3, before the launcher. */
+      const LOADED_IN_R3 = new Set(["phonet", "caif", "kcm", "smc", "sctp", "l2tp_ip"]);
       t.diagnostic(`what the host's module loader does for TIPC's family: ${spawnSync("/usr/sbin/modprobe", ["-R", "net-pf-30"], { encoding: "utf8" }).stdout.trim() || "nothing (no alias)"}`);
       const config = spawnSync("/usr/sbin/modprobe", ["-c"], { encoding: "utf8" }).stdout;
       t.diagnostic(`modprobe path: ${readFileSync("/proc/sys/kernel/modprobe", "utf8").trim()}`);
+      /** Unloads the module, then asks for one pair of its family on `socket`: whether the module was there before and after. */
+      const pairOn = async (socket: string, fam: string, mod: string): Promise<{ before: boolean; after: boolean; pairs: string }> => {
+        try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* not loaded, or in use */ }
+        const before = existsSync(`/sys/module/${mod}`);
+        let pairs: string;
+        try { pairs = String(readFrame(await exchange(socket, JSON.stringify({ op: "pair", hostNs: hostNamespaces(), families: [fam] }))).report["pairs"]); } catch (e) { pairs = String(e).slice(0, 120); }
+        return { before, after: existsSync(`/sys/module/${mod}`), pairs };
+      };
+      const missed: string[] = [];
       for (const [fam, mod] of families) {
         const off = new RegExp(`^(alias net-pf-${fam.split(":")[0] ?? ""} off|install ${mod} /bin/(false|true))`, "m").test(config);
         const has = spawnSync("/usr/sbin/modinfo", ["-n", mod], { encoding: "utf8" }).status === 0;
-        try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* not loaded, or in use */ }
-        const before = existsSync(`/sys/module/${mod}`);
-        let pairs: unknown;
-        try { pairs = readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "pair", hostNs: hostNamespaces(), families: [fam] }))).report; } catch (e) { pairs = String(e).slice(0, 120); }
-        t.diagnostic(`family ${fam} (${mod}): module available ${String(has)}, turned off ${String(off)}; loaded before ${String(before)}, after a caged socketpair ${String(existsSync(`/sys/module/${mod}`))}; it said ${JSON.stringify(pairs)}`);
-        try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* recorded above */ }
+        const caged = await pairOn("/run/clearseal-cage.sock", fam, mod);
+        const open = await pairOn(minus("launcher").socket, fam, mod);
+        try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* recorded below */ }
+        t.diagnostic(`family ${fam} (${mod}): module available ${String(has)}, turned off ${String(off)}; through the cage: loaded before ${String(caged.before)}, after ${String(caged.after)}, it said ${caged.pairs}; without the launcher: before ${String(open.before)}, after ${String(open.after)}, it said ${open.pairs}`);
+        if (caged.pairs !== `{"${fam}":"EAFNOSUPPORT"}`) missed.push(`${fam} (${mod}): the caged pair was ${caged.pairs}, not the launcher's EAFNOSUPPORT`);
+        if (!caged.before && caged.after) missed.push(`${fam} (${mod}): a caged socketpair loaded the module`);
+        if (LOADED_IN_R3.has(mod) && (open.before || !open.after)) missed.push(`${fam} (${mod}): without the launcher the pair did not load the module (before ${String(open.before)}, after ${String(open.after)}), so its absence through the cage proves nothing`);
       }
+      assert.deepEqual(missed, [], "no family module loads through the cage, and each measured in R3 loads without the launcher");
     });
 
     void it("a lone static group of the dynamic user's name: what systemd runs a run as, measured", { skip: PREPARED }, async (t) => {

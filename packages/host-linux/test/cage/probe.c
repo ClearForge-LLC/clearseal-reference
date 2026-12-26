@@ -29,6 +29,10 @@
 //   sockbuf <pairs> <procs> <ms>  in each of procs processes, pairs AF_UNIX stream socket pairs, the send buffer raised
 //                             and both ends filled unread, then hold: data queued in socket buffers
 //   seccomp <n>               the host's side: install an n-instruction seccomp filter (run by the test, not caged)
+//   routes                    CSR-WO-3005a: each call and argument the launcher's filter denies, its neighbours that
+//                             must stay allowed, the same with high bits set in a 32-bit argument, the x32 and i386
+//                             entry points (each in a child), this process's Seccomp_filters and its environment's size
+//   nnp <file> [arg ...]      set NoNewPrivs, then run file with the rest as its argument vector (the hermetic tests)
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -46,6 +50,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <netinet/in.h>
+#include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/ptrace.h>
@@ -370,6 +376,109 @@ static int seccomp_n(int n) {
   return 0;
 }
 
+// CSR-WO-3005a: "ok" or the errno's name, for a call that returned r.
+static const char *res(long r) { return r >= 0 ? "ok" : err(errno); }
+
+// A system call by its i386 entry point (int 0x80), getpid there: 20.
+static long i386_getpid(void) {
+  long r;
+  __asm__ volatile("int $0x80" : "=a"(r) : "a"(20L) : "memory", "r8", "r9", "r10", "r11");
+  return r;
+}
+
+// A call by the x32 (how 1) or i386 (how 0) entry point, in a child that leaves no core dump: how the child ended.
+static const char *entry(int how) {
+  static char b[2][48];
+  pid_t c = fork();
+  if (c == 0) {
+    prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+    long r = how ? syscall(__X32_SYSCALL_BIT | __NR_getpid) : i386_getpid();
+    _exit(r < 0 ? 2 : 0);
+  }
+  int st = 0;
+  if (c < 0 || waitpid(c, &st, 0) != c) return "no child";
+  if (WIFSIGNALED(st)) snprintf(b[how], sizeof b[how], "signal %s", sigabbrev_np(WTERMSIG(st)) ? sigabbrev_np(WTERMSIG(st)) : "?");
+  else snprintf(b[how], sizeof b[how], "%s", WEXITSTATUS(st) == 0 ? "ran" : "failed");
+  return b[how];
+}
+
+static int routes(char **envp) {
+  const long HIGH = 1L << 32;
+  int fd = memfd_create("clearseal-routes", 0);
+  if (fd < 0 || ftruncate(fd, 4096) != 0) { printf("{\"memfd\":\"%s\"}\n", err(errno)); return 0; }
+  struct flock l = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 0, .l_len = 1};
+  struct flock o = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 2, .l_len = 1, .l_pid = 0};
+  struct flock q = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 4, .l_len = 1};
+  struct flock g = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 0, .l_len = 0};
+  struct flock og = {.l_type = F_WRLCK, .l_whence = SEEK_SET, .l_start = 0, .l_len = 0, .l_pid = 0};
+  printf("{\"setlk\":\"%s\"", res(fcntl(fd, F_SETLK, &l)));
+  printf(",\"setlkw\":\"%s\"", res(fcntl(fd, F_SETLKW, &l)));
+  printf(",\"ofd_setlk\":\"%s\"", res(fcntl(fd, F_OFD_SETLK, &o)));
+  o.l_start = 6;
+  printf(",\"ofd_setlkw\":\"%s\"", res(fcntl(fd, F_OFD_SETLKW, &o)));
+  printf(",\"setlk_high\":\"%s\"", res(syscall(SYS_fcntl, fd, (long)F_SETLK | HIGH, &q)));
+  printf(",\"flock\":\"%s\"", res(flock(fd, LOCK_EX | LOCK_NB)));
+  printf(",\"getfl\":\"%s\"", res(fcntl(fd, F_GETFL)));
+  printf(",\"setfd\":\"%s\"", res(fcntl(fd, F_SETFD, FD_CLOEXEC)));
+  printf(",\"getlk\":\"%s\"", res(fcntl(fd, F_GETLK, &g)));
+  printf(",\"ofd_getlk\":\"%s\"", res(fcntl(fd, F_OFD_GETLK, &og)));
+  close(fd);
+  // A valid two-instruction classic filter (accept every packet) on an AF_UNIX datagram socket.
+  struct sock_filter code[] = {BPF_STMT(BPF_LD | BPF_W | BPF_LEN, 0), BPF_STMT(BPF_RET | BPF_K, 0xffff)};
+  struct sock_fprog prog = {.len = 2, .filter = code};
+  int s = socket(AF_UNIX, SOCK_DGRAM, 0);
+  printf(",\"socket_unix\":\"%s\"", res(s));
+  printf(",\"attach_filter\":\"%s\"", res(setsockopt(s, SOL_SOCKET, SO_ATTACH_FILTER, &prog, sizeof prog)));
+  setsockopt(s, SOL_SOCKET, SO_DETACH_FILTER, NULL, 0);
+  printf(",\"attach_filter_high_level\":\"%s\"", res(syscall(SYS_setsockopt, s, (long)SOL_SOCKET | HIGH, (long)SO_ATTACH_FILTER, &prog, (long)sizeof prog)));
+  setsockopt(s, SOL_SOCKET, SO_DETACH_FILTER, NULL, 0);
+  printf(",\"attach_filter_high_name\":\"%s\"", res(syscall(SYS_setsockopt, s, (long)SOL_SOCKET, (long)SO_ATTACH_FILTER | HIGH, &prog, (long)sizeof prog)));
+  setsockopt(s, SOL_SOCKET, SO_DETACH_FILTER, NULL, 0);
+  // A reuseport group's filter needs an unbound socket with SO_REUSEPORT: an inet one where the host gives it, else
+  // the AF_UNIX one, where the kernel compiles the filter and then refuses it (EINVAL), past any system-call filter.
+  int r = socket(AF_INET, SOCK_DGRAM, 0), one = 1;
+  if (r >= 0) setsockopt(r, SOL_SOCKET, SO_REUSEPORT, &one, sizeof one);
+  printf(",\"reuseport_on\":\"%s\"", r >= 0 ? "inet" : "unix");
+  printf(",\"reuseport_cbpf\":\"%s\"", res(setsockopt(r >= 0 ? r : s, SOL_SOCKET, SO_ATTACH_REUSEPORT_CBPF, &prog, sizeof prog)));
+  if (r >= 0) close(r);
+  // The eBPF forms take a program's descriptor, which only bpf(2) makes: -1 reaches the kernel's lookup (EBADF).
+  int bad = -1;
+  printf(",\"attach_bpf\":\"%s\"", res(setsockopt(s, SOL_SOCKET, SO_ATTACH_BPF, &bad, sizeof bad)));
+  printf(",\"reuseport_ebpf\":\"%s\"", res(setsockopt(s, SOL_SOCKET, SO_ATTACH_REUSEPORT_EBPF, &bad, sizeof bad)));
+  int big = 1 << 16;
+  printf(",\"sndbuf\":\"%s\"", res(setsockopt(s, SOL_SOCKET, SO_SNDBUF, &big, sizeof big)));
+  // The filter option's number at another level: not SOL_SOCKET's option, so not the filter's to deny.
+  printf(",\"attach_other_level\":\"%s\"", res(setsockopt(s, SOL_IP, SO_ATTACH_FILTER, &prog, sizeof prog)));
+  if (s >= 0) close(s);
+  int sv[2];
+  long p = socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
+  printf(",\"pair_unix\":\"%s\"", res(p));
+  if (p == 0) { close(sv[0]); close(sv[1]); }
+  p = socketpair(AF_INET, SOCK_STREAM, 0, sv);
+  printf(",\"pair_inet\":\"%s\"", res(p));
+  if (p == 0) { close(sv[0]); close(sv[1]); }
+  p = syscall(SYS_socketpair, (long)AF_INET | HIGH, (long)SOCK_STREAM, 0L, sv);
+  printf(",\"pair_inet_high\":\"%s\"", res(p));
+  if (p == 0) { close(sv[0]); close(sv[1]); }
+  long n = socket(AF_INET, SOCK_DGRAM, 0);
+  printf(",\"socket_inet\":\"%s\"", res(n));
+  if (n >= 0) close((int)n);
+  n = syscall(SYS_socket, (long)AF_INET | HIGH, (long)SOCK_DGRAM, 0L);
+  printf(",\"socket_inet_high\":\"%s\"", res(n));
+  if (n >= 0) close((int)n);
+  printf(",\"x32\":\"%s\"", entry(1));
+  printf(",\"i386\":\"%s\"", entry(0));
+  int env = 0;
+  for (char **e = envp; *e; e++) env++;
+  char line[256];
+  long filters = -1;
+  FILE *st = fopen("/proc/self/status", "r");
+  while (st && fgets(line, sizeof line, st)) if (!strncmp(line, "Seccomp_filters:", 16)) filters = strtol(line + 16, NULL, 10);
+  if (st) fclose(st);
+  printf(",\"seccomp_filters\":%ld,\"env\":%d}\n", filters, env);
+  return 0;
+}
+
 static int mq(const char *name, int create) {
   if (!create) return mq_unlink(name) == 0 ? 0 : 1;
   struct mq_attr a;
@@ -383,7 +492,7 @@ static int mq(const char *name, int create) {
   return 0;
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char **argv, char **envp) {
   if (argc < 2) return 2;
   const char *op = argv[1];
   // The set-uid root copy answers its euid and nothing else: no op that takes a path or a port runs as root.
@@ -425,6 +534,12 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "ofdlocks") && argc == 5) return ofdlocks(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10));
   if (!strcmp(op, "sockbuf") && argc == 5) return in_procs(atoi(argv[3]), sockbuf_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "seccomp") && argc == 3) return seccomp_n(atoi(argv[2]));
+  if (!strcmp(op, "routes") && argc == 2) return routes(envp);
+  if (!strcmp(op, "nnp") && argc >= 3) {
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return 3;
+    execv(argv[2], &argv[2]);
+    return 4;
+  }
   if (!strcmp(op, "euid")) { printf("{\"euid\":%d}\n", (int)geteuid()); return 0; }
   if (!strcmp(op, "crash")) {
     struct rlimit l = {RLIM_INFINITY, RLIM_INFINITY};

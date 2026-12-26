@@ -3,6 +3,7 @@
 // The kernel's side, the cage itself, is cage-real.test.ts, which runs only where the CI job installed the units.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -11,13 +12,13 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeFilters, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
 const ROOT_DIR = { isDirectory: true, uid: 0, mode: 0o40755 };
 const OWN_SOCKET: SocketFacts = { socket: { isSocket: true, uid: NODE_UID, mode: 0o140600 }, dir: ROOT_DIR };
-const CAGED: ReadBack = { namespaces: { net: "own", mnt: "own", pid: "own", user: "own", ipc: "own", uts: "own", cgroup: "own" }, noNewPrivs: "1", seccomp: "2", capBnd: "0000000000000000", uid: 61234 };
+const CAGED: ReadBack = { namespaces: { net: "own", mnt: "own", pid: "own", user: "own", ipc: "own", uts: "own", cgroup: "own" }, noNewPrivs: "1", seccomp: "2", seccompFilters: String(SECCOMP_FILTERS_SYSTEMD + 1), capBnd: "0000000000000000", uid: 61234 };
 const SHIPPED = "[Service]\nExecStart=/fixed\n";
 const unit = (over: Partial<UnitFacts> = {}): UnitFacts => ({ name: "clearseal-cage.service", installedText: SHIPPED, shippedText: SHIPPED, fragmentPath: "/etc/systemd/system/clearseal-cage.service", dropInPaths: "", loadState: "loaded", needDaemonReload: "no", ...over });
 const DROP_IN = "[Socket]\nSocketUser=node\n";
@@ -38,7 +39,7 @@ const PINNED: Record<string, string[]> = {
   "clearseal-cage@.service": [
     "[Unit] Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)",
     "[Unit] CollectMode=inactive-or-failed",
-    "[Service] ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
+    "[Service] ExecStart=/usr/local/libexec/clearseal-cage/launcher /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts",
     "[Service] StandardInput=socket",
     "[Service] StandardOutput=socket",
     "[Service] StandardError=null",
@@ -345,6 +346,27 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
   void it("CAGE-13: a host that is not x86-64 is refused by name", () => {
     assert.deepEqual(judgeArch("x64"), []);
     for (const a of ["arm64", "ia32", "riscv64", "s390x", "ppc64", ""]) assert.match(judgeArch(a).join(), new RegExp(`architecture is "${a}", not x86-64`));
+  });
+
+  void it("CAGE-20: a launcher that is absent, or whose digest is not the one its install recorded beside it, is refused", () => {
+    const sha = (t: string): string => createHash("sha256").update(t).digest("hex");
+    const built = sha("the launcher as built");
+    assert.deepEqual(judgeLauncher(built, `${built}\n`), [], "the digest the install recorded, with its line end");
+    assert.deepEqual(judgeLauncher(built, built), [], "and without one");
+    for (const [installed, recorded] of [[sha("another launcher"), `${built}\n`], ["", `${built}\n`], ["", ""], [built, ""], [built, "absent"], [built, `${built}\n\n`], [built, ` ${built}`], [built, built.toUpperCase()], [built, `${built}  launcher\n`], [built.slice(0, 63), `${built.slice(0, 63)}\n`]] as const) {
+      assert.match(judgeLauncher(installed, recorded).join(), new RegExp(`the installed launcher ${LAUNCHER.replace(/[/.]/g, "\\$&")} is absent, or its digest is not the one its install recorded`), JSON.stringify([installed.slice(0, 8), recorded.slice(0, 80)]));
+    }
+  });
+
+  void it("CAGE-21: a run that shows fewer seccomp filters than systemd's and the launcher's, or no well-formed count, is refused without echoing it", () => {
+    const min = SECCOMP_FILTERS_SYSTEMD + 1;
+    assert.deepEqual(judgeFilters(String(min)), []);
+    assert.deepEqual(judgeFilters(String(min + 3)), [], "more filters (the program's own) still show the launcher's");
+    for (const n of [0, 1, SECCOMP_FILTERS_SYSTEMD]) assert.match(judgeFilters(String(n)).join(), new RegExp(`the run had ${String(n)} seccomp filters, not the ${String(min)} or more the launcher's makes`), String(n));
+    const hostile = "9".repeat(5000);
+    for (const bad of [undefined, null, min, "unreadable", "", "-1", "1.5", " 9", "9\n", "1000", hostile, `${String(min)}x`]) {
+      assert.deepEqual(judgeFilters(bad), ["the run's read-back has no well-formed seccomp filter count"], JSON.stringify(bad)?.slice(0, 40));
+    }
   });
 
   void it("CAGE-10: an installed interpreter that is absent or not the running node's bytes is refused", () => {

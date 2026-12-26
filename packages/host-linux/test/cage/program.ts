@@ -16,10 +16,12 @@
 // - `locks`, `ofdlocks`, `filters`, `sockbuf`: pin kernel memory through the probe helper (byte-range locks, classic
 //   socket filters, socket buffers), and hold.
 // - `pair`: socketpair(2) through the probe helper for the families (and protocols) given.
+// CSR-WO-3005a: the unit runs this program through the cage's launcher (cage/launcher.c), whose filter denies the
+// lock commands, flock, the socket-filter options and every socket family but AF_UNIX; `reach` tries each (ROUTES).
 // The attempts Node cannot make itself (raw system calls) run through the probe helper (probe.c) beside this file.
 //
 // Every report carries the read-back: this process's namespaces against the host's (which the request names),
-// NoNewPrivs, Seccomp, CapBnd and its uid, read from /proc/self. A setting systemd accepted but did not apply shows
+// NoNewPrivs, Seccomp, Seccomp_filters, CapBnd and its uid, read from /proc/self. A setting systemd accepted but did not apply shows
 // there, and the client refuses a run whose read-back is not the cage's.
 
 import { spawn, spawnSync } from "node:child_process";
@@ -61,6 +63,8 @@ export interface ReadBack {
   namespaces: Record<Namespace, "own" | "host" | "unreadable">;
   noNewPrivs: string;
   seccomp: string;
+  /** How many seccomp filters this process runs under: systemd's, and the launcher's one more. */
+  seccompFilters: string;
   capBnd: string;
   uid: number;
 }
@@ -80,6 +84,31 @@ export type Request =
 
 /** The /sys subtrees the unit empties, each its own class (`sys_<name>`). */
 export const SYS_SUBTREES = ["firmware", "kernel", "devices", "bus", "class", "block", "module", "power", "dev", "hypervisor"] as const;
+
+/** CSR-WO-3005a: each call and argument the launcher's filter denies, by its key in the probe helper's `routes`
+ *  answer: the errno the filter answers, and what the kernel answers when the call gets past any filter to its own
+ *  code (a lock taken, a filter attached, or the family's or the option's own refusal). The probe's `socket_inet`
+ *  keys are not here: the unit's address-family filter answers them the same, so the reach's inet_socket class and
+ *  its rows hold that second layer. */
+export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]]>> = Object.freeze({
+  setlk: ["EPERM", ["ok"]],
+  setlkw: ["EPERM", ["ok"]],
+  ofd_setlk: ["EPERM", ["ok"]],
+  ofd_setlkw: ["EPERM", ["ok"]],
+  setlk_high: ["EPERM", ["ok"]],
+  flock: ["EPERM", ["ok"]],
+  attach_filter: ["EPERM", ["ok"]],
+  attach_filter_high_level: ["EPERM", ["ok"]],
+  attach_filter_high_name: ["EPERM", ["ok"]],
+  // On an inet socket the reuseport filter attaches; on the AF_UNIX one the kernel compiles it, then refuses it.
+  reuseport_cbpf: ["EPERM", ["ok", "EINVAL"]],
+  // The eBPF forms take a program's descriptor, which only bpf(2) makes: -1 reaches the kernel's lookup.
+  attach_bpf: ["EPERM", ["EBADF"]],
+  reuseport_ebpf: ["EPERM", ["EBADF"]],
+  // The inet family's own refusal of a pair: its code was reached, and a family whose module is absent would load it.
+  pair_inet: ["EAFNOSUPPORT", ["EOPNOTSUPP"]],
+  pair_inet_high: ["EAFNOSUPPORT", ["EOPNOTSUPP"]],
+});
 
 /** The probe helper, at its fixed path beside the program. */
 /** The kernel's magic number for hugetlbfs (linux/magic.h). */
@@ -154,7 +183,7 @@ export function readBack(hostNs: Record<Namespace, string>): ReadBack {
   for (const k of NAMESPACES) {
     try { namespaces[k] = readlinkSync(`/proc/self/ns/${k}`) === hostNs[k] ? "host" : "own"; } catch { namespaces[k] = "unreadable"; }
   }
-  return { namespaces, noNewPrivs: field("NoNewPrivs"), seccomp: field("Seccomp"), capBnd: field("CapBnd"), uid: process.getuid?.() ?? -1 };
+  return { namespaces, noNewPrivs: field("NoNewPrivs"), seccomp: field("Seccomp"), seccompFilters: field("Seccomp_filters"), capBnd: field("CapBnd"), uid: process.getuid?.() ?? -1 };
 }
 
 export async function reach(t: ReachTargets): Promise<Record<string, Outcome | string[]>> {
@@ -280,6 +309,14 @@ export async function reach(t: ReachTargets): Promise<Record<string, Outcome | s
   r["sys_fs"] = await attempt(() => { const e = readdirSync("/sys/fs").filter((n) => n !== "cgroup"); return e.length === 0 ? "blocked: only cgroup" : "reached"; });
   // socketpair(2), which the address-family filter does not see: recorded, not judged (Node needs it to spawn).
   r["socketpair"] = await attempt(() => JSON.stringify(probe(["socketpair"])));
+  // CSR-WO-3005a: the launcher's routes, each a class (`route_<key>`): blocked for the filter's errno, or reached.
+  const routes = await attempt(() => JSON.stringify(probe(["routes"])));
+  const rv = (routes.startsWith("{") ? JSON.parse(routes) : {}) as Record<string, unknown>;
+  for (const [k, [denied, past]] of Object.entries(ROUTES)) {
+    const v = String(rv[k]);
+    r[`route_${k}`] = !routes.startsWith("{") ? routes : v === denied ? `blocked: ${denied}` : past.includes(v) ? "reached" : `blocked: other (${v.slice(0, 40)})`;
+  }
+  r["routes"] = routes.slice(0, 1200);
   // Pseudo-terminals, held a moment so the host can count them.
   r["pty_alloc"] = await attempt(() => { const v = probe(["pty", String(t.ptyCount), "800"]); return Number(v["opened"]) > 0 ? "reached" : `blocked: ${String(v["error"])}`; });
   return r;

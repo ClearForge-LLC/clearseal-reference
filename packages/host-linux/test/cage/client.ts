@@ -16,8 +16,8 @@
 //   capabilities, a uid not the node's), each field matched to a strict pattern before any is judged;
 // - CAGE-7 judgeControllers: the host enforces the unit's limits (the memory, pids and cpu controllers);
 // - CAGE-8 judgeSocketUnit: the socket on the path is clearseal-cage.socket's, active, listening, one run a connection;
-// - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, env, the interpreter, the program
-//   and systemctl is root's, and no directory on the way is writable by others;
+// - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, the launcher and its recorded
+//   digest, the interpreter, the program and systemctl is root's, and no directory on the way is writable by others;
 // - CAGE-10 judgeInterpreter: the installed interpreter is byte for byte the executable running this client (its
 //   /proc/self/exe, the file the kernel runs, not a path name);
 // - CAGE-11 judgeSkeleton: the run's root (the unit's RootDirectory) holds only empty directories only root writes;
@@ -33,7 +33,9 @@
 //   every run as it);
 // - CAGE-17 judgeCiOnly: the host has no set-uid copy of the CI job's probe helper (the job's other units, the open and
 //   minus ones, are not checked: the job keeps them installed while every test runs);
-// - CAGE-19 judgeTipc: the host has no TIPC protocol module loaded (a run's socketpair(2) would get TIPC sockets).
+// - CAGE-19 judgeTipc: the host has no TIPC protocol module loaded (a run's socketpair(2) would get TIPC sockets);
+// - CAGE-20 judgeLauncher (CSR-WO-3005a): the installed launcher's SHA-256 is the digest its install recorded beside it;
+// - CAGE-21 judgeFilters (CSR-WO-3005a): the run's read-back shows the launcher's filter, one more than systemd makes.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -59,6 +61,13 @@ export const PROGRAM = Object.freeze({ shipped: fileURLToPath(new URL("./program
 /** The most a run may send back, and how long it may take. The unit's RuntimeMaxSec is 10 s. */
 export const CAP_BYTES = 1 << 20;
 export const TIMEOUT_MS = 15_000;
+
+/** CSR-WO-3005a: the unit's ExecStart, in front of the interpreter, and the digest its install recorded beside it. */
+export const LAUNCHER = "/usr/local/libexec/clearseal-cage/launcher";
+export const LAUNCHER_DIGEST = `${LAUNCHER}.sha256`;
+/** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher (measured on CI's
+ *  runner: the launcher-deleted row). A run under the launcher has one more. */
+export const SECCOMP_FILTERS_SYSTEMD = 8;
 
 /** The longest a refusal's message may be. */
 export const REFUSAL_MAX = 4096;
@@ -354,6 +363,22 @@ export function exchange(socketPath: string, line: string, limits: { capBytes: n
   });
 }
 
+/** CAGE-20: the installed launcher's SHA-256 (empty when it cannot be read) is the digest the install recorded beside
+ *  it (the file's text, one lower-case hex digest and an optional line end). */
+export function judgeLauncher(installed: string, recorded: string): string[] {
+  const want = /^([0-9a-f]{64})\n?$/.exec(recorded)?.[1];
+  return installed !== "" && want !== undefined && installed === want ? [] : [`the installed launcher ${LAUNCHER} is absent, or its digest is not the one its install recorded in ${LAUNCHER_DIGEST}`];
+}
+
+/** CAGE-21: the run's own count of seccomp filters (its read-back's Seccomp_filters) is at least systemd's and the
+ *  launcher's one: fewer means the unit ran the program without the launcher, or the launcher installed nothing. A
+ *  value that does not match its strict pattern is never echoed. */
+export function judgeFilters(seccompFilters: unknown): string[] {
+  if (typeof seccompFilters !== "string" || !/^\d{1,3}$/.test(seccompFilters)) return ["the run's read-back has no well-formed seccomp filter count"];
+  const min = SECCOMP_FILTERS_SYSTEMD + 1;
+  return Number(seccompFilters) >= min ? [] : [`the run had ${seccompFilters} seccomp filters, not the ${String(min)} or more the launcher's makes (systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} and its one)`];
+}
+
 /** The host's namespaces, which the run compares its own to. */
 export function hostNamespaces(): Record<Namespace, string> {
   const ns = {} as Record<Namespace, string>;
@@ -444,18 +469,19 @@ function checkHost(): void {
     const s = show(u.name.replace("@.service", "@preflight.service"));
     return { name: u.name, installedText: readOr(u.installed), shippedText: readFileSync(u.shipped, "utf8"), fragmentPath: s["FragmentPath"] ?? "", dropInPaths: s["DropInPaths"] ?? "", loadState: s["LoadState"] ?? "", needDaemonReload: s["NeedDaemonReload"] ?? "" };
   });
-  const files = ["/usr/local/libexec/clearseal-cage", "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
+  const files = ["/usr/local/libexec/clearseal-cage", LAUNCHER, LAUNCHER_DIGEST, "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
     const st = lstatOr(path);
     return st === "absent" ? { path, isLink: true, uid: -1, mode: 0o777 } : { path, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode };
   });
   problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
   const NODE = "/usr/local/libexec/clearseal-cage/node";
-  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
+  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, LAUNCHER, LAUNCHER_DIGEST, NODE, PROGRAM.installed, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
   problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
   // An absent root is refused by the walk above.
   problems.push(...judgeSkeleton(skeleton(ROOT_SKELETON)));
   const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
   problems.push(...judgeInterpreter(digest(NODE), digest("/proc/self/exe")));
+  problems.push(...judgeLauncher(digest(LAUNCHER), readOr(LAUNCHER_DIGEST)));
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
@@ -471,7 +497,7 @@ function checkHost(): void {
 export async function runCaged(request: Request): Promise<{ readBack: ReadBack; report: Record<string, unknown> }> {
   preflight();
   const result = readFrame(await exchange(CAGE_SOCKET, JSON.stringify(request)));
-  const wrong = judgeReadBack(result.readBack, process.getuid?.() ?? -1);
+  const wrong = [...judgeReadBack(result.readBack, process.getuid?.() ?? -1), ...judgeFilters(result.readBack.seccompFilters)];
   if (wrong.length > 0) throw new CageRefusal(`the run was not caged: ${wrong.join("; ")}`);
   return result;
 }

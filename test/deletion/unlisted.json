@@ -44,6 +44,10 @@
     "reason": "CSR-WO-3002 part B, the per-process cage on a real service manager: its cases run only in the CI cage job, which installs the shipped units as root on its runner (CLEARSEAL_CAGE=1, required there by CLEARSEAL_MUST_RUN), and are skipped in the deletion copy, so no row can name them; the client's controls CAGE-1 to CAGE-6 have rows naming packages/host-linux/test/cage.test.ts, and the units' directives are held by this file's red-proof with the cage off"
   },
   {
+    "path": "packages/host-linux/test/launcher.test.ts",
+    "reason": "CSR-WO-3005a, the cage's launcher without a service manager: the launcher is C (packages/host-linux/cage/launcher.c), which the test compiles, not TypeScript a stub could delete; each denial it proves is red-proofed in the file itself, against the same probe without the launcher in front. The client's checks of the launcher, CAGE-20 and CAGE-21, have rows naming packages/host-linux/test/cage.test.ts"
+  },
+  {
     "path": "packages/host-linux/test/hidepid-real.test.ts",
     "reason": "CNT-16 on a real /proc mounted hidepid=1: its case runs only in the CI test job's private namespace (CLEARSEAL_HIDEPID=1, required there by CLEARSEAL_MUST_RUN) and is skipped in the deletion copy, so no row can name it; CNT-16's rows name packages/core/test/containment/denied.test.ts"
   },
