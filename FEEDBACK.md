@@ -4,13 +4,15 @@ Branch `wo/CSR-WO-3005a` (PR #174), from `main` at `0468492`. `main`'s FEEDBACK 
 it stays in `0468492`. Every commit's author and committer is the project bot's noreply address. Nothing in the core
 or the edition changed, no served tool uses the cage, and nothing else of `-3005` is built.
 
-**Decision-needed: yes, three items, and one closed** (§3). Fix round R1 is §5.
+**Decision-needed: yes, four items, and one closed** (§3, §6). Fix round R1 is §5; fix round R2 is §6.
 - The filter denies more than the work order's table: it also denies a program's own seccomp filters, a route of the
   table's second row that the table did not list (§3.1). The external review's view: keep.
 - CAGE-21's baseline depends on systemd's release (§3.2). Since R1, CAGE-21 also requires the run's own lock attempt
   refused with the launcher's EPERM, and keeps the count as a lower bound beside it.
 - Closed in R1: module autoload through the bridging and VLAN socket ioctls (§3.3).
 - New in R1: two host-wide calls outside the filter's classes stay allowed (§3.4).
+- New in R2: two residuals for the operator to accept as stated limits, each measured and sized (§6.2): ordinary
+  signals counted against the host root user, and the mapping tree's uncharged nodes.
 
 ## 0. Where it was measured
 
@@ -357,8 +359,78 @@ updates.** It traced all 61 instructions, and each jump lands where its comment 
   - the three descriptions of the lock check (client, program, README), one for each reader's entry point.
 
 
-## 6. Gates
+## 6. Fix round R2
 
+From R1's parked head `3e4310e`. R2's measurements are from run 51920480049 at `c9ce88c`, on §0's runner (its
+`fs.inotify.max_user_instances` 1280, the root user's pending-signal limit 58,121). That run failed two checks, both
+fixed after it: the reviewed list still held the two signal calls R2 denies, and the inotify shape's processes were
+capped at 16 (896 instances, under the runner's 1280). The parked head's run is in the PR's description. The filter
+went from 61 to 74 instructions; the unit gained three lines.
+
+| Id | What changed | Measured (run 51920480049) | Row or test |
+|---|---|---|---|
+| R2-1 | The host root user's per-user budgets. systemd makes the run's user namespace while root, so root owns it, and the kernel counts each per-user counter at every level of the chain. `inotify_init`, `inotify_init1` denied; the unit's `LimitSIGPENDING=64`, `LimitMSGQUEUE=0`, `LimitMEMLOCK=0` | the owner: `NS_GET_OWNER_UID` gives 0. Real-time signals without the line: 58,064 queued, and a root `sigqueue` outside got EAGAIN; shipped, at most 64 and root's call succeeded. Message queues without the line: 9, then EMFILE, and a root `mq_open` got EMFILE; shipped, none and root's succeeded. Inotify: the parked head's run (24 processes of 56). Every counter, tried once shipped: the eight namespace types by `unshare`, a user namespace by `clone` (EPERM) and `clone3` (ENOSYS), `setns` (EPERM), `fanotify_init`, `inotify_init1`, `mlock`, `SHM_LOCK` (EPERM), `mq_open` (EMFILE), signals and timers at most 64 | `inotify`, `sigpending`, `mqueue` shapes, each with root's own call outside; the owner and counters tests; rows `sigpending-limit`, `msgqueue-limit`, `memlock-limit` |
+| R2-1 | `rt_sigqueueinfo`, `rt_tgsigqueueinfo` denied, each number asserted: queued to itself with kill's code, an ordinary signal passes the pending-signal limit and is still counted against root, once in each thread. The shapes queue real-time signals by `tgkill` | 60 processes holding every ordinary signal: root's queued count rose 3,136 without the launcher, 1,599 shipped. A thread-aimed `pidfd_send_signal` gets tkill's code, so the limit counts it: measured on the build host's 7.0 kernel, the count stayed at the limit | the ordinary-signal shape (at most `SIGNALS_PER_RUN`, and the launcherless run more than 1.5 times it); hermetic route keys |
+| R2-1 | CAGE-23: the client refuses a host whose root pending-signal limit (PID 1's soft limit) is under `MaxConnections` runs of `SIGNALS_PER_RUN`, twice over, or cannot be read | | `fixture-cage-signal-budget-judged` |
+| R2-2 | `listen`; `fcntl` `F_SETOWN`, `F_SETOWN_EX`, `F_SETSIG`, `F_NOTIFY`; `ioctl` `FIOSETOWN`, `SIOCSPGRP`, `FIOASYNC` denied. An owner record is an uncharged allocation, kept through a mapping after the descriptor closes. `FIOASYNC`'s own allocation is charged: it is denied with its siblings so the owner commands are one set | uncharged, against the run's charge: 30 listeners filled to their backlog, 95.0 MB (0.367) without the launcher, 0 shipped; 400,000 owned, mapped, closed opens, 38.6 MB (0.230) without, 17.0 MB (0.104) shipped, the mappings' own residual | `unixq`, `owners` shapes; hermetic route keys |
+| R2-2 | the residual: mapping splits | 16 processes of 50,000 splits: 31.7 MB uncharged, 0.163 of the charge. The job asserts at most 0.25 | `splits` shape |
+| R2-3 | CAGE-22: the client refuses `vm.overcommit_memory` 2, or a setting it cannot read | | `fixture-cage-overcommit-judged` |
+| R2-4 | the install records `launcher.c`'s digest (`launcher.c.sha256`); CAGE-20 compares it with the shipped source's | the cage job installs and reads it | `fixture-cage-launcher-source-judged` |
+| R2-5 | `__NR_setxattrat` falls back to 463 where the C library's headers lack it | a build with the name undefined gives the same filter | hermetic test |
+| R2-6 | the module-call gate also requires `GITHUB_ACTIONS=true` (the check passes it through) | the Linux test job ran the module test, as it must | the job's must-run list |
+| R2-7 | the README says the ACL shapes show only the count and EPERM. A hermetic case calls exactly `0x40000000`, the lowest x32 number | | hermetic test |
+| — | `ioctl` `FS_IOC_ADD_ENCRYPTION_KEY` denied, asserted: a key an unprivileged caller may add on a file system with the feature stays on the host's super block after the run | not measured (host-dependent). Its call is in the CI-only caged set, since file-system code may ask for a module | caged-only hermetic key |
+
+### 6.1 Checks
+
+- **Filter.** An emulator run against an independent statement of the 74-instruction filter: 491,140 calls, 0
+  mismatches. Each of R2's 15 guards mutated once:
+  - in the emulator, 14 killed; the `setxattrat` fallback survives there, since the build host's headers define the name;
+  - hermetically (`launcher.test.ts`, the module gate off), 14 killed; `FS_IOC_ADD_ENCRYPTION_KEY` survives there,
+    as designed: its call runs on CI's runners only, and the emulator kills it.
+  - The build host's module list was the same before and after: no test reached the module loader.
+- **Judges.** CAGE-20's source digest, CAGE-22 and CAGE-23, each a pure function with hermetic cases and a deletion
+  row. Every cage row is red by assertion (29 of 29), and the coverage gate passes.
+- **Node under the launcher** (traced on the build host): no call R2 denies, but SQLite's `F_SETLK`, answered EPERM as before.
+- **Reviewed list.** The calls the unit allows, less every deny: 373 (R1's 378, less `inotify_init`, `inotify_init1`,
+  `listen`, `rt_sigqueueinfo`, `rt_tgsigqueueinfo`).
+
+### 6.2 Residuals, for the operator to accept as stated limits
+
+- **Ordinary signals.** A run holds at most 28 per process, 2 per thread (the kernel's own `SIGPIPE` and `SIGXFSZ`),
+  and the 64 its limit allows: under `TasksMax=64`, 1,984 (`SIGNALS_PER_RUN`), against 1,599 measured. CAGE-23
+  requires the host root user's limit to hold four runs of that, twice over (15,872). `TasksMax` stays.
+- **Mapping splits.** The kernel does not charge a mapping tree's nodes to the run: at most 0.25 of its charge,
+  asserted (0.163 measured). The README's sizing rule: memory beyond `MaxConnections` × `MemoryMax` by that ratio.
+
+### 6.3 Adversarial pass, change review and reduction pass (R2)
+
+**Adversarial pass** (a fresh subagent, as the hostile program, reading the kernel's source at v7.0), and a change
+review (a fresh read-only reviewer) of R2's first part. Both traced every jump.
+- **Rated High on small hosts, and stopped the round:** ordinary signals pass the pending-signal limit and are
+  counted against the host root user. Built as ruled: the two calls denied, the residual measured and stated, and
+  CAGE-23 (above).
+- **Fixed:** `F_NOTIFY` (the same owner record); `FS_IOC_ADD_ENCRYPTION_KEY`; `FIOASYNC`'s comment, which said its
+  allocation was uncharged; the counters and the real-time shape now also hold ordinary signals; the counters try
+  `clone`, `clone3` and `setns` as well as `unshare`.
+- **Checked and closed by the kernel's code:** a thread-aimed `pidfd_send_signal`, which takes tkill's code and so
+  is counted against the limit (measured).
+
+**Reduction pass (diff): −2 net · 3 duplicates removed · 1 dead paths removed · 2 protected kept · 4 findings below**
+(a fresh subagent's read of R2's diff, applied and checked: the hermetic files, the rows, the full check)
+- Removed: the probe's second reader of its own status; the table of root's answers once its budget is free, now
+  derived from the call; the refusal's restatement of `SIGNAL_MARGIN`; a dead condition in CAGE-20's source judge.
+- Declined, as findings:
+  - one message-queue call for root instead of two: nine default queues leave root room for the smaller queue, so
+    the shape would stop proving the budget;
+  - merging the request types that share a shape: the type checker then fails to narrow them, as R1 measured;
+  - one table of the program's ops, which follows from the merge above;
+  - CAGE-23's test reading `MaxConnections` through the client's parser: its own reading is the independent statement.
+
+## 7. Gates
+
+- R2: `node scripts/check.mjs`, 25 steps, each exited 0, at the parked head's tree; the leak gate clean on `--tree`
+  and `--history`; every cage deletion row red by assertion (29 of 29, with R2's three), at that tree.
 - R1: `node scripts/check.mjs`, 25 steps, each exited 0, at this commit's tree; the leak gate clean on `--tree` and
   `--history`; every `fixture-cage` deletion row red by assertion (26 of 26, with R1's two), at this commit's tree.
 - `node scripts/check.mjs`: 25 steps, each exited 0, at `b268c20`'s tree. The leak gate is clean on `--tree` and

@@ -574,9 +574,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     };
     const shipped = "/run/clearseal-cage.sock";
     const launcherless = minus("launcher");
-    /** The host's inotify budget per user (fs.inotify.max_user_instances), and the processes of 56 instances that take it. */
+    /** The host's inotify budget per user (fs.inotify.max_user_instances), and the processes of 56 instances that take
+     *  it (the runner's is 1280: 24 processes). The run's TasksMax of 64 holds 60 beside Node's own threads; a host whose
+     *  budget needs more fails the shape by name below, since the run could not take it. */
     const MAX_USER_INSTANCES = ((): number => { try { return Number(readFileSync("/proc/sys/fs/inotify/max_user_instances", "utf8")); } catch { return 128; } })();
-    const INOTIFY_PROCS = Math.min(16, Math.ceil(MAX_USER_INSTANCES / 56) + 1);
+    const INOTIFY_PROCS = Math.ceil(MAX_USER_INSTANCES / 56) + 1;
     /** The probe helper's JSON lines in a run's report, each parsed (a report that is not one gives none). */
     const lines = (report: unknown): Record<string, unknown>[] => {
       const ls = (report as { lines?: unknown } | null)?.lines;
@@ -635,13 +637,13 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       if (r !== undefined) return spawnSync("/usr/bin/sudo", ["-n", ...r], { encoding: "utf8", timeout: 5000 }).stdout.trim();
       return spawnSync(PROBE, kind === "aio" ? ["aio-one"] : ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
     };
-    /** What the host root user's call answers while a run holds the budget, and once it is free again. */
+    /** What the host root user's call answers while a run holds the budget (once it is free again, "ok"). */
     const ROOT_REFUSED: Record<string, string> = { inotify: '{"inotify":"EMFILE"}', sigqueue: '{"sigqueue":"EAGAIN"}', mq: '{"mq":"EMFILE"}' };
-    const ROOT_ANSWERED: Record<string, string> = { inotify: '{"inotify":"ok"}', sigqueue: '{"sigqueue":"ok"}', mq: '{"mq":"ok"}' };
 
     void it("each route to kernel memory or a host-wide budget: through the unit without the launcher each takes its cost, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
       t.diagnostic(`the runner's vm.max_map_count is ${readFileSync("/proc/sys/vm/max_map_count", "utf8").trim()}, fs.aio-max-nr ${readFileSync("/proc/sys/fs/aio-max-nr", "utf8").trim()}, fs.inotify.max_user_instances ${String(MAX_USER_INSTANCES)} (so ${String(INOTIFY_PROCS)} processes), this process's limits: ${readFileSync("/proc/self/limits", "utf8").split("\n").filter((l) => /pending signals|msgqueue|locked memory/.test(l)).join("; ").replace(/\s+/g, " ")}`);
       const missed: string[] = [];
+      assert.ok(INOTIFY_PROCS <= 60, `the runner's fs.inotify.max_user_instances (${String(MAX_USER_INSTANCES)}) needs ${String(INOTIFY_PROCS)} processes of 56 to take, over the 60 a run holds: the inotify shape cannot measure root's budget here`);
       for (const shape of SHAPES) {
         const held: Record<string, string> = {};
         /** The runs at once, and the outside filter tried while they hold. */
@@ -663,7 +665,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         }
         if ("outside" in shape && shape.outside !== "aio") {
           // The host root user's budget: refused to root while the run without the fix holds it, answered shipped.
-          if (held["after"] !== ROOT_ANSWERED[shape.outside]) missed.push(`${shape.route}: through the shipped unit the host root user's own call was refused: ${String(held["after"])}`);
+          if (held["after"] !== `{"${shape.outside}":"ok"}`) missed.push(`${shape.route}: through the shipped unit the host root user's own call was refused: ${String(held["after"])}`);
           if (held["before"] !== ROOT_REFUSED[shape.outside]) missed.push(`${shape.route}: without the fix the host root user's own call was not refused (${String(held["before"])}), so the run did not take root's budget`);
         } else if ("outside" in shape) {
           // The host's AIO budget: taken whole without the launcher, so a context outside the runs is refused then.
@@ -748,7 +750,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     /** Fix round R2: kernel memory a run holds beyond its charge through calls it may still make (mapping splits, the
      *  residual) and through the calls R2 denies (listen, F_SETOWN). Uncharged is the host's SUnreclaim rise less the
      *  unreclaimable slab charged to the runs; the ratio is that against everything the runs were charged. */
-    const RESIDUAL_RATIO = 0.5;
+    // CI's runner measured 0.163 for mapping splits (fix round R2); the README states the ratio and sizes the host by it.
+    const RESIDUAL_RATIO = 0.25;
     const RESIDUAL = [
       // Sixteen processes, each one mapping split into 50,000 by unmapping every second page: the mapping tree's nodes.
       { route: "mapping splits", key: "splits", req: { op: "splits", n: 50_000, procs: 16, holdMs: 3000 }, denied: false },

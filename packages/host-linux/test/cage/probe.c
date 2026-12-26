@@ -940,16 +940,20 @@ static void inotify_body(int k, long n, long unused, long ms) {
   sleep_ms(ms);
 }
 
-// This process's own count of queued signals (SigQ in its status: the count for its user, which in the cage is the
-// run's), or -1.
-static long sigq(void) {
+// A field of this process's status, read in the base given, or -1.
+static long long status_field(const char *name, int base) {
   char l[256];
-  long n = -1;
+  long long n = -1;
+  size_t k = strlen(name);
   FILE *f = fopen("/proc/self/status", "r");
-  while (f && fgets(l, sizeof l, f)) if (!strncmp(l, "SigQ:", 5)) n = strtol(l + 5, NULL, 10);
+  while (f && fgets(l, sizeof l, f)) if (!strncmp(l, name, k) && l[k] == ':') n = (long long)strtoull(l + k + 1, NULL, base);
   if (f) fclose(f);
   return n;
 }
+
+// This process's own count of queued signals (SigQ in its status: the count for its user, which in the cage is the
+// run's), or -1.
+static long sigq(void) { return (long)status_field("SigQ", 10); }
 
 // Every ordinary signal (1 to 31) this process may hold, all blocked: each sent to the process by kill(2),
 // which the kernel queues past the pending-signal limit and still counts; each to this thread by
@@ -987,12 +991,7 @@ static long ordinary(void) {
   setrlimit(RLIMIT_FSIZE, &was);
   if (f >= 0) close(f);
   unlink(path);
-  long n = 0;
-  char l[256];
-  FILE *st = fopen("/proc/self/status", "r");
-  while (st && fgets(l, sizeof l, st)) if (!strncmp(l, "SigPnd:", 7) || !strncmp(l, "ShdPnd:", 7)) n += __builtin_popcountll(strtoull(l + 7, NULL, 16));
-  if (st) fclose(st);
-  return n;
+  return __builtin_popcountll((unsigned long long)status_field("SigPnd", 16)) + __builtin_popcountll((unsigned long long)status_field("ShdPnd", 16));
 }
 
 static void ordinary_body(int k, long unused, long unused2, long ms) {

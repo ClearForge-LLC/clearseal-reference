@@ -77,10 +77,13 @@ export const LAUNCHER_DIGEST = `${LAUNCHER}.sha256`;
 /** Fix round R2: the digest of the source the installed launcher was built from, recorded by its install, and the source shipped. */
 export const LAUNCHER_SOURCE_DIGEST = `${LAUNCHER}.c.sha256`;
 export const LAUNCHER_SOURCE = fileURLToPath(new URL("../../cage/launcher.c", import.meta.url));
-/** Fix round R2, CAGE-23: the most ordinary signals one run holds counted against the host root user, measured on
- *  CI's runner (the cage job's ordinary-signal shape, which asserts a run holds no more), and the margin over
- *  MaxConnections runs of that the host root user's pending-signal limit must leave. */
-export const SIGNALS_PER_RUN = 2112;
+/** Fix round R2, CAGE-23: the most queued signals one run holds counted against the host root user. The kernel queues
+ *  an ordinary signal with kill's code past the run's limit, one of each of 28 per process; the kernel's own SIGPIPE
+ *  and SIGXFSZ, one each per thread; and the 64 the run's limit allows. Under the unit's TasksMax of 64, at most
+ *  28 × 64 + 2 × 64 + 64. CI's runner measured 1599 for 60 processes (the cage job's ordinary-signal shape, which asserts
+ *  no run holds more than this). SIGNAL_MARGIN is the margin over MaxConnections runs of it that the host root user's
+ *  pending-signal limit must leave. */
+export const SIGNALS_PER_RUN = 28 * 64 + 2 * 64 + 64;
 export const SIGNAL_MARGIN = 2;
 /** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
  *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
@@ -540,7 +543,7 @@ export function judgeRun(readBack: ReadBack, nodeUid: number): string[] {
  *  line end) is the shipped launcher.c's SHA-256 (empty when it cannot be read). */
 export function judgeLauncherSource(recorded: string, shipped: string): string[] {
   const want = /^([0-9a-f]{64})\n?$/.exec(recorded)?.[1];
-  return shipped !== "" && want !== undefined && shipped === want ? [] : [`the installed launcher was not built from the shipped launcher.c: the source digest its install recorded in ${LAUNCHER_SOURCE_DIGEST} is absent or another source's`];
+  return want !== undefined && shipped === want ? [] : [`the installed launcher was not built from the shipped launcher.c: the source digest its install recorded in ${LAUNCHER_SOURCE_DIGEST} is absent or another source's`];
 }
 
 /** CAGE-22: vm.overcommit_memory, as /proc/sys/vm reads (readOr's "absent" when it cannot be read), is 0 or 1. Under 2
@@ -559,5 +562,5 @@ export function judgeSignalBudget(limits: string, socketUnit: string): string[] 
   const soft = /^Max pending signals\s+(\d+|unlimited)\s/m.exec(limits)?.[1];
   if (soft === undefined || !Number.isInteger(runs)) return ["the host root user's pending-signal limit, or the socket's MaxConnections, could not be read"];
   const need = runs * SIGNALS_PER_RUN * SIGNAL_MARGIN;
-  return soft === "unlimited" || Number(soft) >= need ? [] : [`the host root user's pending-signal limit is ${soft}, under the ${String(need)} that ${String(runs)} runs at once may hold (${String(SIGNALS_PER_RUN)} each, twice over)`];
+  return soft === "unlimited" || Number(soft) >= need ? [] : [`the host root user's pending-signal limit is ${soft}, under the ${String(need)} that ${String(runs)} runs at once may hold (${String(SIGNALS_PER_RUN)} each, ${String(SIGNAL_MARGIN)} times over)`];
 }

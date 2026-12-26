@@ -183,7 +183,9 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), it has a static account or group named
     `clearseal-cage`, it has the TIPC protocol module loaded, or it counts memory strictly (`vm.overcommit_memory` 2,
     CAGE-22: there a run's untouched shared mappings spend the host's commit budget while the run is charged almost
-    nothing, so other processes' allocations fail; an install for `-3001` needs 0 or 1);
+    nothing, so other processes' allocations fail; an install for `-3001` needs 0 or 1), or the host root user's
+    pending-signal limit (PID 1's) is under what `MaxConnections` runs may hold of the signals the kernel queues past
+    a run's own limit, twice over (CAGE-23, below; an install for `-3001` needs at least 15,872, or unlimited);
   - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
     the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
@@ -229,7 +231,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
   - **The launcher.** systemd filters a system call by its number only. The launcher, the unit's `ExecStart`, requires
-    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (70 instructions, no library), and runs the program
+    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (74 instructions, no library), and runs the program
     with an empty environment. It refuses and runs nothing otherwise. The filter kills any call that is not native
     x86-64 (i386 and x32). It returns an error for the calls below and leaves every other call to systemd's own
     filter, so it never widens what that filter denies. It reads each argument's low 32 bits, as the kernel does, so
@@ -252,6 +254,14 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     | Names of anonymous mappings | `prctl` `PR_SET_VMA` (EPERM) | 8 processes of 50,000 mappings, each named: slab +126 MB, more than the run was charged for the mappings | none named; slab +0 MB |
     | The host's shared native-AIO budget (`fs.aio-max-nr`, 65,536 on the runner) | `io_setup` (EPERM) | one run took all 65,536 events; an outside `io_setup(1)` got EAGAIN | none taken; the outside call succeeded |
     | Module autoload through socket ioctls | `ioctl` `SIOCGIFBR`, `SIOCSIFBR`, `SIOCBRADDBR`, `SIOCBRDELBR`, `SIOCBRADDIF`, `SIOCBRDELIF`, `SIOCGIFVLAN`, `SIOCSIFVLAN` (EPERM) | each loaded `bridge` or `8021q`, from a run with no capability | none loaded; the kernel asked for none |
+    | inotify instances, counted against the host root user's budget (below) | `inotify_init`, `inotify_init1` (EPERM) | 56 in each of as many processes as the host's `fs.inotify.max_user_instances` takes (1280 on the runner): a root `inotify_init` outside the run got EMFILE | none made; root's call succeeded |
+    | Queued real-time signals and timers, counted the same way | the unit's `LimitSIGPENDING=64` | 58,064 queued in one run, the whole of root's limit: a root `sigqueue` outside got EAGAIN | at most 64; root's call succeeded |
+    | Ordinary signals queued to a thread with a code the caller names | `rt_sigqueueinfo`, `rt_tgsigqueueinfo` (EPERM) | 60 processes: the host root user's queued count +3,136 | +1,599: the residual, below |
+    | POSIX message-queue bytes, counted the same way | the unit's `LimitMSGQUEUE=0` | 9 queues of the default size, then EMFILE: a root `mq_open` outside got EMFILE | none made; root's call succeeded |
+    | Locked memory, counted the same way | the unit's `LimitMEMLOCK=0` | `mlock` and `shmctl` `SHM_LOCK` succeeded | both EPERM |
+    | Connections queued on a listener after their clients close | `listen` (EPERM) | 30 listeners filled to their backlog: 95 MB held uncharged, 0.367 of the run's charge | none listened; 0 uncharged |
+    | Owner records of open files, kept through a mapping after the descriptor closes | `fcntl` `F_SETOWN`, `F_SETOWN_EX`, `F_SETSIG`, `F_NOTIFY`; `ioctl` `FIOSETOWN`, `SIOCSPGRP`, and `FIOASYNC` with them (its own allocation is charged) (EPERM) | 400,000 owned, mapped, closed opens: 38.6 MB uncharged, 0.230 of the charge | none owned; 0.104, the mappings' own residual (below) |
+    | File-system encryption keys, kept on the host's super block after the run | `ioctl` `FS_IOC_ADD_ENCRYPTION_KEY` (EPERM) | not measured: it needs a file system with the feature, and the test runs only on CI's runners (its code may ask for a module) | EPERM |
 
     During every hold, a seccomp filter outside the runs still installed, and during the AIO one an outside
     `io_setup(1)` succeeded. Node starts, spawns its child, and runs every class under the launcher. The ordinary
@@ -279,7 +289,25 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       OOM-killed at its own memory limit.
     - The launcher is x86-64 only and dynamically linked: before its `main`, the dynamic loader reads the service
       manager's environment, which only root sets.
-    - `LimitNOFILE=64` and `MaxConnections=4` stay, as layers now, not the defence.
+    - `LimitNOFILE=64` and `MaxConnections=4` stay, as layers now, not the defence. `TasksMax=64` bounds the
+      signal residual below, and CAGE-23 sizes the host by it.
+  - **Per-user budgets (fix round R2).** systemd makes a run's user namespace while it is still root, so the host
+    root user owns it (measured: `NS_GET_OWNER_UID` gives 0), and the kernel counts a run's per-user counters at
+    every level of that chain, root's included. Each is denied, bounded or out of reach, measured on CI's runner:
+    the namespace counts (`unshare`, `clone`, `clone3` and `setns` refused, by `RestrictNamespaces`), fanotify and
+    inotify (refused), queued real-time signals and timers (at most 64 each), message-queue bytes (none) and locked
+    memory (none).
+  - **Two residuals, stated limits.** Each is measured on CI's runner, and an install for `-3001` sizes the host by it.
+    - *Ordinary signals.* The kernel queues an ordinary signal sent with kill's code past the run's pending-signal
+      limit, and still counts it against the host root user: one of each of 28 per process, the kernel's own
+      `SIGPIPE` and `SIGXFSZ` one each per thread, and the 64 the limit allows. With `TasksMax=64`, a run holds at
+      most 1,984 (measured: 1,599 for 60 processes; 3,136 without the launcher's two denies). The host root user's
+      pending-signal limit must hold `MaxConnections` runs of that, twice over: at least 15,872. The client refuses a
+      host under it (CAGE-23).
+    - *Mapping splits.* A run's mapping tree grows with every split it makes, and the kernel does not charge the tree's
+      nodes to the run: 16 processes of 50,000 splits held 31.7 MB uncharged, 0.163 of the run's charge. The job
+      asserts at most 0.25. Size the host's memory above `MaxConnections` × `MemoryMax` (4 × 256 MiB) by that ratio:
+      at least 1.25 GiB beside what the host itself uses.
   - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
     its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice
     with its own limits is a sizing question for `-3001` and `-3005`.
