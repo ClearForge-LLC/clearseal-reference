@@ -265,7 +265,7 @@ went from 39 to 61 instructions.
 | R1-5 | `io_setup` denied by number | one run took all 65,536 events, and an outside `io_setup(1)` got EAGAIN during its hold. Shipped: EPERM, and the outside call succeeded | `aio` shape |
 | — | `prctl` `PR_SET_VMA` denied by option (the adversarial pass, which rated it Medium) | 400,000 named mappings: slab +126 MB, against about 80 MB the run was charged beyond an idle run. A run at its 256 MB limit could then hold roughly 350 MB uncharged, so **High by the brief's scale**. The rule stopped the round on it (§5.1). Shipped: none, EPERM, slab +0 | `vmanames` shape; hermetic keys |
 | R1-6 | hermetic tests: a launcher under itself (exit 66); the arch and x32 kills from a second thread; netlink and vsock families | in `launcher.test.ts`, any Linux x86-64 job | the three mutants named are killed |
-| R1-7 | CAGE-21: the program tries a SQLite write in its `/tmp`, which takes a byte-range lock; the client requires the launcher's EPERM (`SQLITE_PERM`) beside the count's lower bound | the reach test reads EPERM; the launcher row reads `taken` and is refused | `fixture-cage-lock-judged` |
+| R1-7 | CAGE-21: the program tries a SQLite write in its `/tmp`, which takes a byte-range lock; the client requires the launcher's EPERM (`SQLITE_PERM`) beside the count's lower bound. `runCaged`'s judges are one function, `judgeRun`, so a row can delete the lock judge's call | the reach test reads EPERM; the launcher row reads `taken` and is refused | `fixture-cage-lock-judged`, `fixture-cage-lock-applied` |
 | R1-8a | the README says the routes listed are closed, not uncharged kernel memory as a class | | |
 | R1-8b | the calls the unit allows (systemd's `@system-service`, every nested group expanded on the runner, less the unit's and the launcher's number-only denies, the latter read from the launcher's source) compared with `test/cage/allowed-calls.txt` | 378 on the runner, equal to the list | the allowed-calls test |
 
@@ -282,12 +282,17 @@ Through the shipped unit, every new shape's slab and vmalloc stayed within the e
   - **The filter's 42**, run through an emulator against an independent statement of the filter (487,200 calls
     each): all killed. That statement also matched the shipped filter on every call, and shifted jumps were caught as
     a positive control.
-  - **Hermetic** (`launcher.test.ts`): 38 killed. The four that add the bridge commands back survive there, because
-    the kernel answers those commands with its own EPERM after its module request. The CI module test, which reads
-    the load, is what tells them apart.
-  - **Left out locally, by design.** Four mutants (the two VLAN commands, the whole `ioctl` branch, and the filter
-    not installed) would let the hermetic caged-only VLAN call reach the build host's kernel. An earlier sweep's
-    `ioctl`-branch mutant did just that and loaded the VLAN module there; see the PR's report.
+  - **Hermetic** (`launcher.test.ts`, before the ruling below, with four left out): 38 killed. The four that add the
+    bridge commands back survive any hermetic test, because the kernel answers those commands with its own EPERM
+    after its module request. The CI module test, which reads the load, is what tells them apart.
+  - **On a developer's or build host, no test reaches the module loader** (an architect's ruling, after an earlier
+    sweep's `ioctl`-branch mutant let the hermetic caged-only VLAN call load the VLAN module on the build host).
+    Every socket and pair of a family other than `AF_UNIX`, and the bridging, VLAN and vsock calls, caged and uncaged
+    halves alike, now run in one test on CI's runners only, declared as a skip elsewhere. The probe's `routes-local`
+    leaves them out. A trace of `launcher.test.ts` on the build host shows `AF_UNIX` sockets only and no socket
+    ioctl. Local sweeps run that way, none left out: 33 of the 46 killed on the build host. The 13 that survive there
+    are the `ioctl`, socket and family mutants, whose test is CI's only, and the emulator kills each. The build host
+    loaded no module during it.
   - The three surviving mutants of the earlier round are killed: the nested launcher, the thread kill, and the family
     narrowed to `AF_INET`.
 - **Records.**
@@ -319,13 +324,14 @@ no Critical or High rated.
 
 **Change review** (a fresh read-only reviewer, of `ef74462..e5b3719`): **0 findings, 3 hardening, 6 threat-model
 updates.** It traced all 61 instructions, and each jump lands where its comment says.
-- Hardening, recorded for the gate:
-  - no test fails if `runCaged` stops calling `judgeLock` (the row empties the function, and the one `runCaged` call
-    is through the shipped unit). A row that deletes the call would prove the wiring;
-  - the hermetic caged-only calls (the bridging and VLAN ioctls, vsock) are kept from loading modules on a developer's
-    host only by the filter under test. Running them in the CI cage job only would remove that;
-  - the unknown-format test has no positive control that the trace records a request, and the claim rests on the
-    kernel measured (7.0).
+- Hardening:
+  - **done:** no test failed if `runCaged` stopped calling `judgeLock`. The judges are now one function,
+    `judgeRun`, with a hermetic test, and the row `fixture-cage-lock-applied` deletes the call;
+  - **done:** the hermetic caged-only calls were kept from loading modules on a developer's host only by the filter
+    under test. They now run on CI's runners only (above);
+  - recorded for the gate: the unknown-format test has no positive control that the trace records a request, and
+    the claim rests on the kernel measured (7.0). The ioctl test's launcher-less runs, in the same job, show the trace
+    recording requests.
 - Threat-model updates: the filter's list as above; CAGE-21's two parts are the run's own word; `allowed-calls.txt`
   is reviewed like the filter (since the reduction pass the number-only denies are read from the launcher's source,
   not restated); the cage job acts as root on the runner (the container engine, its bridge, three modules, the trace
@@ -351,7 +357,7 @@ updates.** It traced all 61 instructions, and each jump lands where its comment 
 ## 6. Gates
 
 - R1: `node scripts/check.mjs`, 25 steps, each exited 0, at this commit's tree; the leak gate clean on `--tree` and
-  `--history`; every `fixture-cage` deletion row red by assertion (25 of 25, with the new one), at `8d00c8c`.
+  `--history`; every `fixture-cage` deletion row red by assertion (26 of 26, with R1's two), at this commit's tree.
 - `node scripts/check.mjs`: 25 steps, each exited 0, at `b268c20`'s tree. The leak gate is clean on `--tree` and
   `--history`.
 - The CI run at the parked head is in the PR's description.
