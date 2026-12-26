@@ -168,6 +168,8 @@ export const DECLARED_SKIPS = Object.freeze({
       "fix round R2: the run's user namespace is owned by the host root user, as systemd makes it while it is root",
       "fix round R2: each per-user counter the kernel keeps up the user-namespace chain is denied, bounded or out of the run's reach, measured",
       "fix round R2: ordinary signals a run queues past its pending-signal limit, counted against the host root user: halved by the launcher, at most SIGNALS_PER_RUN, measured",
+      "fix round R3: slab pages each held by one object, through the shipped unit: one run and four at once, by SysV messages, AF_UNIX datagrams, and tmpfs files then mappings, measured",
+      "fix round R3: cached file pages a run splices into AF_UNIX sockets it never reads, through the shipped unit: the page cache left after it is dropped during the hold, against an idle run's",
       "fix round R2: kernel memory a run holds beyond its charge, through calls it may make, is at most a stated ratio of its charge; through listen and F_SETOWN, which the launcher denies, it is more",
       "data a run queues unread in its Unix socket buffers, measured on the host",
       "a family module the runner does not turn off, unloaded first: a caged socketpair for its family loads nothing; without the launcher the same pair loads it, measured",

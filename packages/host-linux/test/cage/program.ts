@@ -20,6 +20,8 @@
 //   `splits`, `unixq`, `owners` (kernel memory beyond the run's charge through calls the filter allows or denies),
 //   the same way; `counters`: each per-user counter of that chain, tried once; `ordinary`: every ordinary signal each
 //   process may hold, which the kernel queues past the pending-signal limit.
+// - fix round R3's `slabfrag` (slab pages each held by one object, by kind) and `pin` (cached file pages spliced into
+//   sockets never read), the same way.
 // - `ioctl`: socket ioctls through the probe helper, by command.
 // - `pair`: socketpair(2) through the probe helper for the families (and protocols) given.
 // CSR-WO-3005a: the unit runs this program through the cage's launcher (cage/launcher.c), whose filter denies the
@@ -108,6 +110,8 @@ export type Request =
   | { op: "ordinary"; hostNs: Record<Namespace, string>; procs: number; holdMs: number }
   | { op: "mqueue"; hostNs: Record<Namespace, string>; holdMs: number }
   | { op: "counters"; hostNs: Record<Namespace, string> }
+  | { op: "slabfrag"; hostNs: Record<Namespace, string>; kind: "msg" | "dgram" | "files"; floorKb: number; runMs: number; holdMs: number; spec: string[] }
+  | { op: "pin"; hostNs: Record<Namespace, string>; mb: number; procs: number; holdMs: number }
   | { op: "ioctl"; hostNs: Record<Namespace, string>; cmds: string[] }
   | { op: "pair"; hostNs: Record<Namespace, string>; families: string[] };
 
@@ -460,7 +464,7 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { pairs: x.stdout.trim().slice(0, 400) } })}\n`, () => process.exit(0));
     return;
   }
-  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" || req.op === "sigpending" || req.op === "mqueue" || req.op === "counters" || req.op === "ordinary") {
+  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" || req.op === "sigpending" || req.op === "mqueue" || req.op === "counters" || req.op === "ordinary" || req.op === "slabfrag" || req.op === "pin") {
     const args =
       req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)]
       : req.op === "acl" || req.op === "memfdacl" ? [req.op, String(req.n), String(req.entries), String(req.holdMs)]
@@ -469,6 +473,8 @@ async function main(): Promise<void> {
       : req.op === "aio" || req.op === "sigpending" || req.op === "mqueue" ? [req.op, String(req.holdMs)]
       : req.op === "counters" ? ["counters"]
       : req.op === "ordinary" ? ["ordinary", String(req.procs), String(req.holdMs)]
+      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(req.floorKb), String(req.runMs), String(req.holdMs), ...req.spec.filter((x) => /^\d{1,5}(:\d{1,4})?$/.test(x))]
+      : req.op === "pin" ? ["pin", String(req.mb), String(req.procs), String(req.holdMs)]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]
