@@ -65,9 +65,10 @@ export const TIMEOUT_MS = 15_000;
 /** CSR-WO-3005a: the unit's ExecStart, in front of the interpreter, and the digest its install recorded beside it. */
 export const LAUNCHER = "/usr/local/libexec/clearseal-cage/launcher";
 export const LAUNCHER_DIGEST = `${LAUNCHER}.sha256`;
-/** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher (measured on CI's
- *  runner: the launcher-deleted row). A run under the launcher has one more. */
-export const SECCOMP_FILTERS_SYSTEMD = 8;
+/** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
+ *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
+ *  may make more or fewer, and the cage job measures it again. */
+export const SECCOMP_FILTERS_SYSTEMD = 31;
 
 /** The longest a refusal's message may be. */
 export const REFUSAL_MAX = 4096;

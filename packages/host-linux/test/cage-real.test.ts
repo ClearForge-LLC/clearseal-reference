@@ -561,9 +561,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const ls = (report as { lines?: unknown } | null)?.lines;
       return (Array.isArray(ls) ? ls : []).flatMap((l): Record<string, unknown>[] => { try { return [JSON.parse(String(l)) as Record<string, unknown>]; } catch { return []; } });
     };
-    /** How far the host's unreclaimable slab and free memory may move beyond an idle run's of the same shape. */
+    /** How far the host's unreclaimable slab and free memory may move beyond an idle run's of the same shape. Measured
+     *  on CI's runner: the slab within 0.6 MB of an idle run's, and free memory, which the host's own page cache also
+     *  moves, within about 53 MB of it; without the launcher the routes moved them by up to 514 MB and 1,164 MB. */
     const SLAB_NOISE_KB = 16 * 1024;
-    const FREE_NOISE_KB = 64 * 1024;
+    const FREE_NOISE_KB = 128 * 1024;
     /** CSR-WO-3002's R3 shapes, at the shipped bounds (LimitNOFILE=64, at most four runs): each route through the unit
      *  without the launcher (its row), then through the shipped unit, and an idle run of the same shape (nothing asked
      *  of the kernel: no file, no filter) for what the host's memory moves by anyway. */
@@ -628,6 +630,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         return { before, after: existsSync(`/sys/module/${mod}`), pairs };
       };
       const missed: string[] = [];
+      /** Per module: whether a family's caged pair could be judged (the module unloaded first), and whether a pair
+       *  without the launcher loaded it from unloaded. A module that will not unload after one family (sctp, whose
+       *  two families share it) is judged by the family that found it unloaded. */
+      const judged = new Set<string>();
+      const loadedOpen = new Set<string>();
       for (const [fam, mod] of families) {
         const off = new RegExp(`^(alias net-pf-${fam.split(":")[0] ?? ""} off|install ${mod} /bin/(false|true))`, "m").test(config);
         const has = spawnSync("/usr/sbin/modinfo", ["-n", mod], { encoding: "utf8" }).status === 0;
@@ -637,7 +644,12 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         t.diagnostic(`family ${fam} (${mod}): module available ${String(has)}, turned off ${String(off)}; through the cage: loaded before ${String(caged.before)}, after ${String(caged.after)}, it said ${caged.pairs}; without the launcher: before ${String(open.before)}, after ${String(open.after)}, it said ${open.pairs}`);
         if (caged.pairs !== `{"${fam}":"EAFNOSUPPORT"}`) missed.push(`${fam} (${mod}): the caged pair was ${caged.pairs}, not the launcher's EAFNOSUPPORT`);
         if (!caged.before && caged.after) missed.push(`${fam} (${mod}): a caged socketpair loaded the module`);
-        if (LOADED_IN_R3.has(mod) && (open.before || !open.after)) missed.push(`${fam} (${mod}): without the launcher the pair did not load the module (before ${String(open.before)}, after ${String(open.after)}), so its absence through the cage proves nothing`);
+        if (!caged.before) judged.add(mod);
+        if (!open.before && open.after) loadedOpen.add(mod);
+      }
+      for (const mod of LOADED_IN_R3) {
+        if (!judged.has(mod)) missed.push(`${mod}: no caged pair found it unloaded, so none was judged`);
+        if (!loadedOpen.has(mod)) missed.push(`${mod}: without the launcher no pair loaded it from unloaded, so its absence through the cage proves nothing`);
       }
       assert.deepEqual(missed, [], "no family module loads through the cage, and each measured in R3 loads without the launcher");
     });
