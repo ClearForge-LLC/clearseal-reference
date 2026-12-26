@@ -1,21 +1,21 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index f6634a2..20659a3 100644
+index 8f4cbe7..54d3f47 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -613,15 +613,7 @@ function usrInodes(): UsrInodes {
-  *  system holding /usr at INODE_PIN each, once (fix round R4), and HOST_MARGIN beside them. A file system that reports
-  *  no inode count (as btrfs does) is refused, as is a unit with no MaxConnections or MemoryMax line, or two. */
+@@ -650,15 +650,7 @@ export function judgeUsrLayout(mountinfo: string, links: Record<string, string>)
+  *  no inode count (as btrfs does), none in use, or a type INODE_PIN was not measured on is refused, as is a unit with
+  *  no MaxConnections or MemoryMax line, or two. */
  export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string, usr: UsrInodes): string[] {
 -  const units: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
 -  const runs = maxConnections(socketUnit);
 -  const max = onlySetting(serviceUnit, "MemoryMax", /^(\d+)([KMG])$/);
 -  const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
 -  if (!Number.isInteger(runs) || max === undefined || !Number.isFinite(total)) return ["the host's MemTotal, or the units' one MaxConnections (at least 1) or MemoryMax line, could not be read"];
--  const pinned = usr !== "unreadable" && Number.isSafeInteger(usr.files) && usr.files > 0 && Number.isSafeInteger(usr.free) && usr.free >= 0 && usr.free <= usr.files ? (usr.files - usr.free) * INODE_PIN : Number.NaN;
--  if (!Number.isFinite(pinned)) return ["the inode count of the file system holding /usr could not be read (statfs failed, or it reports none, as btrfs does)"];
+-  const pinned = usr !== "unreadable" && INODE_PIN_TYPES.includes(usr.type) && Number.isSafeInteger(usr.files) && Number.isSafeInteger(usr.free) && usr.free >= 0 && usr.free < usr.files ? (usr.files - usr.free) * INODE_PIN : Number.NaN;
+-  if (!Number.isFinite(pinned)) return [`the inode count of the file system holding /usr could not be read (statfs failed, it reports none in use or none at all, as btrfs does, or its type${usr === "unreadable" ? "" : ` 0x${usr.type.toString(16)}`} is not one INODE_PIN was measured on)`];
 -  const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + pinned + HOST_MARGIN;
 -  return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(Math.ceil(need / 2 ** 20))} MiB that ${String(runs)} runs at once may hold, charged and not, with the inodes they may pin (${String(Math.ceil(pinned / 2 ** 20))} MiB) and ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
 +  return [];
  }
  
- /** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max (readOr's "absent" when it cannot be read) is
+ /** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max, and wmem_default, which a new socket starts

@@ -1,14 +1,14 @@
 diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 8337e82..49e4ed2 100644
+index 8f4cbe7..ba3fdd6 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -665,20 +665,5 @@ export interface FillMeasurement {
+@@ -707,20 +707,5 @@ export interface FillMeasurement {
  }
  
  export function judgeFill(m: FillMeasurement): string[] {
 -  const missed: string[] = [];
 -  if (m.fired) missed.push(`${m.name}: the watchdog killed the runs at the host's floor`);
--  if (m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
+-  if (!Number.isInteger(m.counted) || m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
 -  if (m.bound === undefined) return missed;
 -  if (m.kind === "msg") {
 -    const sends = m.out.filter((l) => l["kind"] === "msg");
