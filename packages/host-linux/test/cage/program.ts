@@ -496,9 +496,9 @@ async function main(): Promise<void> {
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]
       : req.op === "stack" ? ["stack", String(req.n), String(req.procs), String(req.holdMs)]
       : ["filters", String(req.n), String(req.procs), String(req.holdMs), ...(req.absLen === undefined ? [] : [String(req.absLen)])];
-    // RuntimeMaxSec=10: the probe has 9 s, the slab fill 9.5 s (fix round R5: its ordered form fills for 8 s, then
-    // waits for its children); the frame is written inside the unit's limit either way.
-    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: req.op === "slabfrag" ? 9500 : 9000, maxBuffer: 1 << 20 });
+    // RuntimeMaxSec=10: the probe has 9 s, so the program writes its frame inside the unit's limit even when the probe
+    // runs long (fix round R5: 9.5 s for the slab fill let a slow run of four at once reach the limit with no frame).
+    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: 9000, maxBuffer: 1 << 20 });
     const report = { lines: x.stdout.trim().split("\n").slice(-80), status: x.status, signal: x.signal };
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
     return;

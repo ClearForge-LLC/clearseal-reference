@@ -341,7 +341,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,723 MB |
       | tmpfs files, then mappings | 260 MB | 1,024 MB |
       | All of those that are left, one after another in one run | 649 MB | 2,193 MB |
-      | Fix round R5: small datagrams first (100, 704 and 1,728 B, 1 in 28, 16 and 16 kept), then tmpfs files, then mapping splits in 10 children, then 3,776 and 7,872 B (1 in 8 and 4), 8 s | 483 MB | 2,083 MB |
+      | Fix round R5: small datagrams first (100, 704 and 1,728 B, 1 in 28, 16 and 16 kept), then tmpfs files, then mapping splits in 10 children, then 3,776 and 7,872 B (1 in 8 and 4), 7.5 s | 483 MB | 2,083 MB |
 
       Counting the samples after the runs had gone too, four combined runs read 2,385 MB: memory the host still holds
       while the kernel frees it late, when the slots are free again. Mapping splits alone, the form R2 stated, held

@@ -913,7 +913,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         { kind: "all", spec: [...dgram, ...files], via: ship },
         // Fix round R5 (R5-1): the worst order shown. Small datagrams first, kept 1 in 28 or 16, while the budget is
         // whole; then tmpfs files; then mapping splits in 10 children, each its own vm.max_map_count; then the large
-        // datagrams, 1 in 8 and 1 in 4. It fills for 8 s of RuntimeMaxSec's 10.
+        // datagrams, 1 in 8 and 1 in 4. It fills for 7.5 s, inside the probe's 9 s of RuntimeMaxSec's 10.
         { kind: "ordered", spec: ["100:28", "704:16", "1728:16", `f${String(perSlab(o, ["shmem_inode_cache"]))}`, `v${String(perSlab(o, ["vm_area_struct"]))}x10`, "3776:8", "7872:4"], via: ship },
       ] as const;
       t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB, net.core.wmem_max ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}, wmem_default ${readFileSync("/proc/sys/net/core/wmem_default", "utf8").trim()}`);
@@ -921,8 +921,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const missed: string[] = [];
       for (const k of kinds) {
         for (const count of [1, 4]) {
-          // RuntimeMaxSec=10: 7 s to fill, 1.5 s held, and the start inside the rest; the ordered form 8 s and 0.3 s.
-          const req = { op: "slabfrag", kind: k.kind, runMs: k.kind === "ordered" ? 8000 : 7000, holdMs: k.kind === "ordered" ? 300 : 1500, spec: [...k.spec] };
+          // RuntimeMaxSec=10: 7 s to fill, 1.5 s held, and the start inside the rest; the ordered form 7.5 s and 0.3 s.
+          const req = { op: "slabfrag", kind: k.kind, runMs: k.kind === "ordered" ? 7500 : 7000, holdMs: k.kind === "ordered" ? 300 : 1500, spec: [...k.spec] };
           const sun0 = meminfo("SUnreclaim");
           const w = await watched(() => kernelSampled([k.via.prefix], () => Promise.all(Array.from({ length: count }, () => said(k.via.socket, req)))));
           const r = w.value;
