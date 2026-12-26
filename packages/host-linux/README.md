@@ -323,17 +323,18 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     - *Slab pages each held by one object (fix round R3).* The kernel charges accounted slab per object, not per page.
       A run that fills a cache's pages, then frees all but one object in each, is refunded the freed objects while
       the pages stay; it repeats in the next cache. No filter closes this: every allocation the run may make is one.
-      Measured through the shipped unit, each run on one CPU, filling to its charge for 7 s of its 10, then holding.
+      Measured through the shipped unit, each run on one CPU (since fix round R4 the one it starts on, so runs at once
+      spread over the host's), filling to its charge for 7 s of its 10, then holding.
       A sample counts only while every run of the measurement can be read (once a run's processes are gone its
       charge reads 0 while the kernel frees its slab pages late), and a run left from an earlier measurement is not
-      counted. Uncharged slab, at the worst sample, the highest of three runs:
+      counted. Uncharged slab, at the worst sample, the highest of R3's three runs and R4's two:
 
       | Form | One run | Four at once |
       |---|---|---|
       | System V messages, seven sizes, without the launcher (denied, above) | 826 MB | 2,789 MB |
-      | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,707 MB |
-      | tmpfs files, then mappings | 260 MB | 708 MB |
-      | All of those that are left, one after another in one run | 622 MB | 2,041 MB |
+      | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,723 MB |
+      | tmpfs files, then mappings | 260 MB | 1,024 MB |
+      | All of those that are left, one after another in one run | 649 MB | 2,193 MB |
 
       Counting the samples after the runs had gone too, four combined runs read 2,385 MB: memory the host still holds
       while the kernel frees it late, when the slots are free again. Mapping splits alone, the form R2 stated, held
@@ -350,8 +351,9 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       Landlock rule held them the same way with no mapping at all; the launcher denies Landlock (the table above).
       The pin is the host's, not a run's: an inode pins once however many runs map it, so it is bounded by what a run
       can see, `/usr` less `/usr/local`. Measured through the shipped unit after the host walked `/usr`: a run mapped
-      one page of each of 216,555 files (in 8 processes, of the 220,474 it walked; the host walked 569,366, `/usr/local` with them) and closed each, and a drop of the inode and dentry caches during its
-      hold left 290 MB more slab than an idle run's, beyond what each run was charged: 1,340 B an inode. The
+      one page of each of 218,515 files (in 8 processes, of the 220,474 it walked; the host walked 569,366, `/usr/local` with them) and closed each, and a drop of the inode and dentry caches during its
+      hold left 298 MB more slab than an idle run's, beyond what each run was charged: 1,364 B an inode (1,340 B in
+      the other of R4's two runs). The
       file system holding `/usr` on the runner has 1,096,751 inodes in use, a term of 2,143 MiB. The client counts them at 2 KiB each
       (`INODE_PIN`), once for the host, and refuses a file system it cannot count that way (above); the job asserts
       the measured cost under it, and that the mappings were in place before the drop and held past it. Binding only the files Node needs, not `/usr`, would close this by construction; that
