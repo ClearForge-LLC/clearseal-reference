@@ -1012,11 +1012,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     });
 
     void it("fix round R5: host inodes a run pins by mapping when its walk is paced among the host's walk of another ext4 file system, through the shipped unit: the slab a drop leaves, against an idle run's with the same host walk, is within CAGE-24's inode and dentry terms counted with that file system mounted", { skip: PREPARED }, async (t) => {
-      // A loop ext4 with WALKERS × 80,000 empty files; on each CPU a host walker paced through its share while the run,
+      // /usr holds about 1.8 entries a file: 20,000 files at 100 µs an entry is about 3.6 s, the walkers' 80,000 entries
+      // at 45 µs each. A loop ext4 with WALKERS × 80,000 empty files; on each CPU a host walker paced through its share while the run,
       // on one of them, walks /usr paced to 20,000 files: /usr's inodes and dentries are allocated cold, among the
       // walker's, in that CPU's slab pages. The drop frees the walker's; a page the run's mapping keeps stays.
-      const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800, PROCS = 8, FILES = 20_000, RUN_PACE_US = 160, PER_WALKER = 80_000, WALKER_PACE_US = 45;
+      const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800, PROCS = 8, FILES = 20_000, RUN_PACE_US = 100, PER_WALKER = 80_000, WALKER_PACE_US = 45;
       const WALKERS = Math.min(4, Number(spawnSync("/usr/bin/nproc", { encoding: "utf8" }).stdout.trim()) || 1);
+      const need = (pins: ReturnType<typeof hostInodes>): string => judgeHostMemory("MemTotal: 0 kB\n", readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), pins).join();
+      t.diagnostic(`CAGE-24 on this runner, before the loop is mounted: ${need(hostInodes())}`);
       const base = mkdtempSync(join(process.env["RUNNER_TEMP"] ?? "/var/tmp", "clearseal-loop-"));
       const img = join(base, "img"), mnt = join(base, "mnt");
       mkdirSync(mnt);
@@ -1055,7 +1058,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         const procLines = pin.out.filter((l) => "mapped" in l);
         const mapped = procLines.reduce((n, l) => n + (typeof l["mapped"] === "number" ? l["mapped"] : 0), 0);
         const walkOf = (m: { out: Record<string, unknown>[] }): Record<string, unknown> => m.out.find((l) => "walked" in l) ?? {};
-        t.diagnostic(`paced inode pin: the loop ext4 holds ${String(WALKERS * PER_WALKER)} files; the ext4 file systems ${JSON.stringify(inodes.ext4)}, /usr's ${JSON.stringify(inodes.usr)}; CAGE-24's inode and dentry terms ${typeof term === "number" ? `${String(term)} B (${String(Math.ceil(term / 2 ** 20))} MiB)` : term}; the host's need with them: ${judgeHostMemory("MemTotal: 0 kB\n", readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), inodes).join()}; the dentry slab ${String(inodes.dentry)} B computed, order ${String(slabOrder)} read; the walkers ${JSON.stringify(pin.host)}; the idle run walked ${JSON.stringify(walkOf(idle))}, the pinning run ${JSON.stringify(walkOf(pin))} and mapped ${String(mapped)} in ${String(procLines.length)} processes; slab after the drop ${String(idle.slab)} B idle (its own ${String(idle.own)} B), ${String(pin.slab)} B pinning (its own ${String(pin.own)} B); held beyond the charge ${String(pinnedSlab)} B, ${mapped > 0 ? (pinnedSlab / mapped).toFixed(0) : "-"} B an inode mapped; MemAvailable least ${String(Math.min(idle.least, pin.least))} kB`);
+        t.diagnostic(`paced inode pin: the loop ext4 holds ${String(WALKERS * PER_WALKER)} files; the ext4 file systems ${JSON.stringify(inodes.ext4)}, /usr's ${JSON.stringify(inodes.usr)}; CAGE-24's inode and dentry terms ${typeof term === "number" ? `${String(term)} B (${String(Math.ceil(term / 2 ** 20))} MiB)` : term}; the host's need with them: ${need(inodes)}; the dentry slab ${String(inodes.dentry)} B computed, order ${String(slabOrder)} read; the walkers ${JSON.stringify(pin.host)}; the idle run walked ${JSON.stringify(walkOf(idle))}, the pinning run ${JSON.stringify(walkOf(pin))} and mapped ${String(mapped)} in ${String(procLines.length)} processes; slab after the drop ${String(idle.slab)} B idle (its own ${String(idle.own)} B), ${String(pin.slab)} B pinning (its own ${String(pin.own)} B); held beyond the charge ${String(pinnedSlab)} B, ${mapped > 0 ? (pinnedSlab / mapped).toFixed(0) : "-"} B an inode mapped; MemAvailable least ${String(Math.min(idle.least, pin.least))} kB`);
         assert.ok(Math.min(idle.least, pin.least) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
         assert.deepEqual([idle.fired, pin.fired], [false, false], "the watchdog never fired");
         assert.equal(typeof term, "number", `CAGE-24 counts the host's inodes with the loop mounted: ${String(term)}`);
