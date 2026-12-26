@@ -1341,9 +1341,12 @@ static const char *sf_check(void) {
   return NULL;
 }
 static void sf_begin(long run_ms) {
+  // One CPU, the one it starts on: its caches are that CPU's, and runs at once spread over the host's CPUs (fix round
+  // R4: four runs all on CPU 0 overran RuntimeMaxSec in the files form, and printed nothing).
   cpu_set_t one;
+  int cpu = sched_getcpu();
   CPU_ZERO(&one);
-  CPU_SET(0, &one);
+  CPU_SET(cpu >= 0 ? cpu : 0, &one);
   sched_setaffinity(0, sizeof one, &one);
   sf_find_cgroup();
   long max = sf_cg_num("memory.max");

@@ -238,10 +238,12 @@ jobs:
           namei -l /usr/local/libexec/clearseal-cage/launcher
           cat /usr/local/libexec/clearseal-cage/launcher.sha256 /usr/local/libexec/clearseal-cage/launcher.c.sha256
       # A canary and a Node option in the service manager's environment: the cage's run must see neither, the open one both.
-      - run: sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings
+      # CI and GITHUB_ACTIONS too: the probe spends a host budget only on CI or in a cage unit, and the open units are
+      # neither caged nor given the job's environment.
+      - run: sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings CI=true GITHUB_ACTIONS=true
       - run: env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/cage-real.test.ts node scripts/test.mjs packages/host-linux/test/cage-real.test.ts
       - if: always()
-        run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS
+        run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS CI GITHUB_ACTIONS
       - if: always()
         run: sudo -n sysctl -w vm.nr_overcommit_hugepages=0
       - if: always()

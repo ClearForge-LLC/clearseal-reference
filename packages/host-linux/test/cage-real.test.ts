@@ -977,11 +977,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const idle = await measure(0);
       await sleep(1500);
       const pin = await measure(PROCS);
-      const held = pin.slab - pin.own - (idle.slab - idle.own);
+      const pinnedSlab = pin.slab - pin.own - (idle.slab - idle.own);
       const procLines = pin.out.filter((l) => "mapped" in l);
       const mapped = procLines.reduce((n, l) => n + (typeof l["mapped"] === "number" ? l["mapped"] : 0), 0);
       const walk = (m: { out: Record<string, unknown>[] }): string => JSON.stringify(m.out.find((l) => "walked" in l) ?? {});
-      t.diagnostic(`inodes pinned by mapping: the file system holding /usr has ${String(st.files)} inodes, ${String(inUse)} in use (CAGE-24's term ${String(Math.ceil((inUse * INODE_PIN) / 2 ** 20))} MiB at ${String(INODE_PIN)} B each); the host walked ${JSON.stringify(pin.host[0] ?? {})}; the idle run walked ${walk(idle)}, the pinning run ${walk(pin)} and mapped ${String(mapped)} in ${String(procLines.length)} processes (${JSON.stringify(procLines).slice(0, 600)}); slab after the drop ${String(idle.slab)} B idle (its own ${String(idle.own)} B), ${String(pin.slab)} B pinning (its own ${String(pin.own)} B); held beyond the charge ${String(held)} B, ${mapped > 0 ? (held / mapped).toFixed(0) : "-"} B an inode mapped; MemAvailable least ${String(Math.min(idle.least, pin.least))} kB`);
+      t.diagnostic(`inodes pinned by mapping: the file system holding /usr has ${String(st.files)} inodes, ${String(inUse)} in use (CAGE-24's term ${String(Math.ceil((inUse * INODE_PIN) / 2 ** 20))} MiB at ${String(INODE_PIN)} B each); the host walked ${JSON.stringify(pin.host[0] ?? {})}; the idle run walked ${walk(idle)}, the pinning run ${walk(pin)} and mapped ${String(mapped)} in ${String(procLines.length)} processes (${JSON.stringify(procLines).slice(0, 600)}); slab after the drop ${String(idle.slab)} B idle (its own ${String(idle.own)} B), ${String(pin.slab)} B pinning (its own ${String(pin.own)} B); held beyond the charge ${String(pinnedSlab)} B, ${mapped > 0 ? (pinnedSlab / mapped).toFixed(0) : "-"} B an inode mapped; MemAvailable least ${String(Math.min(idle.least, pin.least))} kB`);
       assert.ok(Math.min(idle.least, pin.least) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
       assert.deepEqual([idle.fired, pin.fired], [false, false], "the watchdog never fired");
       // Not vacuous: each was read while its run was there, and every pinning process had its mappings in place before
@@ -994,9 +994,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.ok(procLines.every((l) => l["error"] === "none"), "no mapping failed but for a file that cannot be mapped");
       // Not vacuous: the walk ran, and the mapping pinned enough inodes to see the cost of one.
       assert.ok(mapped >= 50_000, `the run mapped at least 50,000 inodes (${String(mapped)})`);
-      assert.ok(held >= mapped * 512, `the drop left at least 512 B an inode mapped more slab than idle (${String(held)} B)`);
-      assert.ok(held <= mapped * INODE_PIN, `held ${String(held)} B, at most INODE_PIN (${String(INODE_PIN)} B) an inode mapped: ${(held / mapped).toFixed(0)} B`);
-      assert.ok(held <= inUse * INODE_PIN, `held ${String(held)} B, within CAGE-24's term for the inodes in use on /usr's file system (${String(inUse * INODE_PIN)} B)`);
+      assert.ok(pinnedSlab >= mapped * 512, `the drop left at least 512 B an inode mapped more slab than idle (${String(pinnedSlab)} B)`);
+      assert.ok(pinnedSlab <= mapped * INODE_PIN, `held ${String(pinnedSlab)} B, at most INODE_PIN (${String(INODE_PIN)} B) an inode mapped: ${(pinnedSlab / mapped).toFixed(0)} B`);
+      assert.ok(pinnedSlab <= inUse * INODE_PIN, `held ${String(pinnedSlab)} B, within CAGE-24's term for the inodes in use on /usr's file system (${String(inUse * INODE_PIN)} B)`);
     });
 
     void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {
