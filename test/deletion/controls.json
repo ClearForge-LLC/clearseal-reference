@@ -21634,6 +21634,36 @@
       ]
     },
     {
+      "id": "fixture-cage-launcher-source-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R2, CAGE-20 (test/cage/client.ts, judgeLauncherSource): the source digest the launcher's install recorded is the shipped launcher.c's (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-launcher-source-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-20, fix round R2: a launcher built from a source other than the shipped launcher.c, by the digest its install recorded, is refused"
+      ]
+    },
+    {
+      "id": "fixture-cage-overcommit-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R2, CAGE-22 (test/cage/client.ts, judgeOvercommit): a host whose vm.overcommit_memory is 2, or unreadable, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-overcommit-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-22, fix round R2: a host that counts memory strictly (vm.overcommit_memory 2), or whose setting cannot be read, is refused by name"
+      ]
+    },
+    {
       "id": "fixture-cage-filters-judged",
       "section8": "Linux per-process cage (fixture)",
       "control": "CSR-WO-3005a, CAGE-21 (test/cage/client.ts, judgeFilters): the run's read-back shows at least systemd's seccomp filters and the launcher's one, by a strict pattern (the stub judges nothing)",
