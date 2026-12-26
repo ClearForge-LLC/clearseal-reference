@@ -949,7 +949,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
     void it("fix round R4: host inodes a run pins by mapping, through the shipped unit: after the host walks /usr, the slab a drop of the inode and dentry caches during the hold leaves, against an idle run's and less each run's own, is at most INODE_PIN an inode mapped and within CAGE-24's term; Landlock refused", { skip: PREPARED }, async (t) => {
       // RuntimeMaxSec=10, and the program waits 9 s for the probe: 5 s to walk and map, 3 s held, the drop inside.
-      const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800;
+      const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800, PROCS = 8;
       const st = statfsSync("/usr");
       const inUse = st.files - st.ffree;
       const parse = (text: string): Record<string, unknown>[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
@@ -976,7 +976,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       };
       const idle = await measure(0);
       await sleep(1500);
-      const pin = await measure(8);
+      const pin = await measure(PROCS);
       const held = pin.slab - pin.own - (idle.slab - idle.own);
       const procLines = pin.out.filter((l) => "mapped" in l);
       const mapped = procLines.reduce((n, l) => n + (typeof l["mapped"] === "number" ? l["mapped"] : 0), 0);
@@ -986,11 +986,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.deepEqual([idle.fired, pin.fired], [false, false], "the watchdog never fired");
       // Not vacuous: each was read while its run was there, and every pinning process had its mappings in place before
       // the drop and held them past it (each holds until the run's deadline and HOLD_MS after).
-      assert.ok(idle.slab > 0 && pin.slab > 0 && idle.pids > 0 && pin.pids >= 9 && pin.own > 0, `both measures were read during the hold (${String(idle.pids)} and ${String(pin.pids)} processes, the pinning run's own slab ${String(pin.own)} B)`);
+      assert.ok(idle.slab > 0 && pin.slab > 0 && idle.pids > 0 && pin.pids > PROCS && pin.own > 0, `both measures were read during the hold (${String(idle.pids)} and ${String(pin.pids)} processes, the pinning run's own slab ${String(pin.own)} B)`);
       assert.ok(procLines.every((l) => typeof l["mapped_at"] === "number" && l["mapped_at"] < pin.dropAt), `every pinning process had mapped before the drop: ${JSON.stringify(procLines.map((l) => Number(l["mapped_at"]) - pin.dropAt))} ms from it`);
-      assert.equal(procLines.length, 8, `every pinning process reported: ${JSON.stringify(pin.out).slice(0, 400)}`);
+      assert.equal(procLines.length, PROCS, `every pinning process reported: ${JSON.stringify(pin.out).slice(0, 400)}`);
       // The launcher denies Landlock: process 0's ruleset is refused.
-      assert.deepEqual(procLines.map((l) => l["landlock"]).sort(), ["EPERM", ...Array<string>(7).fill("not tried")].sort(), "Landlock is refused through the shipped unit");
+      assert.deepEqual(procLines.map((l) => l["landlock"]).sort(), ["EPERM", ...Array<string>(PROCS - 1).fill("not tried")].sort(), "Landlock is refused through the shipped unit");
       assert.ok(procLines.every((l) => l["error"] === "none"), "no mapping failed but for a file that cannot be mapped");
       // Not vacuous: the walk ran, and the mapping pinned enough inodes to see the cost of one.
       assert.ok(mapped >= 50_000, `the run mapped at least 50,000 inodes (${String(mapped)})`);

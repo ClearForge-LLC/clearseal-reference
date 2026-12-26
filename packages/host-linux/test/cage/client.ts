@@ -686,7 +686,7 @@ export const FILL_FLOOR_PER_RUN = 100_000_000;
 /** The fewest samples a measurement must count while its runs are there: a run that holds 1.5 s gives about 15. */
 export const FILL_SAMPLES = 10;
 
-export type FillKind = "msg" | "dgram" | "files" | "all";
+export type FillKind = Extract<Request, { op: "slabfrag" }>["kind"];
 
 export interface FillMeasurement {
   /** How the measurement is named in a failure. */
