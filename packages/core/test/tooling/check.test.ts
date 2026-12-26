@@ -11,6 +11,8 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 
+import { removeAtExit } from "../fixtures/tmp.ts";
+
 const ROOT = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const WORKFLOWS = join(ROOT, ".github/workflows");
 /** This process's environment without its NODE_* variables (node:test sets its own), which the gate refuses. */
@@ -142,7 +144,7 @@ void describe("CSR-WO-3003 R7: CI runs its gates with node directly, and npm's c
 
   void it("R7-3: the gate refuses a Node steered by options or a NODE_* variable it did not choose, and a gate name it does not know", () => {
     const steered = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "node"], { cwd: ROOT, env: { ...ENV, NODE_OPTIONS: "--no-warnings" }, encoding: "utf8" });
-    const cached = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "node"], { cwd: ROOT, env: { ...ENV, NODE_COMPILE_CACHE: join(tmpdir(), "clearseal-check-cache") }, encoding: "utf8" });
+    const cached = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "node"], { cwd: ROOT, env: { ...ENV, NODE_COMPILE_CACHE: join(removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-check-cache-"))), "cache") }, encoding: "utf8" });
     const unknown = spawnSync(process.execPath, [join(ROOT, "scripts/check.mjs"), "nothing"], { cwd: ROOT, env: ENV, encoding: "utf8" });
     console.log(`CHECK NODE_OPTIONS → exit ${String(steered.status)}; NODE_COMPILE_CACHE → exit ${String(cached.status)}; an unknown gate → exit ${String(unknown.status)}`);
     assert.equal(steered.status, 1);

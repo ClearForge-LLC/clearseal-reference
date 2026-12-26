@@ -14,10 +14,10 @@ import process from "node:process";
 import { type CageEffects, ContainmentRefusal, type Reach, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
 import { ONLY_WINDOWS } from "../fixtures/platform.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 const LINUX = process.platform === "linux";
-mkdirSync("/tmp", { recursive: true });
-const BASE = mkdtempSync("/tmp/clearseal-truncate-");
+const BASE = mkdtempSync(`${scratchBase()}/clearseal-truncate-`);
 const ROOT = `${BASE}/root`;
 const OUTSIDE = `${BASE}/outside`;
 mkdirSync(ROOT);

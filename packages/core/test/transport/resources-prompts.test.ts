@@ -19,10 +19,10 @@ import { primitives, type Ran } from "../fixtures/primitives.ts";
 import { gate, tag } from "../fixtures/tools.ts";
 import { legacyHeaders, modernBody, modernHeaders, raw, type Reply } from "./helpers.ts";
 import { PrincipalVerifier } from "./principals.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 // The outside file is this file's own: created here, in a directory only this process names, and removed here.
-mkdirSync("/tmp", { recursive: true });
-const BASE = mkdtempSync("/tmp/clearseal-resources-");
+const BASE = mkdtempSync(`${scratchBase()}/clearseal-resources-`);
 const OUT = `${BASE}/outside`;
 const OUTSIDE = `${OUT}/secret.txt`;
 before(() => {

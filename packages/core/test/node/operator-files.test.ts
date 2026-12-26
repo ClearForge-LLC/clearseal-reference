@@ -16,10 +16,11 @@ import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
 import { auditKit } from "../audit/keys.ts";
 import { ONLY_LINUX, ONLY_POSIX } from "../fixtures/platform.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 /** Every file of this test under one POSIX path, as the teaching harness makes its roots: the `fs:` grammar is
  *  POSIX-only, and on Windows such a path names a directory on the current drive, for the files and the root alike. */
-const DIR = `/tmp/clearseal-operator-files-${randomBytes(6).toString("hex")}`;
+const DIR = `${scratchBase()}/clearseal-operator-files-${randomBytes(6).toString("hex")}`;
 const ROOT = `${DIR}/root`;
 const ROOT_FS = ROOT;
 const pastes: string[] = [];

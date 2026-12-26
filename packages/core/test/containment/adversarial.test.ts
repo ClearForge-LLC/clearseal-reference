@@ -20,9 +20,9 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { ONLY_LINUX, ONLY_POSIX } from "../fixtures/platform.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
-mkdirSync("/tmp", { recursive: true });
-const ROOT = mkdtempSync("/tmp/clearseal-reach-a-");
+const ROOT = mkdtempSync(`${scratchBase()}/clearseal-reach-a-`);
 const IN = `${ROOT}/in`;
 const OUT = `${ROOT}/out/secret.txt`;
 const effects: CageEffects = { open: (p, m) => openFile(p, m), connect: () => Promise.resolve(new Socket()), service: () => Promise.resolve({}) };
