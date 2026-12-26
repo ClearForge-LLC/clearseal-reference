@@ -382,14 +382,6 @@ export function judgeFilters(seccompFilters: unknown): string[] {
   return Number(seccompFilters) >= min ? [] : [`the run had ${seccompFilters} seccomp filters, not the ${String(min)} or more the launcher's makes (systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} and its one)`];
 }
 
-/** CAGE-21's second part (fix round R1): the run tried a byte-range lock, which the launcher denies, and its read-back
- *  says how that was answered. Only the launcher's EPERM passes; a lock taken, another failure, or a value not exactly
- *  one of those words is refused, and a value that is not one of them is never echoed. */
-export function judgeLock(lock: unknown): string[] {
-  if (lock === "EPERM") return [];
-  return [lock === "taken" || lock === "failed" ? `the run's lock attempt was ${lock}, not refused with the launcher's EPERM` : "the run's read-back has no well-formed lock answer"];
-}
-
 /** The host's namespaces, which the run compares its own to. */
 export function hostNamespaces(): Record<Namespace, string> {
   const ns = {} as Record<Namespace, string>;
@@ -511,4 +503,12 @@ export async function runCaged(request: Request): Promise<{ readBack: ReadBack; 
   const wrong = [...judgeReadBack(result.readBack, process.getuid?.() ?? -1), ...judgeFilters(result.readBack.seccompFilters), ...judgeLock(result.readBack.lock)];
   if (wrong.length > 0) throw new CageRefusal(`the run was not caged: ${wrong.join("; ")}`);
   return result;
+}
+
+/** CAGE-21's second part (fix round R1): the run tried a byte-range lock, which the launcher denies, and its read-back
+ *  says how that was answered. Only the launcher's EPERM passes; a lock taken, another failure, or a value not exactly
+ *  one of those words is refused, and a value that is not one of them is never echoed. */
+export function judgeLock(lock: unknown): string[] {
+  if (lock === "EPERM") return [];
+  return [lock === "taken" || lock === "failed" ? `the run's lock attempt was ${lock}, not refused with the launcher's EPERM` : "the run's read-back has no well-formed lock answer"];
 }
