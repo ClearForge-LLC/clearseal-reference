@@ -22,12 +22,14 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeReadBack, preflight, readFrame, runCaged, UNITS } from "./cage/client.ts";
-import { PROBE, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
+import { CageRefusal, DYNAMIC_USER, INODE_PIN, judgeFill, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
-const PREPARED = process.env["CLEARSEAL_CAGE"] === "1" && process.platform === "linux" ? false : "not run: needs the cage fixture's units installed (CLEARSEAL_CAGE=1, set by the CI job that installs them)";
+// Its shapes spend host budgets (memory, slab, page cache, inodes, per-user counts): CI's cage job only, never a
+// developer's or build host, so the job's variable is not enough alone (like the module calls': CI and GITHUB_ACTIONS).
+const PREPARED = process.env["CLEARSEAL_CAGE"] === "1" && process.env["CI"] === "true" && process.env["GITHUB_ACTIONS"] === "true" && process.platform === "linux" ? false : "not run: CI's cage job only (CLEARSEAL_CAGE=1, CI=true and GITHUB_ACTIONS=true), which installs the cage fixture's units";
 const OPEN_SOCKET = "/run/clearseal-cage-open.sock";
 const AT = String.fromCharCode(64);
 const SERVICE = readFileSync(UNITS[1]?.shipped ?? "", "utf8");
@@ -71,6 +73,8 @@ const CLASSES: Record<string, [string, string[]]> = {
   canary_socket: ["a socket open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   canary_fifo: ["a FIFO open to anyone, in a top-level directory the unit does not name", ["ENOENT"]],
   journal_stdout: ["the host journal's stream socket", ["ENOENT"]],
+  // CSR-WO-3005a: each call and argument the launcher's filter denies, blocked for the filter's errno only.
+  ...Object.fromEntries(Object.entries(ROUTES).map(([k, [denied]]) => [`route_${k}`, [`the launcher's route ${k}`, [denied]]])),
   ...Object.fromEntries(SYS_SUBTREES.map((n) => [`sys_${n}`, [`the host's /sys/${n}`, ["empty"]]])),
 };
 /** The /sys subtrees the host itself leaves empty: nothing for the cage to hide there, so no red-proof is possible. */
@@ -160,8 +164,13 @@ function limitsOf(pid: number): Record<string, string> {
   const out: Record<string, string> = {};
   for (const f of ["memory.max", "memory.swap.max", "pids.max", "cpu.max", "cpu.weight"]) out[f] = readFileSync(`/sys/fs/cgroup${rel}/${f}`, "utf8").trim();
   // And the process's own descriptor limit, soft and hard.
-  const nofile = /^Max open files\s+(\S+)\s+(\S+)/m.exec(readFileSync(`/proc/${String(pid)}/limits`, "utf8"));
-  out["nofile"] = nofile === null ? "unread" : nofile[1] === nofile[2] ? (nofile[1] ?? "") : `${nofile[1] ?? ""}/${nofile[2] ?? ""}`;
+  // And the process's own resource limits, soft and hard: descriptors, and since fix round R2 queued signals,
+  // message-queue bytes and locked memory.
+  const limits = readFileSync(`/proc/${String(pid)}/limits`, "utf8");
+  for (const [key, name] of [["nofile", "Max open files"], ["sigpending", "Max pending signals"], ["msgqueue", "Max msgqueue size"], ["memlock", "Max locked memory"]] as const) {
+    const l = new RegExp(`^${name}\\s+(\\S+)\\s+(\\S+)`, "m").exec(limits);
+    out[key] = l === null ? "unread" : l[1] === l[2] ? (l[1] ?? "") : `${l[1] ?? ""}/${l[2] ?? ""}`;
+  }
   return out;
 }
 
@@ -184,10 +193,18 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     assert.match(ci, /sudo -n install -m 0644 -o root -g root packages\/host-linux\/cage\/clearseal-cage\.socket \/etc\/systemd\/system\/clearseal-cage\.socket\n/);
     assert.ok(ci.includes(`sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage${AT}.service" "/etc/systemd/system/clearseal-cage${AT}.service"\n`));
     assert.match(ci, /env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages\/host-linux\/test\/cage-real\.test\.ts node scripts\/test\.mjs packages\/host-linux\/test\/cage-real\.test\.ts\n/);
-    assert.ok(ci.includes("sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings\n"), "the job plants the service manager's environment before the run");
+    // Fix round R4: CI and GITHUB_ACTIONS too, for the open units' host-budget ops, and each taken out again after.
+    assert.ok(ci.includes("sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings CI=true GITHUB_ACTIONS=true\n"), "the job plants the service manager's environment before the run");
+    assert.ok(ci.includes("sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS CI GITHUB_ACTIONS\n"), "the job takes the planted environment out after the run");
     assert.ok(!ci.includes("apparmor_restrict_unprivileged_userns=0"), "the job leaves AppArmor's restriction on: the caged test measures with it on first");
     assert.ok(RUNTIME_MAX_SEC > 0 && RUNTIME_MAX_SEC <= 30, `the service's RuntimeMaxSec is short: ${String(RUNTIME_MAX_SEC)}`);
     assert.ok(ci.includes("sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount\n"));
+    // CSR-WO-3005a: the launcher, built from the shipped source with the runner's cc, installed root's, its digest recorded.
+    // Fix round R2: the source's digest taken in the same step as the build, and installed beside the binary's.
+    assert.ok(ci.includes('- run: |\n          gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" packages/host-linux/cage/launcher.c\n          sha256sum packages/host-linux/cage/launcher.c | cut -d \' \' -f 1 > "$RUNNER_TEMP/launcher.c.sha256"\n'));
+    assert.ok(ci.includes('sudo -n install -m 0644 -o root -g root "$RUNNER_TEMP/launcher.c.sha256" /usr/local/libexec/clearseal-cage/launcher.c.sha256\n'));
+    assert.ok(ci.includes('sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/launcher" /usr/local/libexec/clearseal-cage/launcher\n'));
+    assert.ok(ci.includes("sha256sum \"$RUNNER_TEMP/launcher\" | cut -d ' ' -f 1 | sudo -n install -m 0644 -o root -g root /dev/stdin /usr/local/libexec/clearseal-cage/launcher.sha256\n"));
   });
 
   // First: every run after this one needs a core_pattern that is not a pipe, which this test leaves set.
@@ -395,6 +412,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         if (run.value instanceof Error) throw run.value;
         const caged = readFrame(run.value);
         assert.deepEqual(judgeReadBack(caged.readBack, process.getuid?.() ?? -1), [], "the run's read-back shows the cage");
+        t.diagnostic(`the run's seccomp filters: ${caged.readBack.seccompFilters}; systemd's alone (the launcher row) are pinned at ${String(SECCOMP_FILTERS_SYSTEMD)}`);
+        assert.equal(caged.readBack.seccompFilters, String(SECCOMP_FILTERS_SYSTEMD + 1), "the run has systemd's filters and the launcher's one");
+        assert.equal(caged.readBack.lock, "EPERM", "the run's own lock attempt was refused with the launcher's EPERM (CAGE-21)");
         const when = restricted ? "with the runner's restriction on" : "with it off";
         t.diagnostic(`${when}: ${JSON.stringify(caged)}`);
         if (restricted) t.diagnostic(`tipc loaded before the caged run: ${String(tipcBefore)}; after: ${String(existsSync("/sys/module/tipc"))}; the run's socketpair: ${String(caged.report["socketpair"])}`);
@@ -456,7 +476,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
     void it("each directive that alone holds a reach or a read-back, deleted from the unit, lets that one through", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
-      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.matches !== undefined)) {
+      for (const row of ROWS.filter((r) => r.reach !== undefined || r.readBack !== undefined || r.stays !== undefined || r.matches !== undefined || r.filters !== undefined)) {
         assertVariant(row);
         reset();
         const run = readFrame(await exchange(minus(row.id).socket, JSON.stringify({ op: "reach", hostNs: hostNamespaces(), targets })));
@@ -474,6 +494,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         for (const k of (row.stays ?? []).filter((c) => c in classes())) if (!(row.as === undefined ? (classes()[k]?.[1] ?? []) : [row.as]).map((w) => `blocked: ${w}`).includes(String(run.report[k]))) missed.push(`${row.directive} deleted, ${k} was ${String(run.report[k])}: another layer should still hold it`);
         for (const k of (row.reach ?? []).filter((c) => c in classes() && !SYS_EMPTY_ON_HOST.has(c))) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
         if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
+        // Without the launcher the run has systemd's filters only, the count the client pins, and CAGE-21 refuses it.
+        if (row.filters !== undefined && (run.readBack.seccompFilters !== String(SECCOMP_FILTERS_SYSTEMD) || judgeFilters(run.readBack.seccompFilters).length === 0)) missed.push(`${row.id}: the run's seccomp filters were ${String(run.readBack.seccompFilters)}, not systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} refused by CAGE-21`);
+        // And its own lock attempt is taken, which CAGE-21's second part refuses whatever systemd's count is.
+        if (row.filters !== undefined && (run.readBack.lock !== "taken" || judgeLock(run.readBack.lock).length === 0)) missed.push(`${row.id}: the run's lock attempt was ${String(run.readBack.lock)}, not taken and refused by CAGE-21`);
       }
       reset();
       assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
@@ -522,20 +546,56 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
 
   void describe("kernel memory the memory limit does not bound", () => {
     /** Runs `act` while sampling every 100 ms: the host's MemFree fall and SUnreclaim rise (kB), and the runs' summed
-     *  memory.current (bytes) at its greatest, over the instances of `prefixes`. */
-    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; charged: number }> => {
+     *  memory.current (bytes) at its greatest, over the instances of `prefixes`. Fix round R3 (R3-4): `uncharged` is
+     *  the greatest, over the samples, of one sample's SUnreclaim rise less the unreclaimable slab charged to the runs
+     *  at that sample (bytes), and `unchargedSlab` the same for all slab (SUnreclaim and SReclaimable, against the runs'
+     *  slab charge). Only this act's runs count: a run still there when it starts, an earlier act's, is left out. A
+     *  sample counts toward those two only while every run of this act seen so far is there to read (once a run's
+     *  processes are gone its charge reads 0 while the kernel frees its slab pages late), and `counted` is how many
+     *  did. `availMin` is MemAvailable's least (kB). */
+    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number; uncharged: number; unchargedSlab: number; availMin: number; counted: number }> => {
       const free0 = meminfo("MemFree");
       const sun0 = meminfo("SUnreclaim");
-      const m = { memFreeFall: 0, sunreclaimRise: 0, charged: 0 };
+      const srec0 = meminfo("SReclaimable");
+      const avail0 = meminfo("MemAvailable");
+      const vm0 = meminfo("VmallocUsed");
+      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0, uncharged: 0, unchargedSlab: 0, availMin: avail0, counted: 0 };
+      let runs = 0;
+      // Every run's own cgroup once: all the instances' processes, by the cgroup each is in.
+      const groupsNow = (): Set<string> => {
+        const g = new Set<string>();
+        for (const pid of prefixes.flatMap((p) => instancePids(p))) { try { g.add(cgroupOf(pid)); } catch { /* gone */ } }
+        return g;
+      };
+      const earlier = groupsNow();
       const take = (): void => {
         m.memFreeFall = Math.max(m.memFreeFall, free0 - meminfo("MemFree"));
-        m.sunreclaimRise = Math.max(m.sunreclaimRise, meminfo("SUnreclaim") - sun0);
+        const sun = meminfo("SUnreclaim");
+        const srec = meminfo("SReclaimable");
+        const avail = meminfo("MemAvailable");
+        m.sunreclaimRise = Math.max(m.sunreclaimRise, sun - sun0);
+        m.availMin = Math.min(m.availMin, avail);
+        // Compiled filters live in vmalloc space, outside the slab.
+        m.vmallocRise = Math.max(m.vmallocRise, meminfo("VmallocUsed") - vm0);
         let sum = 0;
-        // Every run's own cgroup once: all the instances' processes, by the cgroup each is in.
-        const groups = new Set<string>();
-        for (const pid of prefixes.flatMap((p) => instancePids(p))) { try { groups.add(cgroupOf(pid)); } catch { /* gone */ } }
-        for (const cg of groups) { try { sum += Number(readFileSync(`${cg}/memory.current`, "utf8")); } catch { /* gone */ } }
+        const groups = new Set([...groupsNow()].filter((g) => !earlier.has(g)));
+        let slab = 0, slabAll = 0;
+        for (const cg of groups) {
+          try { sum += Number(readFileSync(`${cg}/memory.current`, "utf8")); } catch { /* gone */ }
+          // The slab charged to the run (bytes): unreclaimable, the part of SUnreclaim's rise the run pays for; and all.
+          try {
+            const st = readFileSync(`${cg}/memory.stat`, "utf8");
+            slab += Number(/^slab_unreclaimable (\d+)$/m.exec(st)?.[1] ?? 0);
+            slabAll += Number(/^slab (\d+)$/m.exec(st)?.[1] ?? 0);
+          } catch { /* gone */ }
+        }
         m.charged = Math.max(m.charged, sum);
+        m.slabCharged = Math.max(m.slabCharged, slab);
+        runs = Math.max(runs, groups.size);
+        if (groups.size === 0 || groups.size < runs) return;
+        m.counted++;
+        m.uncharged = Math.max(m.uncharged, (sun - sun0) * 1024 - slab);
+        m.unchargedSlab = Math.max(m.unchargedSlab, (sun - sun0 + srec - srec0) * 1024 - slabAll);
       };
       const timer = setInterval(take, 100);
       try { return { value: await act(), ...m }; } finally { clearInterval(timer); }
@@ -544,42 +604,401 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       try { return readFrame(await exchange(socket, JSON.stringify({ hostNs: hostNamespaces(), ...req }))).report; } catch (e) { return String(e).slice(0, 200); }
     };
     const shipped = "/run/clearseal-cage.sock";
-    const unbounded = minus("nofile-limit").socket;
+    const launcherless = minus("launcher");
+    /** The host's inotify budget per user (fs.inotify.max_user_instances), and the processes of 56 instances that take
+     *  it (the runner's is 1280: 24 processes). The run's TasksMax of 64 holds 60 beside Node's own threads; a host whose
+     *  budget needs more fails the shape by name below, since the run could not take it. */
+    const MAX_USER_INSTANCES = ((): number => { try { return Number(readFileSync("/proc/sys/fs/inotify/max_user_instances", "utf8")); } catch { return 128; } })();
+    const INOTIFY_PROCS = Math.ceil(MAX_USER_INSTANCES / 56) + 1;
+    /** The probe helper's JSON lines in a run's report, each parsed (a report that is not one gives none). */
+    const lines = (report: unknown): Record<string, unknown>[] => {
+      const ls = (report as { lines?: unknown } | null)?.lines;
+      return (Array.isArray(ls) ? ls : []).flatMap((l): Record<string, unknown>[] => { try { return [JSON.parse(String(l)) as Record<string, unknown>]; } catch { return []; } });
+    };
+    /** How far the host's unreclaimable slab and free memory may move beyond an idle run's of the same shape. Measured
+     *  on CI's runner: the slab within 0.6 MB of an idle run's, and free memory, which the host's own page cache also
+     *  moves, within about 53 MB of it; without the launcher the routes moved them by up to 514 MB and 1,164 MB. */
+    const SLAB_NOISE_KB = 16 * 1024;
+    const FREE_NOISE_KB = 128 * 1024;
+    /** CSR-WO-3002's R3 shapes, at the shipped bounds (LimitNOFILE=64, at most four runs): each route through the unit
+     *  without the launcher (its row), then through the shipped unit, and an idle run of the same shape (nothing asked
+     *  of the kernel: no file, no filter) for what the host's memory moves by anyway. */
+    const SHAPES = [
+      { route: "byte-range locks", key: "locks", req: { op: "locks", files: 2000, per: 256, procs: 4, holdMs: 1500 }, idle: { files: 0 }, runs: 1, each: 4 },
+      { route: "open-file-description locks on mapped files, each descriptor closed", key: "locks", req: { op: "ofdlocks", files: 20000, k: 128, holdMs: 1500 }, idle: { files: 0 }, runs: 1, each: 1 },
+      { route: "classic socket filters, forty processes", key: "filters", req: { op: "filters", n: 60, procs: 40, holdMs: 4000 }, idle: { n: 0 }, runs: 2, each: 40 },
+      { route: "classic socket filters of absolute loads, four runs", key: "filters", req: { op: "filters", n: 60, procs: 24, holdMs: 4000, absLen: 1024 }, idle: { n: 0 }, runs: 4, each: 24 },
+      // A run's own seccomp filters, which systemd's filter allows: up to seven of 4096 instructions in each of forty
+      // processes (the kernel's limit for one process is 32768 instructions in all), four runs at once.
+      { route: "seccomp filters a run's processes stack on themselves, four runs", key: "filters", req: { op: "stack", n: 7, procs: 40, holdMs: 4000 }, idle: { n: 0 }, runs: 4, each: 40 },
+      // Fix round R1, each capped. POSIX ACLs on directories of the run's /tmp: about 4,000, two ACLs each, as many
+      // named users and groups as the run may name (its user namespace maps few ids). Their cost, measured, is under the
+      // slab margin below (SLAB_NOISE_KB), so for these two the slab and free-memory checks prove nothing: what proves
+      // the block is that every process is refused at its first try with EPERM, and the ACLs taken without the launcher.
+      { route: "POSIX ACLs on directories", key: "acls", req: { op: "acl", n: 4000, entries: 4000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
+      { route: "POSIX ACLs on mapped memfds, each descriptor closed", key: "acls", req: { op: "memfdacl", n: 4000, entries: 4000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
+      // One million one-page ranges of a shared memfd, two policies alternating.
+      { route: "memory policies on a shared memfd", key: "policies", req: { op: "policy", n: 1_000_000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
+      // Eight processes of 10,000 read leases each, every one on its own open of a file of /tmp, mapped, then closed,
+      // 1,000 to a file. (40,000 each, measured, did not finish in the run's time at its CPU quota.)
+      { route: "leases, each open mapped and closed", key: "leases", req: { op: "leases", n: 10_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
+      // The same, by fcntl's delegation command, the other way to the same lease.
+      { route: "delegations, each open mapped and closed", key: "leases", req: { op: "delegs", n: 10_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
+      // Eight processes of 50,000 one-page mappings each, every one named its own name (no two merge), so about 80 MB
+      // of mappings charged to the run beside the names that are not.
+      { route: "names of anonymous mappings", key: "names", req: { op: "vmanames", n: 50_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
+      // Native-AIO events, as many as the host gives, held: a budget the whole host shares (fs.aio-max-nr).
+      { route: "native-AIO events", key: "events", req: { op: "aio", holdMs: 4000 }, idle: {}, runs: 1, each: 1, outside: "aio" },
+      // Fix round R2: the host root user's per-user budgets, which the run's user namespace (made by systemd while it
+      // is root) charges at its parent level. inotify instances in as many processes as take the host's
+      // fs.inotify.max_user_instances with 56 each (each is a descriptor, and LimitNOFILE is 64); real-time signals
+      // queued, as many as the run may; message queues of the default size, as many as it may. Without the fix (the
+      // launcher, or the unit's limit line, deleted) host root's own call is refused during the hold; shipped, it is
+      // answered. Shipped, the signals stop at the unit's 64 and the queues at none.
+      { route: "inotify instances", key: "instances", req: { op: "inotify", n: 56, procs: INOTIFY_PROCS, holdMs: 4000 }, idle: { n: 0 }, runs: 1, each: INOTIFY_PROCS, outside: "inotify", via: "launcher", shipped: { most: 0, error: "EPERM" } },
+      { route: "queued real-time signals", key: "signals", req: { op: "sigpending", holdMs: 4000 }, idle: {}, runs: 1, each: 1, outside: "sigqueue", via: "sigpending-limit", shipped: { most: 64, error: "EAGAIN" } },
+      { route: "POSIX message queues", key: "queues", req: { op: "mqueue", holdMs: 4000 }, idle: {}, runs: 1, each: 1, outside: "mq", via: "msgqueue-limit", shipped: { most: 0, error: "EMFILE" } },
+    ] as const;
+    /** During each hold, the host's side of the budget the shape spends, as the runner's user: a 3000-instruction
+     *  seccomp filter outside every run (the compiled-filter budget), or one native-AIO context (fs.aio-max-nr). */
+    const outside = (kind: string): string => {
+      // Fix round R2's three are the host root user's own calls, made as root: the budget is root's, not the runner user's.
+      const root: Record<string, string[]> = { inotify: [PROBE, "inotify-one"], sigqueue: [PROBE, "sigqueue-one"], mq: [PROBE, "mq-one", `/clearseal-outside-${String(process.pid)}`] };
+      const r = root[kind];
+      if (r !== undefined) return spawnSync("/usr/bin/sudo", ["-n", ...r], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+      return spawnSync(PROBE, kind === "aio" ? ["aio-one"] : ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+    };
+    /** What the host root user's call answers while a run holds the budget (once it is free again, "ok"). */
+    const ROOT_REFUSED: Record<string, string> = { inotify: '{"inotify":"EMFILE"}', sigqueue: '{"sigqueue":"EAGAIN"}', mq: '{"mq":"EMFILE"}' };
 
-    void it("byte-range locks a run holds, through the unit with and without its descriptor limit, measured on the host", { skip: PREPARED }, async (t) => {
-      // About 0.5 GiB of locks if nothing stops them: within what the runner can spare, and stopped by the run's end.
-      const asked = { op: "locks", files: 2000, per: 256, procs: 4, holdMs: 1500 };
-      // Open-file-description locks, each file kept by a mapping and its descriptor closed: the limit does not bound
-      // these. About 0.5 GiB of lock objects if nothing stops them.
-      const resid = { op: "ofdlocks", files: 20000, k: 128, holdMs: 1500 };
-      for (const [what, socket, req] of [["without LimitNOFILE", unbounded, asked], ["with LimitNOFILE=64", shipped, asked], ["with LimitNOFILE=64, open-file-description locks on mapped files", shipped, resid]] as const) {
-        const r = await kernelSampled(["clearseal-cage", minus("nofile-limit").prefix], () => said(socket, req));
-        t.diagnostic(`locks ${what} (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run charged at most ${String(r.charged)} B; it said ${JSON.stringify(r.value)}`);
-        if (socket === shipped && req === asked) assert.equal(JSON.stringify(r.value).match(/\\"error\\":\\"EMFILE\\"/g)?.length, 4, "with the descriptor limit, each process stops at EMFILE");
-        await sleep(1000);
+    void it("each route to kernel memory or a host-wide budget: through the unit without the launcher each takes its cost, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
+      t.diagnostic(`the runner's vm.max_map_count is ${readFileSync("/proc/sys/vm/max_map_count", "utf8").trim()}, fs.aio-max-nr ${readFileSync("/proc/sys/fs/aio-max-nr", "utf8").trim()}, fs.inotify.max_user_instances ${String(MAX_USER_INSTANCES)} (so ${String(INOTIFY_PROCS)} processes), this process's limits: ${readFileSync("/proc/self/limits", "utf8").split("\n").filter((l) => /pending signals|msgqueue|locked memory/.test(l)).join("; ").replace(/\s+/g, " ")}`);
+      const missed: string[] = [];
+      assert.ok(INOTIFY_PROCS <= 60, `the runner's fs.inotify.max_user_instances (${String(MAX_USER_INSTANCES)}) needs ${String(INOTIFY_PROCS)} processes of 56 to take, over the 60 a run holds: the inotify shape cannot measure root's budget here`);
+      for (const shape of SHAPES) {
+        const held: Record<string, string> = {};
+        /** The runs at once, and the outside filter tried while they hold. */
+        const runs = async (how: string, socket: string, req: Record<string, unknown>): Promise<unknown[]> => {
+          const all = Promise.all(Array.from({ length: shape.runs }, () => said(socket, req)));
+          await sleep(1000);
+          held[how] = outside("outside" in shape ? shape.outside : "seccomp");
+          return all;
+        };
+        const without = minus("via" in shape ? shape.via : "launcher");
+        const before = await kernelSampled([without.prefix], () => runs("before", without.socket, shape.req));
+        await sleep(1500);
+        const idle = await kernelSampled(["clearseal-cage"], () => runs("idle", shipped, { ...shape.req, ...shape.idle }));
+        await sleep(1500);
+        const after = await kernelSampled(["clearseal-cage"], () => runs("after", shipped, shape.req));
+        await sleep(1500);
+        for (const [how, r, key] of [["via" in shape && shape.via !== "launcher" ? `without ${shape.via}'s line` : "without the launcher", before, "before"], ["idle, through the shipped unit", idle, "idle"], ["through the shipped unit", after, "after"]] as const) {
+          t.diagnostic(`${shape.route}, ${String(shape.runs)} run(s), ${how} (${JSON.stringify(shape.req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, VmallocUsed rose ${String(r.vmallocRise)} kB, the runs charged at most ${String(r.charged)} B; a filter outside them during the hold: ${String(held[key])}; they said ${JSON.stringify(r.value).slice(0, 600)}`);
+        }
+        if ("outside" in shape && shape.outside !== "aio") {
+          // The host root user's budget: refused to root while the run without the fix holds it, answered shipped.
+          if (held["after"] !== `{"${shape.outside}":"ok"}`) missed.push(`${shape.route}: through the shipped unit the host root user's own call was refused: ${String(held["after"])}`);
+          if (held["before"] !== ROOT_REFUSED[shape.outside]) missed.push(`${shape.route}: without the fix the host root user's own call was not refused (${String(held["before"])}), so the run did not take root's budget`);
+        } else if ("outside" in shape) {
+          // The host's AIO budget: taken whole without the launcher, so a context outside the runs is refused then.
+          if (!/"aio":"ok"/.test(held["after"] ?? "")) missed.push(`${shape.route}: through the shipped unit a context outside the runs was refused: ${String(held["after"])}`);
+          if (!/"aio":"EAGAIN"/.test(held["before"] ?? "")) missed.push(`${shape.route}: without the launcher a context outside the runs was not refused (${String(held["before"])}), so the run did not take the budget`);
+        } else if (!/"seccomp":"ok"/.test(held["after"] ?? "")) missed.push(`${shape.route}: through the shipped unit a filter outside the runs was not installed: ${String(held["after"])}`);
+        if (after.vmallocRise > idle.vmallocRise + SLAB_NOISE_KB) missed.push(`${shape.route}: the host's vmalloc use rose ${String(after.vmallocRise)} kB, against an idle run's ${String(idle.vmallocRise)} kB`);
+        const taken = (r: { value: unknown[] }): number => r.value.flatMap(lines).reduce((n, l) => n + (typeof l[shape.key] === "number" ? Number(l[shape.key]) : 0), 0);
+        if (taken(before) === 0) missed.push(`${shape.route}: without the launcher nothing was taken, so none taken through the cage proves nothing`);
+        const denied = after.value.flatMap(lines).filter((l) => shape.key in l);
+        const want = "shipped" in shape ? shape.shipped : { most: 0, error: "EPERM" };
+        if (denied.length !== shape.runs * shape.each || denied.some((l) => Number(l[shape.key]) > want.most || l["error"] !== want.error)) missed.push(`${shape.route}: through the shipped unit not every process was refused with ${want.error} after at most ${String(want.most)}: ${JSON.stringify(denied).slice(0, 300)}`);
+        if (after.sunreclaimRise > idle.sunreclaimRise + SLAB_NOISE_KB) missed.push(`${shape.route}: the host's unreclaimable slab rose ${String(after.sunreclaimRise)} kB, against an idle run's ${String(idle.sunreclaimRise)} kB`);
+        if (after.memFreeFall > idle.memFreeFall + FREE_NOISE_KB) missed.push(`${shape.route}: the host's free memory fell ${String(after.memFreeFall)} kB, against an idle run's ${String(idle.memFreeFall)} kB`);
       }
+      assert.deepEqual(missed, [], "the launcher closes each route, and each is measured open without it");
     });
 
-    void it("classic socket filters two runs hold, and a seccomp filter outside both, with and without the descriptor limit, measured", { skip: PREPARED }, async (t) => {
-      const seccomp = (): string => spawnSync(PROBE, ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
-      t.diagnostic(`a 3000-instruction seccomp filter outside any run, before: ${seccomp()}`);
-      const asked = { op: "filters", n: 3000, procs: 1, holdMs: 4000 };
-      const resid = { op: "filters", n: 60, procs: 40, holdMs: 4000 };
-      // Absolute loads, which compile larger, at four runs at once (MaxConnections): about 0.9 GiB if nothing stops them.
-      const absolute = { op: "filters", n: 60, procs: 24, holdMs: 4000, absLen: 1024 };
-      for (const [what, socket, req, runs] of [["without LimitNOFILE", unbounded, asked, 2], ["with LimitNOFILE=64", shipped, asked, 2], ["with LimitNOFILE=64, many processes", shipped, resid, 2], ["with LimitNOFILE=64, absolute loads, four runs", shipped, absolute, 4]] as const) {
-        let outside = "not tried";
-        const r = await kernelSampled(["clearseal-cage", minus("nofile-limit").prefix], async () => {
-          const both = Promise.all(Array.from({ length: runs }, () => said(socket, req)));
-          await sleep(3000);
-          outside = seccomp();
-          return both;
-        });
-        if (socket === shipped && req === asked) assert.equal(JSON.stringify(r.value).match(/\\"error\\":\\"EMFILE\\"/g)?.length, 2, "with the descriptor limit, each run stops at EMFILE");
-        t.diagnostic(`filters ${what}, ${String(runs)} runs (${JSON.stringify(req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the runs charged at most ${String(r.charged)} B; a seccomp filter outside both during the hold: ${outside}; they said ${JSON.stringify(r.value)}`);
+    void it("fix round R2: the run's user namespace is owned by the host root user, as systemd makes it while it is root", { skip: PREPARED }, async (t) => {
+      await holdThenHangUp(shipped);
+      const pids = instancePids("clearseal-cage");
+      const owner = pids[0] === undefined ? "no run" : spawnSync("/usr/bin/sudo", ["-n", PROBE, "nsowner", `/proc/${String(pids[0])}/ns/user`], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+      t.diagnostic(`the run's user namespace (pid ${String(pids[0])}): ${owner}; the host's fs.inotify.max_user_instances: ${String(MAX_USER_INSTANCES)}`);
+      for (const p of pids) { try { process.kill(p, "SIGKILL"); } catch { /* gone */ } }
+      assert.equal(owner, '{"owner":0}', "NS_GET_OWNER_UID names host uid 0");
+    });
+
+    void it("fix round R2: each per-user counter the kernel keeps up the user-namespace chain is denied, bounded or out of the run's reach, measured", { skip: PREPARED }, async (t) => {
+      const counters = async (socket: string): Promise<Record<string, unknown>> => {
+        const r = await said(socket, { op: "counters" });
+        return lines(r)[0] ?? { said: JSON.stringify(r).slice(0, 300) };
+      };
+      const caged = await counters(shipped);
+      const unlimited = await counters(minus("memlock-limit").socket);
+      t.diagnostic(`shipped: ${JSON.stringify(caged)}`);
+      t.diagnostic(`without LimitMEMLOCK=0: ${JSON.stringify(unlimited)}`);
+      // Namespaces of each kind (RestrictNamespaces), fanotify (no system-call group of the unit's holds it), inotify
+      // (the launcher): EPERM. Message queues: none (LimitMSGQUEUE=0, EMFILE). Locked memory, by SysV shared memory's
+      // SHM_LOCK (the one way to the counter) and by mlock: EPERM (LimitMEMLOCK=0). Signals and timers: at most 64.
+      // A new user namespace by clone(2) too (RestrictNamespaces); clone3(2), which systemd's filter answers ENOSYS
+      // so the C library falls back to clone; joining namespaces by setns(2), which counts nothing, whatever answers.
+      const SETNS = ["setns_user", "setns_net", "clone3_userns"];
+      assert.deepEqual(Object.fromEntries(Object.entries(caged).filter(([k]) => !["signals", "timers", "ordinary", ...SETNS].includes(k))), { userns: "EPERM", pidns: "EPERM", utsns: "EPERM", ipcns: "EPERM", netns: "EPERM", mntns: "EPERM", cgroupns: "EPERM", timens: "EPERM", fanotify_init: "EPERM", inotify_init1: "EPERM", mq_open: "EMFILE", shm_lock: "EPERM", mlock: "EPERM", clone_userns: "EPERM" });
+      assert.ok(["ENOSYS", "EPERM"].includes(String(caged["clone3_userns"])), `clone3 with a new user namespace: ${String(caged["clone3_userns"])}`);
+      for (const k of ["setns_user", "setns_net"]) assert.notEqual(caged[k], "ok", `${k} joins nothing`);
+      for (const k of ["signals", "timers"]) assert.ok(Number(caged[k]) > 0 && Number(caged[k]) <= 64, `${k}: ${String(caged[k])}, between 1 and LimitSIGPENDING's 64`);
+      // Ordinary signals: one process holds up to one of each in its two sets, which the limit does not refuse
+      // (the ordinary-signal shape below measures what a whole run holds against the host root user).
+      assert.ok(Number(caged["ordinary"]) > 0 && Number(caged["ordinary"]) <= 62, `ordinary signals pending in one process: ${String(caged["ordinary"])}`);
+      // The locked-memory line's own row: without it the same run locks pages. Since fix round R3 the launcher
+      // denies shmget, so locking System V shared memory is refused before the limit is asked, either way.
+      assert.deepEqual([unlimited["shm_lock"], unlimited["mlock"]], ["EPERM", "ok"], "without LimitMEMLOCK=0 a run locks memory, counted up the chain");
+    });
+
+    /** The host root user's count of queued signals: SigQ in PID 1's status (its user's count, which a run's
+     *  signals reach up the user-namespace chain). Readable by the runner's user. */
+    const rootSigQ = (): number => Number(/^SigQ:\s+(\d+)\//m.exec(readFileSync("/proc/1/status", "utf8"))?.[1] ?? Number.NaN);
+
+    void it("fix round R2: ordinary signals a run queues past its pending-signal limit, counted against the host root user: halved by the launcher, at most SIGNALS_PER_RUN, measured", { skip: PREPARED }, async (t) => {
+      // As many processes as the run's tasks allow (Node's own threads count against TasksMax): each holds every
+      // ordinary signal in its process set and its thread's.
+      const req = { op: "ordinary", procs: 60, holdMs: 3000 };
+      // Fix round R3 (R3-3): the kernel compares root's shared count with each caller's own limit, so during the hold
+      // a root call under a limit of its own a little above the count before is refused.
+      let lowered = "";
+      const measure = async (socket: string): Promise<{ rise: number; said: unknown; runSigQ: number }> => {
+        const base = rootSigQ();
+        const p = said(socket, req);
+        await sleep(1500);
+        const rise = rootSigQ() - base;
+        if (socket === shipped) {
+          const limit = String(base + 200);
+          lowered = spawnSync("/usr/bin/sudo", ["-n", "/usr/bin/prlimit", `--sigpending=${limit}:${limit}`, "--", PROBE, "sigqueue-one"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+          lowered = `under a limit of ${limit}: ${lowered}`;
+        }
+        const r = await p;
+        const ls = lines(r).filter((l) => "sigq" in l);
+        return { rise, said: r, runSigQ: Math.max(...ls.map((l) => Number(l["sigq"])), -1) };
+      };
+      const before = await measure(launcherless.socket);
+      await sleep(1500);
+      const after = await measure(shipped);
+      for (const [how, r] of [["without the launcher", before], ["through the shipped unit", after]] as const) {
+        t.diagnostic(`ordinary signals, ${how} (${JSON.stringify(req)}): the host root user's SigQ rose ${String(r.rise)} during the hold; the run's own count at most ${String(r.runSigQ)}; it said ${JSON.stringify(r.said).slice(0, 400)}`);
+      }
+      t.diagnostic(`a root call during the shipped hold, ${lowered}`);
+      assert.match(lowered, /"sigqueue":"EAGAIN"/, "a root service whose own pending-signal limit is under the count a run raises is refused (the README's install requirement)");
+      assert.ok(after.rise > 0, "the shipped run's ordinary signals reach the host root user's count (the residual is real)");
+      assert.ok(after.rise <= SIGNALS_PER_RUN, `through the shipped unit the host root user's count rose ${String(after.rise)}, over SIGNALS_PER_RUN (${String(SIGNALS_PER_RUN)}), which CAGE-23 sizes the host by`);
+      assert.ok(before.rise > after.rise * 1.5, `without the launcher's signal-queueing denies the run held more: ${String(before.rise)} against ${String(after.rise)}`);
+    });
+
+    /** Fix round R2: kernel memory a run holds beyond its charge through calls it may still make (mapping splits, the
+     *  residual) and through the calls R2 denies (listen, F_SETOWN). Uncharged is the host's SUnreclaim rise less the
+     *  unreclaimable slab charged to the runs; the ratio is that against everything the runs were charged. */
+    const RESIDUAL = [
+      // Sixteen processes, each one mapping split into 50,000 by unmapping every second page: the mapping tree's nodes.
+      { route: "mapping splits", key: "splits", req: { op: "splits", n: 50_000, procs: 16, holdMs: 3000 }, denied: false },
+      // Thirty AF_UNIX listeners, each filled to its backlog by clients that then close.
+      { route: "connections queued on listeners, clients closed", key: "queued", req: { op: "unixq", n: 30, procs: 1, holdMs: 3000 }, denied: true },
+      // Eight processes of 50,000 opens of one file each, mapped, given an owner, closed.
+      { route: "owners of mapped, closed opens", key: "owners", req: { op: "owners", n: 50_000, procs: 8, holdMs: 3000 }, denied: true },
+    ] as const;
+
+    void it("fix round R2: kernel memory a run holds beyond its charge, through calls it may make, is at most UNCHARGED_PER_RUN; through listen and F_SETOWN, which the launcher denies, it is more", { skip: PREPARED }, async (t) => {
+      const missed: string[] = [];
+      const uncharged = (r: { uncharged: number }): number => Math.max(0, r.uncharged);
+      for (const shape of RESIDUAL) {
+        const before = shape.denied ? await kernelSampled([launcherless.prefix], () => said(launcherless.socket, shape.req)) : undefined;
+        if (before !== undefined) await sleep(1500);
+        const after = await kernelSampled(["clearseal-cage"], () => said(shipped, shape.req));
+        await sleep(1500);
+        for (const [how, r] of [["without the launcher", before], ["through the shipped unit", after]] as const) {
+          if (r === undefined) continue;
+          // A run that holds 3 s gives some 30 samples while it is there; fewer means the measure read nothing.
+          if (r.counted < 10) missed.push(`${shape.route}, ${how}: ${String(r.counted)} samples counted while the run was there`);
+          t.diagnostic(`${shape.route}, ${how} (${JSON.stringify(shape.req)}): SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run's unreclaimable slab charged ${String(r.slabCharged)} B, the run charged at most ${String(r.charged)} B: uncharged ${String(uncharged(r))} B, ${(uncharged(r) / Math.max(1, r.charged)).toFixed(3)} of its charge, over ${String(r.counted)} samples; it said ${JSON.stringify(r.value).slice(0, 500)}`);
+        }
+        // Fix round R3: against the measured worst a run holds uncharged (CAGE-24), not a ratio of its charge.
+        if (uncharged(after) > UNCHARGED_PER_RUN) missed.push(`${shape.route}: through the shipped unit the run held ${String(uncharged(after))} B uncharged, over UNCHARGED_PER_RUN (${String(UNCHARGED_PER_RUN)} B)`);
+        const got = lines(after.value).filter((l) => shape.key in l);
+        if (shape.key === "splits" && got.reduce((n, l) => n + Number(l["splits"]), 0) < 16 * 50_000 * 0.9) missed.push(`mapping splits: the shipped run made too few to measure: ${JSON.stringify(got).slice(0, 300)}`);
+        if (shape.key === "queued" && got.some((l) => l["queued"] !== 0 || l["error"] !== "EPERM")) missed.push(`queued connections: through the shipped unit listen was not refused with EPERM: ${JSON.stringify(got).slice(0, 300)}`);
+        if (shape.key === "owners" && got.some((l) => l["owners"] !== 0 || l["refused"] !== "EPERM")) missed.push(`owners: through the shipped unit F_SETOWN was not refused with EPERM: ${JSON.stringify(got).slice(0, 300)}`);
+        if (before !== undefined && uncharged(before) <= uncharged(after) + SLAB_NOISE_KB * 1024) missed.push(`${shape.route}: without the launcher the run held ${String(uncharged(before))} B uncharged, not more than shipped (${String(uncharged(after))} B), so the deny proves nothing`);
+      }
+      assert.deepEqual(missed, [], "what a run holds beyond its charge is at most UNCHARGED_PER_RUN, and the denied routes held more");
+    });
+
+    /** Fix round R3: the host keeps this much available during every R3 shape: the runs stop filling under it (2 GiB,
+     *  and 256 MiB of margin for the sampling's own lag), and each test asserts the least it saw. */
+    const KEEP_KB = 2048 * 1024;
+    /** Objects per slab page of each cache, from /proc/slabinfo (read as root on the runner). */
+    const objsPerSlab = (): Record<string, number> => {
+      const out: Record<string, number> = {};
+      for (const l of asRoot(["/usr/bin/cat", "/proc/slabinfo"]).split("\n")) {
+        const f = l.trim().split(/\s+/);
+        if (f.length > 5 && /^\d+$/.test(f[4] ?? "")) out[f[0] ?? ""] = Number(f[4]);
+      }
+      return out;
+    };
+    /** The host's floor (a run cannot read the host's memory: ProcSubset=pid): if MemAvailable comes within 128 MiB of
+     *  KEEP_KB, every running instance of the shipped unit and of its variants is killed as root, and the test records it. */
+    const watched = async <T>(act: () => Promise<T>): Promise<{ value: T; fired: boolean }> => {
+      let fired = false;
+      const timer = setInterval(() => {
+        if (!fired && meminfo("MemAvailable") < KEEP_KB + 128 * 1024) {
+          fired = true;
+          try { asRoot(["/usr/bin/systemctl", "kill", "--signal=SIGKILL", "clearseal-cage*@*.service"]); } catch { /* none running */ }
+        }
+      }, 50);
+      try { return { value: await act(), fired }; } finally { clearInterval(timer); }
+    };
+    const perSlab = (o: Record<string, number>, names: string[]): number => names.map((n) => o[n]).find((v) => v !== undefined) ?? 8;
+    const kmalloc = (o: Record<string, number>, size: string): number => perSlab(o, [`kmalloc-cg-${size}`, `kmalloc-${size}`]);
+
+    void it("fix round R3: slab pages each held by one object, through the shipped unit: one run and four at once, by AF_UNIX datagrams and by tmpfs files then mappings, at most UNCHARGED_PER_RUN a run; by SysV messages, refused", { skip: PREPARED }, async (t) => {
+      const o = objsPerSlab();
+      const SIZES = ["4k", "2k", "1k", "512", "256", "192", "128"];
+      // A datagram's head is its length and 320 B of shared info, in the kmalloc size it fills, or the small-head cache.
+      const dgram = [`7872:${String(kmalloc(o, "8k"))}`, `3776:${String(kmalloc(o, "4k"))}`, `1728:${String(kmalloc(o, "2k"))}`, `704:${String(kmalloc(o, "1k"))}`, `100:${String(perSlab(o, ["skbuff_small_head", "kmalloc-cg-512", "kmalloc-512"]))}`];
+      const files = [String(perSlab(o, ["shmem_inode_cache"])), String(perSlab(o, ["vm_area_struct"]))];
+      const ship = { socket: shipped, prefix: "clearseal-cage", how: "through the shipped unit" };
+      // SysV messages without the launcher: the route as the shipped unit was before fix round R3's deny.
+      const kinds = [
+        { kind: "msg", spec: [4048, 2000, 976, 464, 208, 144, 80].map((p, i) => `${String(p)}:${String(kmalloc(o, SIZES[i] ?? "4k"))}`), via: { socket: launcherless.socket, prefix: launcherless.prefix, how: "without the launcher" } },
+        { kind: "msg", spec: ["4048:" + String(kmalloc(o, "4k"))], via: ship },
+        { kind: "dgram", spec: dgram, via: ship },
+        { kind: "files", spec: files, via: ship },
+        { kind: "all", spec: [...dgram, ...files], via: ship },
+      ] as const;
+      t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB, net.core.wmem_max ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}, wmem_default ${readFileSync("/proc/sys/net/core/wmem_default", "utf8").trim()}, net.unix.max_dgram_qlen ${readFileSync("/proc/sys/net/unix/max_dgram_qlen", "utf8").trim()}`);
+      let least = Number.POSITIVE_INFINITY;
+      const missed: string[] = [];
+      for (const k of kinds) {
+        for (const count of [1, 4]) {
+          // RuntimeMaxSec=10: 7 s to fill, 1.5 s held, and the start inside the rest.
+          const req = { op: "slabfrag", kind: k.kind, runMs: 7000, holdMs: 1500, spec: [...k.spec] };
+          const sun0 = meminfo("SUnreclaim");
+          const w = await watched(() => kernelSampled([k.via.prefix], () => Promise.all(Array.from({ length: count }, () => said(k.via.socket, req)))));
+          const r = w.value;
+          const name = `${k.kind}, ${k.via.how}, ${String(count)} run(s) at once`;
+          await sleep(4000);
+          const left = meminfo("SUnreclaim") - sun0;
+          least = Math.min(least, r.availMin);
+          const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}${"kept" in l ? `/kept ${String(l["kept"])}` : ""}${"sndbuf" in l ? `/sndbuf ${String(l["sndbuf"])}` : ""}`));
+          const worst = Math.max(r.uncharged, r.unchargedSlab);
+          // Fix round R4: the verdict is judgeFill's (client.ts), whose hermetic cases show a run that filled nothing red.
+          missed.push(...judgeFill({ name, kind: k.kind, count, out: r.value.flatMap((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined }));
+          t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
+          await sleep(1000);
+        }
+      }
+      assert.ok(least >= KEEP_KB, `the runner kept at least 2 GiB available throughout (least ${String(least)} kB)`);
+      assert.deepEqual(missed, [], "each form is at most UNCHARGED_PER_RUN a run, and the SysV form is refused");
+    });
+
+    void it("fix round R3: cached file pages a run splices into AF_UNIX sockets it never reads: without the launcher, the page cache left after a drop during the hold, against an idle run's; through the shipped unit, refused", { skip: PREPARED }, async (t) => {
+      // Sized so the runner keeps 2 GiB available with the pages pinned, at most 1 GiB.
+      const mb = Math.max(64, Math.min(1024, Math.floor(meminfo("MemAvailable") / 1024) - 3072));
+      const procs = Math.min(8, Math.ceil(mb / 200) + 1);
+      const variant = async (socket: string, pinMb: number, prefix: string): Promise<{ cached: number; cached0: number; charged: number; least: number; said: unknown; stat: string; fired: boolean }> => {
+        // The runner's own read puts the files in the page cache, charged to its own cgroup, not the run's.
+        spawnSync(PROBE, ["preread", String(mb)], { encoding: "utf8", timeout: 60_000 });
+        const cached0 = meminfo("Cached");
+        let cached = -1;
+        // The run's own memory, by kind, at its greatest charge.
+        let peak = -1, stat = "";
+        const look = setInterval(() => {
+          for (const pid of instancePids(prefix)) {
+            try {
+              const cg = cgroupOf(pid);
+              const c = Number(readFileSync(`${cg}/memory.current`, "utf8"));
+              if (c > peak) { peak = c; stat = readFileSync(`${cg}/memory.stat`, "utf8").split("\n").filter((l) => /^(anon|file|kernel|sock|shmem|slab|file_mapped|unevictable) /.test(l)).join(", "); }
+            } catch { /* gone */ }
+          }
+        }, 100);
+        const { value: r, fired } = await watched(() => kernelSampled([prefix], async () => {
+          const p = said(socket, { op: "pin", mb: pinMb, procs, holdMs: 4000 });
+          await sleep(2500);
+          asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=1"]);
+          await sleep(300);
+          cached = meminfo("Cached");
+          return p;
+        }));
+        clearInterval(look);
+        return { cached, cached0, charged: r.charged, least: r.availMin, said: r.value, stat, fired };
+      };
+      const idle = await variant(shipped, 0, "clearseal-cage");
+      await sleep(1500);
+      // Before fix round R3's deny the launcher left splice to systemd's filter, so the unit without the launcher is
+      // the same route as the shipped unit was.
+      const before: Record<string, Awaited<ReturnType<typeof variant>>> = {};
+      for (const size of [256, mb]) {
+        before[String(size)] = await variant(launcherless.socket, size, launcherless.prefix);
         await sleep(1500);
       }
-      t.diagnostic(`a 3000-instruction seccomp filter outside any run, after: ${seccomp()}`);
+      const after = await variant(shipped, mb, "clearseal-cage");
+      const rows: [string, Awaited<ReturnType<typeof variant>>][] = [["idle, through the shipped unit", idle], ...Object.entries(before).map(([size, v]): [string, Awaited<ReturnType<typeof variant>>] => [`pinning ${size} MiB, without the launcher`, v]), [`pinning ${String(mb)} MiB, through the shipped unit`, after]];
+      for (const [how, v] of rows) {
+        t.diagnostic(`splice, ${how}: Cached ${String(v.cached0)} kB before, ${String(v.cached)} kB after the drop during the hold (${String(v.cached - idle.cached)} kB over idle's); the run charged at most ${String(v.charged)} B (${v.stat}); MemAvailable least ${String(v.least)} kB; it said ${JSON.stringify(v.said).slice(0, 500)}`);
+      }
+      assert.ok(Math.min(idle.least, after.least, ...Object.values(before).map((v) => v.least)) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
+      // Fix round R4: a fired watchdog is a failure in every shape.
+      assert.deepEqual(rows.filter(([, v]) => v.fired).map(([how]) => how), [], "the watchdog never fired");
+      const pinnedLines = lines(after.said).filter((l) => "pinned" in l);
+      assert.ok(pinnedLines.some((l) => l["error"] === "EPERM") && pinnedLines.every((l) => l["pinned"] === 0 && (l["error"] === "EPERM" || l["error"] === "none")), `through the shipped unit splice is refused and nothing pinned: ${JSON.stringify(after.said).slice(0, 300)}`);
+      assert.ok(after.cached - idle.cached < 64 * 1024, `through the shipped unit the drop left the page cache as an idle run's (${String(after.cached - idle.cached)} kB over it)`);
+      const most = Math.max(...Object.values(before).map((v) => v.cached - idle.cached));
+      assert.ok(most > after.cached - idle.cached + 64 * 1024, `without the launcher the drop left more page cache than shipped: ${String(most)} kB over idle's`);
+    });
+
+    void it("fix round R4: host inodes a run pins by mapping, through the shipped unit: after the host walks /usr, the slab a drop of the inode and dentry caches during the hold leaves, against an idle run's and less each run's own, is at most INODE_PIN an inode mapped and within CAGE-24's term; Landlock refused", { skip: PREPARED }, async (t) => {
+      // RuntimeMaxSec=10, and the program waits 9 s for the probe: 5 s to walk and map, 3 s held, the drop inside.
+      const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800, PROCS = 8;
+      const st = statfsSync("/usr");
+      const inUse = st.files - st.ffree;
+      const parse = (text: string): Record<string, unknown>[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
+      const measure = async (procs: number): Promise<{ slab: number; own: number; pids: number; dropAt: number; least: number; host: Record<string, unknown>[]; out: Record<string, unknown>[]; fired: boolean }> => {
+        // The host walks /usr first, so the inodes and dentries the run reaches are cached already, charged to the
+        // runner's own cgroup; the idle run's drop empties the caches, so each measure walks again.
+        const host = parse(spawnSync(PROBE, ["mmapin", "0", "60000", "0"], { encoding: "utf8", timeout: 90_000 }).stdout);
+        let slab = -1, own = -1, pids = 0, dropAt = 0;
+        const w = await watched(() => kernelSampled(["clearseal-cage"], async () => {
+          const p = said(shipped, { op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS });
+          await sleep(DROP_AT);
+          dropAt = Date.now();
+          asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
+          await sleep(300);
+          slab = (meminfo("SReclaimable") + meminfo("SUnreclaim")) * 1024;
+          own = 0;
+          pids = instancePids("clearseal-cage").length;
+          for (const pid of instancePids("clearseal-cage")) {
+            try { own = Math.max(own, Number(/^slab (\d+)$/m.exec(readFileSync(`${cgroupOf(pid)}/memory.stat`, "utf8"))?.[1] ?? 0)); } catch { /* gone */ }
+          }
+          return p;
+        }));
+        return { slab, own, pids, dropAt, least: w.value.availMin, host, out: lines(w.value.value), fired: w.fired };
+      };
+      const idle = await measure(0);
+      await sleep(1500);
+      const pin = await measure(PROCS);
+      const pinnedSlab = pin.slab - pin.own - (idle.slab - idle.own);
+      const procLines = pin.out.filter((l) => "mapped" in l);
+      const mapped = procLines.reduce((n, l) => n + (typeof l["mapped"] === "number" ? l["mapped"] : 0), 0);
+      const walk = (m: { out: Record<string, unknown>[] }): string => JSON.stringify(m.out.find((l) => "walked" in l) ?? {});
+      t.diagnostic(`inodes pinned by mapping: the file system holding /usr has ${String(st.files)} inodes, ${String(inUse)} in use (CAGE-24's term ${String(Math.ceil((inUse * INODE_PIN) / 2 ** 20))} MiB at ${String(INODE_PIN)} B each); the host walked ${JSON.stringify(pin.host[0] ?? {})}; the idle run walked ${walk(idle)}, the pinning run ${walk(pin)} and mapped ${String(mapped)} in ${String(procLines.length)} processes (${JSON.stringify(procLines).slice(0, 600)}); slab after the drop ${String(idle.slab)} B idle (its own ${String(idle.own)} B), ${String(pin.slab)} B pinning (its own ${String(pin.own)} B); held beyond the charge ${String(pinnedSlab)} B, ${mapped > 0 ? (pinnedSlab / mapped).toFixed(0) : "-"} B an inode mapped; MemAvailable least ${String(Math.min(idle.least, pin.least))} kB`);
+      assert.ok(Math.min(idle.least, pin.least) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
+      assert.deepEqual([idle.fired, pin.fired], [false, false], "the watchdog never fired");
+      // Not vacuous: each was read while its run was there, and every pinning process had its mappings in place before
+      // the drop and held them past it (each holds until the run's deadline and HOLD_MS after).
+      assert.ok(idle.slab > 0 && pin.slab > 0 && idle.pids > 0 && pin.pids > PROCS && pin.own > 0, `both measures were read during the hold (${String(idle.pids)} and ${String(pin.pids)} processes, the pinning run's own slab ${String(pin.own)} B)`);
+      assert.ok(procLines.every((l) => typeof l["mapped_at"] === "number" && l["mapped_at"] < pin.dropAt), `every pinning process had mapped before the drop: ${JSON.stringify(procLines.map((l) => Number(l["mapped_at"]) - pin.dropAt))} ms from it`);
+      assert.equal(procLines.length, PROCS, `every pinning process reported: ${JSON.stringify(pin.out).slice(0, 400)}`);
+      // The launcher denies Landlock: process 0's ruleset is refused.
+      assert.deepEqual(procLines.map((l) => l["landlock"]).sort(), ["EPERM", ...Array<string>(PROCS - 1).fill("not tried")].sort(), "Landlock is refused through the shipped unit");
+      assert.ok(procLines.every((l) => l["error"] === "none"), "no mapping failed but for a file that cannot be mapped");
+      // Not vacuous: the walk ran, and the mapping pinned enough inodes to see the cost of one.
+      assert.ok(mapped >= 50_000, `the run mapped at least 50,000 inodes (${String(mapped)})`);
+      assert.ok(pinnedSlab >= mapped * 512, `the drop left at least 512 B an inode mapped more slab than idle (${String(pinnedSlab)} B)`);
+      assert.ok(pinnedSlab <= mapped * INODE_PIN, `held ${String(pinnedSlab)} B, at most INODE_PIN (${String(INODE_PIN)} B) an inode mapped: ${(pinnedSlab / mapped).toFixed(0)} B`);
+      assert.ok(pinnedSlab <= inUse * INODE_PIN, `held ${String(pinnedSlab)} B, within CAGE-24's term for the inodes in use on /usr's file system (${String(inUse * INODE_PIN)} B)`);
     });
 
     void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {
@@ -595,23 +1014,132 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
   });
 
   void describe("protocol modules and a lone static group", () => {
-    void it("a family module the runner does not turn off: unloaded, then a caged socketpair for its family, measured", { skip: PREPARED }, async (t) => {
+    void it("a family module the runner does not turn off, unloaded first: a caged socketpair for its family loads nothing; without the launcher the same pair loads it, measured", { skip: PREPARED }, async (t) => {
       // AF_PHONET, AF_CAIF, AF_KCM, AF_QIPCRTR, AF_SMC, AF_MCTP, by family number and module.
       // And by protocol: SCTP over IPv4 and IPv6, and L2TP over IPv4, whose modules the inet family asks for.
       const families: [string, string][] = [["35", "phonet"], ["37", "caif"], ["41", "kcm"], ["42", "qrtr"], ["43", "smc"], ["45", "mctp"], ["2:132", "sctp"], ["10:132", "sctp"], ["2:115", "l2tp_ip"]];
+      /** The modules a caged socketpair made the host load in CSR-WO-3002's R3, before the launcher. */
+      const LOADED_IN_R3 = new Set(["phonet", "caif", "kcm", "smc", "sctp", "l2tp_ip"]);
       t.diagnostic(`what the host's module loader does for TIPC's family: ${spawnSync("/usr/sbin/modprobe", ["-R", "net-pf-30"], { encoding: "utf8" }).stdout.trim() || "nothing (no alias)"}`);
       const config = spawnSync("/usr/sbin/modprobe", ["-c"], { encoding: "utf8" }).stdout;
       t.diagnostic(`modprobe path: ${readFileSync("/proc/sys/kernel/modprobe", "utf8").trim()}`);
+      /** Unloads the module, then asks for one pair of its family on `socket`: whether the module was there before and after. */
+      const pairOn = async (socket: string, fam: string, mod: string): Promise<{ before: boolean; after: boolean; pairs: string }> => {
+        try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* not loaded, or in use */ }
+        const before = existsSync(`/sys/module/${mod}`);
+        let pairs: string;
+        try { pairs = String(readFrame(await exchange(socket, JSON.stringify({ op: "pair", hostNs: hostNamespaces(), families: [fam] }))).report["pairs"]); } catch (e) { pairs = String(e).slice(0, 120); }
+        return { before, after: existsSync(`/sys/module/${mod}`), pairs };
+      };
+      const missed: string[] = [];
+      /** Per module: whether a family's caged pair could be judged (the module unloaded first), and whether a pair
+       *  without the launcher loaded it from unloaded. A module that will not unload after one family (sctp, whose
+       *  two families share it) is judged by the family that found it unloaded. */
+      const judged = new Set<string>();
+      const loadedOpen = new Set<string>();
       for (const [fam, mod] of families) {
         const off = new RegExp(`^(alias net-pf-${fam.split(":")[0] ?? ""} off|install ${mod} /bin/(false|true))`, "m").test(config);
         const has = spawnSync("/usr/sbin/modinfo", ["-n", mod], { encoding: "utf8" }).status === 0;
-        try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* not loaded, or in use */ }
-        const before = existsSync(`/sys/module/${mod}`);
-        let pairs: unknown;
-        try { pairs = readFrame(await exchange("/run/clearseal-cage.sock", JSON.stringify({ op: "pair", hostNs: hostNamespaces(), families: [fam] }))).report; } catch (e) { pairs = String(e).slice(0, 120); }
-        t.diagnostic(`family ${fam} (${mod}): module available ${String(has)}, turned off ${String(off)}; loaded before ${String(before)}, after a caged socketpair ${String(existsSync(`/sys/module/${mod}`))}; it said ${JSON.stringify(pairs)}`);
-        try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* recorded above */ }
+        const caged = await pairOn("/run/clearseal-cage.sock", fam, mod);
+        const open = await pairOn(minus("launcher").socket, fam, mod);
+        try { asRoot(["/usr/sbin/modprobe", "-r", mod]); } catch { /* recorded below */ }
+        t.diagnostic(`family ${fam} (${mod}): module available ${String(has)}, turned off ${String(off)}; through the cage: loaded before ${String(caged.before)}, after ${String(caged.after)}, it said ${caged.pairs}; without the launcher: before ${String(open.before)}, after ${String(open.after)}, it said ${open.pairs}`);
+        if (caged.pairs !== `{"${fam}":"EAFNOSUPPORT"}`) missed.push(`${fam} (${mod}): the caged pair was ${caged.pairs}, not the launcher's EAFNOSUPPORT`);
+        if (!caged.before && caged.after) missed.push(`${fam} (${mod}): a caged socketpair loaded the module`);
+        if (!caged.before) judged.add(mod);
+        if (!open.before && open.after) loadedOpen.add(mod);
       }
+      for (const mod of LOADED_IN_R3) {
+        if (!judged.has(mod)) missed.push(`${mod}: no caged pair found it unloaded, so none was judged`);
+        if (!loadedOpen.has(mod)) missed.push(`${mod}: without the launcher no pair loaded it from unloaded, so its absence through the cage proves nothing`);
+      }
+      assert.deepEqual(missed, [], "no family module loads through the cage, and each measured in R3 loads without the launcher");
+    });
+
+    /** The kernel's module requests while `act` runs, from its module_request trace event (the runner's tracefs). */
+    const requested = async (act: () => Promise<void>): Promise<string[]> => {
+      const event = "/sys/kernel/tracing/events/module/module_request/enable";
+      asRoot(["/usr/bin/tee", "/sys/kernel/tracing/trace"], "");
+      asRoot(["/usr/bin/tee", event], "1\n");
+      try { await act(); } finally { asRoot(["/usr/bin/tee", event], "0\n"); }
+      return asRoot(["/usr/bin/cat", "/sys/kernel/tracing/trace"]).split("\n").flatMap((l) => /module_request: (\S+)/.exec(l)?.[1] ?? []);
+    };
+
+    void it("the bridging and VLAN socket ioctls, their modules unloaded first: a caged run's loads neither; without the launcher each loads its module, measured", { skip: PREPARED }, async (t) => {
+      // What holds the bridge module on the runner (its container engine's bridge) is stopped first, and put back after.
+      const was = { docker: spawnSync("/usr/bin/systemctl", ["is-active", "--quiet", "docker.service"]).status === 0, modules: ["br_netfilter", "bridge", "8021q"].filter((m) => existsSync(`/sys/module/${m}`)) };
+      t.diagnostic(`before: the container engine active ${String(was.docker)}; loaded ${JSON.stringify(was.modules)}`);
+      const unload = (): void => { for (const m of ["br_netfilter", "bridge", "8021q"]) { try { asRoot(["/usr/sbin/modprobe", "-r", m]); } catch { /* not loaded, or held */ } } };
+      const missed: string[] = [];
+      try {
+        if (was.docker) asRoot(["/usr/bin/systemctl", "stop", "docker.socket", "docker.service"]);
+        if (existsSync("/sys/class/net/docker0")) asRoot(["/usr/sbin/ip", "link", "delete", "docker0"]);
+        // Each command the launcher denies: SIOCGIFBR, SIOCSIFBR, SIOCBRADDBR, SIOCBRDELBR, SIOCBRADDIF, SIOCBRDELIF
+        // (handed to the bridge's hook), SIOCGIFVLAN, SIOCSIFVLAN (the VLAN one's). Four of them get the kernel's own
+        // EPERM after its module request, without a capability, so only the load tells the filter's EPERM from it.
+        for (const [cmd, mod] of [["0x8940", "bridge"], ["0x8941", "bridge"], ["0x89a0", "bridge"], ["0x89a1", "bridge"], ["0x89a2", "bridge"], ["0x89a3", "bridge"], ["0x8982", "8021q"], ["0x8983", "8021q"]] as const) {
+          const one = async (socket: string): Promise<{ before: boolean; after: boolean; said: string; asked: string[] }> => {
+            unload();
+            const before = existsSync(`/sys/module/${mod}`);
+            let said = "";
+            const asked = await requested(async () => {
+              try {
+                const lines = readFrame(await exchange(socket, JSON.stringify({ op: "ioctl", hostNs: hostNamespaces(), cmds: [cmd] }))).report["lines"];
+                said = Array.isArray(lines) ? String(lines[0]) : JSON.stringify(lines);
+              } catch (e) { said = String(e).slice(0, 120); }
+            });
+            return { before, after: existsSync(`/sys/module/${mod}`), said, asked };
+          };
+          const caged = await one("/run/clearseal-cage.sock");
+          const open = await one(minus("launcher").socket);
+          t.diagnostic(`ioctl ${cmd} (${mod}): through the cage: loaded before ${String(caged.before)}, after ${String(caged.after)}, it said ${caged.said}, the kernel asked for ${JSON.stringify(caged.asked)}; without the launcher: before ${String(open.before)}, after ${String(open.after)}, it said ${open.said}, the kernel asked for ${JSON.stringify(open.asked)}`);
+          if (caged.before || open.before) missed.push(`${cmd}: ${mod} would not unload, so neither run is judged`);
+          if (caged.after || caged.asked.length > 0) missed.push(`${cmd}: through the cage the kernel asked for ${JSON.stringify(caged.asked)} and ${mod} was loaded ${String(caged.after)}`);
+          if (caged.said !== `{"${cmd}":"EPERM"}`) missed.push(`${cmd}: through the cage the ioctl was ${caged.said}, not the launcher's EPERM`);
+          if (!open.after || !open.asked.includes(mod)) missed.push(`${cmd}: without the launcher ${mod} was not loaded by the ioctl (asked ${JSON.stringify(open.asked)}), so its absence through the cage proves nothing`);
+        }
+      } finally {
+        unload();
+        for (const m of was.modules) { try { asRoot(["/usr/sbin/modprobe", m]); } catch (e) { t.diagnostic(`could not reload ${m}: ${String(e).slice(0, 120)}`); } }
+        if (was.docker) asRoot(["/usr/bin/systemctl", "start", "docker.socket", "docker.service"]);
+      }
+      assert.deepEqual(missed, [], "no bridging or VLAN module loads through the cage, and each loads without the launcher");
+    });
+
+    void it("the calls the unit allows, systemd's group expanded on the runner less the unit's and the launcher's denies, are the reviewed list", { skip: PREPARED }, (t) => {
+      /** A group's members, every nested group expanded, as the runner's systemd lists them. */
+      const expand = (g: string, seen = new Set<string>()): string[] => {
+        if (!g.startsWith("@")) return [g];
+        if (seen.has(g)) return [];
+        seen.add(g);
+        return execFileSync("/usr/bin/systemd-analyze", ["syscall-filter", g], { encoding: "utf8" }).split("\n").slice(1).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#")).flatMap((l) => expand(l, seen));
+      };
+      const unit = readFileSync(join(import.meta.dirname, "..", "cage", "clearseal-cage@.service"), "utf8");
+      const allowLines = [...unit.matchAll(/^SystemCallFilter=([^~].*)$/gm)].map((m) => m[1] ?? "");
+      const denyLines = [...unit.matchAll(/^SystemCallFilter=~(.*)$/gm)].map((m) => m[1] ?? "");
+      assert.deepEqual(allowLines, ["@system-service"], "the unit allows systemd's one group");
+      const allowed = new Set(expand("@system-service"));
+      for (const d of denyLines.flatMap((l) => l.split(/\s+/)).flatMap((g) => expand(g))) allowed.delete(d);
+      // The launcher's denies by number: its block of calls compared by number alone, read from its source.
+      const launcher = readFileSync(join(import.meta.dirname, "..", "cage", "launcher.c"), "utf8");
+      const byNumber = [...launcher.slice(launcher.indexOf("// By number, every call"), launcher.indexOf("    // fcntl:")).matchAll(/IF_EQ\(__NR_(\w+),/g)].map((m) => m[1] ?? "");
+      assert.ok(byNumber.length >= 10 && byNumber.includes("io_setup"), `the launcher's number-only denies were read: ${byNumber.join(" ")}`);
+      for (const d of byNumber) allowed.delete(d);
+      const reviewed = readFileSync(join(import.meta.dirname, "cage", "allowed-calls.txt"), "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("#"));
+      const now = [...allowed].sort();
+      t.diagnostic(`systemd on the runner allows the unit ${String(now.length)} calls after the denies; the reviewed list has ${String(reviewed.length)}`);
+      assert.deepEqual({ added: now.filter((c) => !reviewed.includes(c)), gone: reviewed.filter((c) => !allowed.has(c)) }, { added: [], gone: [] }, "the runner's systemd allows exactly the reviewed calls");
+    });
+
+    void it("a file of a format the kernel does not know, run straight on the host: whether the kernel asks for a module, measured", { skip: PREPARED }, async (t) => {
+      const dir = mkdtempSync("/tmp/clearseal-binfmt-");
+      let said = "";
+      try {
+        const asked = await requested(() => { said = spawnSync(PROBE, ["binfmt", dir], { encoding: "utf8", timeout: 5000 }).stdout.trim(); return Promise.resolve(); });
+        t.diagnostic(`an executable with an unknown magic: it said ${said}; the kernel asked for ${JSON.stringify(asked)}`);
+        assert.equal(said, '{"binfmt":"ENOEXEC"}', "the kernel did not run it");
+        assert.deepEqual(asked.filter((m) => m.startsWith("binfmt-")), [], "and asked for no binary-format module (the README says so)");
+      } finally { rmSync(dir, { recursive: true, force: true }); }
     });
 
     void it("a lone static group of the dynamic user's name: what systemd runs a run as, measured", { skip: PREPARED }, async (t) => {
@@ -640,7 +1168,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       await sleep(Math.max(0, t0 + 3000 - performance.now()));
       const held = instancePids("clearseal-cage");
       assert.ok(held.length >= 2, `the run and its grandchild outlive the hang-up: ${JSON.stringify(held)}`);
-      assert.deepEqual(limitsOf(held[0] ?? -1), { "memory.max": String(256 * 1024 * 1024), "memory.swap.max": "0", "pids.max": "64", "cpu.max": "50000 100000", "cpu.weight": "20", nofile: "64" }, "the run's cgroup and descriptor limit are the unit's");
+      assert.deepEqual(limitsOf(held[0] ?? -1), { "memory.max": String(256 * 1024 * 1024), "memory.swap.max": "0", "pids.max": "64", "cpu.max": "50000 100000", "cpu.weight": "20", nofile: "64", sigpending: "64", msgqueue: "0", memlock: "0" }, "the run's cgroup and resource limits are the unit's");
       let gone = Number.NaN;
       const seen = new Set(held);
       while (performance.now() - t0 < (RUNTIME_MAX_SEC + 10) * 1000) {

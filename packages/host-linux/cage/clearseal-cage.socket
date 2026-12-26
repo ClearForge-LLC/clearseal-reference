@@ -11,6 +11,7 @@ Description=ClearSeal per-process cage fixture: one caged run per connection (CS
 ListenStream=/run/clearseal-cage.sock
 Accept=yes
 SocketMode=0600
-# Runs at once: what the fixture needs. Each run's uncharged kernel memory (FEEDBACK §0.16) is multiplied by it.
+# Runs at once: what the fixture needs. Each run's uncharged kernel memory (CSR-WO-3002's FEEDBACK §0.16, the routes
+# the launcher now denies) is multiplied by it.
 MaxConnections=4
 RemoveOnStop=yes

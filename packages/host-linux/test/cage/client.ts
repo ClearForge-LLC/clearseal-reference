@@ -16,8 +16,8 @@
 //   capabilities, a uid not the node's), each field matched to a strict pattern before any is judged;
 // - CAGE-7 judgeControllers: the host enforces the unit's limits (the memory, pids and cpu controllers);
 // - CAGE-8 judgeSocketUnit: the socket on the path is clearseal-cage.socket's, active, listening, one run a connection;
-// - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, env, the interpreter, the program
-//   and systemctl is root's, and no directory on the way is writable by others;
+// - CAGE-9 judgeTrust: every path the kernel visits to reach the socket, the units, the launcher and its recorded
+//   digest, the interpreter, the program and systemctl is root's, and no directory on the way is writable by others;
 // - CAGE-10 judgeInterpreter: the installed interpreter is byte for byte the executable running this client (its
 //   /proc/self/exe, the file the kernel runs, not a path name);
 // - CAGE-11 judgeSkeleton: the run's root (the unit's RootDirectory) holds only empty directories only root writes;
@@ -33,13 +33,30 @@
 //   every run as it);
 // - CAGE-17 judgeCiOnly: the host has no set-uid copy of the CI job's probe helper (the job's other units, the open and
 //   minus ones, are not checked: the job keeps them installed while every test runs);
-// - CAGE-19 judgeTipc: the host has no TIPC protocol module loaded (a run's socketpair(2) would get TIPC sockets).
+// - CAGE-19 judgeTipc: the host has no TIPC protocol module loaded (a run's socketpair(2) would get TIPC sockets);
+// - CAGE-20 judgeLauncher (CSR-WO-3005a): the installed launcher's SHA-256 is the digest its install recorded beside it;
+//   and judgeLauncherSource (fix round R2): the digest of the launcher.c it was built from, which its install also
+//   recorded, is the shipped launcher.c's (a launcher built from an older source gives the same read-back);
+// - CAGE-21 judgeFilters and judgeLock (CSR-WO-3005a): the run's read-back shows the launcher's filter, one more than
+//   systemd makes (a lower bound), and its own lock attempt answered with the launcher's EPERM, whatever systemd's count.
+//   Both are the run's own word: they catch an install that lost the launcher, not a hostile program;
+// - CAGE-22 judgeOvercommit (fix round R2): the host does not count memory strictly (vm.overcommit_memory is not 2),
+//   where a run's untouched shared mappings would spend the host's commit budget while it is charged almost nothing;
+// - CAGE-23 judgeSignalBudget (fix round R2): the host root user's pending-signal limit (PID 1's) holds what
+//   MaxConnections runs at once may queue of the ordinary signals the kernel queues past a run's own limit (and
+//   still counts against root), with a margin;
+// - CAGE-24 judgeHostMemory (fix round R3): the host's MemTotal holds MaxConnections runs at once, each its MemoryMax and
+//   the most kernel memory a run was measured to hold uncharged (slab pages each held by one object), the inodes runs
+//   may pin by mapping, once (fix round R4), with a margin; and judgeSocketBuffers (fix round R4): the host's
+//   net.core.wmem_max and wmem_default are no larger than the figure was measured with; and judgeUsrLayout (fix round
+//   R4): no mount below /usr, and the bound links point into it, so the inode term counts every inode a run sees.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, statfsSync, type Stats } from "node:fs";
+import { posix } from "node:path";
 import { connect } from "node:net";
 import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -59,6 +76,44 @@ export const PROGRAM = Object.freeze({ shipped: fileURLToPath(new URL("./program
 /** The most a run may send back, and how long it may take. The unit's RuntimeMaxSec is 10 s. */
 export const CAP_BYTES = 1 << 20;
 export const TIMEOUT_MS = 15_000;
+
+/** CSR-WO-3005a: the unit's ExecStart, in front of the interpreter, and the digest its install recorded beside it. */
+export const LAUNCHER = "/usr/local/libexec/clearseal-cage/launcher";
+export const LAUNCHER_DIGEST = `${LAUNCHER}.sha256`;
+/** Fix round R2: the digest of the source the installed launcher was built from, recorded by its install, and the source shipped. */
+export const LAUNCHER_SOURCE_DIGEST = `${LAUNCHER}.c.sha256`;
+export const LAUNCHER_SOURCE = fileURLToPath(new URL("../../cage/launcher.c", import.meta.url));
+/** Fix round R2, CAGE-23: the most queued signals one run holds counted against the host root user. The kernel queues
+ *  an ordinary signal with kill's code past the run's limit, one of each of 28 per process; the kernel's own SIGPIPE
+ *  and SIGXFSZ, one each per thread; and the 64 the run's limit allows. Under the unit's TasksMax of 64, at most
+ *  28 × 64 + 2 × 64 + 64. CI's runner measured 1599 for 60 processes (the cage job's ordinary-signal shape, which asserts
+ *  no run holds more than this). SIGNAL_MARGIN is the margin over MaxConnections runs of it that the host root user's
+ *  pending-signal limit must leave. */
+export const SIGNALS_PER_RUN = 28 * 64 + 2 * 64 + 64;
+export const SIGNAL_MARGIN = 2;
+/** Fix round R3, CAGE-24: the most kernel memory one run holds that is not charged to it, in bytes. A run that fills a
+ *  slab cache and frees all but one object in each page is refunded the rest while the pages stay. The worst of the
+ *  forms the launcher leaves, measured on CI's runner (the README's table), rounded up; the cage job asserts no run
+ *  exceeds it. HOST_MARGIN is what the host keeps beside MaxConnections runs of MemoryMax and that. Both are the
+ *  operator's to confirm. */
+export const UNCHARGED_PER_RUN = 768 * 2 ** 20;
+export const HOST_MARGIN = 2 * 2 ** 30;
+/** Fix round R4, CAGE-24: what one inode and its dentry hold when a run keeps them by a mapping, in bytes. They were
+ *  cached already and are charged elsewhere; the run pays only for the mapping. The same inode pins once, whatever
+ *  runs map it, so CAGE-24 counts it once for the host, for every inode in use on the file system holding /usr (what a
+ *  run can see), not per run. Measured on CI's runner (the README), rounded up; the cage job asserts it holds. */
+export const INODE_PIN = 2048;
+/** Fix round R4, CAGE-24: the host's net.core.wmem_max that UNCHARGED_PER_RUN was measured with. A run's socket
+ *  buffers grow with it, and with them what it may hold uncharged. */
+export const WMEM_MAX_MEASURED = 4 * 2 ** 20;
+/** Fix round R4: the file system types INODE_PIN was measured on, by statfs magic: ext4 (CI's runner). */
+export const INODE_PIN_TYPES: readonly number[] = [0xef53];
+/** The paths the service binds beside /usr (its BindReadOnlyPaths=), each a link into /usr on a merged-/usr host. */
+export const USR_LINKS = ["/bin", "/sbin", "/lib", "/lib32", "/lib64"] as const;
+/** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
+ *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
+ *  may make more or fewer, and the cage job measures it again. */
+export const SECCOMP_FILTERS_SYSTEMD = 31;
 
 /** The longest a refusal's message may be. */
 export const REFUSAL_MAX = 4096;
@@ -354,6 +409,22 @@ export function exchange(socketPath: string, line: string, limits: { capBytes: n
   });
 }
 
+/** CAGE-20: the installed launcher's SHA-256 (empty when it cannot be read) is the digest the install recorded beside
+ *  it (the file's text, one lower-case hex digest and an optional line end). */
+export function judgeLauncher(installed: string, recorded: string): string[] {
+  const want = /^([0-9a-f]{64})\n?$/.exec(recorded)?.[1];
+  return installed !== "" && want !== undefined && installed === want ? [] : [`the installed launcher ${LAUNCHER} is absent, or its digest is not the one its install recorded in ${LAUNCHER_DIGEST}`];
+}
+
+/** CAGE-21: the run's own count of seccomp filters (its read-back's Seccomp_filters) is at least systemd's and the
+ *  launcher's one: fewer means the unit ran the program without the launcher, or the launcher installed nothing. A
+ *  value that does not match its strict pattern is never echoed. */
+export function judgeFilters(seccompFilters: unknown): string[] {
+  if (typeof seccompFilters !== "string" || !/^\d{1,3}$/.test(seccompFilters)) return ["the run's read-back has no well-formed seccomp filter count"];
+  const min = SECCOMP_FILTERS_SYSTEMD + 1;
+  return Number(seccompFilters) >= min ? [] : [`the run had ${seccompFilters} seccomp filters, not the ${String(min)} or more the launcher's makes (systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} and its one)`];
+}
+
 /** The host's namespaces, which the run compares its own to. */
 export function hostNamespaces(): Record<Namespace, string> {
   const ns = {} as Record<Namespace, string>;
@@ -444,18 +515,25 @@ function checkHost(): void {
     const s = show(u.name.replace("@.service", "@preflight.service"));
     return { name: u.name, installedText: readOr(u.installed), shippedText: readFileSync(u.shipped, "utf8"), fragmentPath: s["FragmentPath"] ?? "", dropInPaths: s["DropInPaths"] ?? "", loadState: s["LoadState"] ?? "", needDaemonReload: s["NeedDaemonReload"] ?? "" };
   });
-  const files = ["/usr/local/libexec/clearseal-cage", "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
+  const files = ["/usr/local/libexec/clearseal-cage", LAUNCHER, LAUNCHER_DIGEST, LAUNCHER_SOURCE_DIGEST, "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
     const st = lstatOr(path);
     return st === "absent" ? { path, isLink: true, uid: -1, mode: 0o777 } : { path, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode };
   });
   problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
   const NODE = "/usr/local/libexec/clearseal-cage/node";
-  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, "/usr/bin/env", NODE, PROGRAM.installed, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
+  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, LAUNCHER, LAUNCHER_DIGEST, LAUNCHER_SOURCE_DIGEST, NODE, PROGRAM.installed, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
   problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
   // An absent root is refused by the walk above.
   problems.push(...judgeSkeleton(skeleton(ROOT_SKELETON)));
   const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
   problems.push(...judgeInterpreter(digest(NODE), digest("/proc/self/exe")));
+  problems.push(...judgeLauncher(digest(LAUNCHER), readOr(LAUNCHER_DIGEST)));
+  problems.push(...judgeLauncherSource(readOr(LAUNCHER_SOURCE_DIGEST), digest(LAUNCHER_SOURCE)));
+  problems.push(...judgeOvercommit(readOr("/proc/sys/vm/overcommit_memory")));
+  problems.push(...judgeSignalBudget(readOr("/proc/1/limits"), readFileSync(UNITS[0]?.shipped ?? "", "utf8")));
+  problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), usrInodes()));
+  problems.push(...judgeUsrLayout(readOr("/proc/self/mountinfo"), usrLinks()));
+  problems.push(...judgeSocketBuffers(readOr("/proc/sys/net/core/wmem_max"), readOr("/proc/sys/net/core/wmem_default")));
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
@@ -471,7 +549,178 @@ function checkHost(): void {
 export async function runCaged(request: Request): Promise<{ readBack: ReadBack; report: Record<string, unknown> }> {
   preflight();
   const result = readFrame(await exchange(CAGE_SOCKET, JSON.stringify(request)));
-  const wrong = judgeReadBack(result.readBack, process.getuid?.() ?? -1);
+  const wrong = judgeRun(result.readBack, process.getuid?.() ?? -1);
   if (wrong.length > 0) throw new CageRefusal(`the run was not caged: ${wrong.join("; ")}`);
   return result;
+}
+
+/** CAGE-21's second part (fix round R1): the run tried a byte-range lock, which the launcher denies, and its read-back
+ *  says how that was answered. Only the launcher's EPERM passes; a lock taken, another failure, or a value not exactly
+ *  one of those words is refused, and a value that is not one of them is never echoed. */
+export function judgeLock(lock: unknown): string[] {
+  if (lock === "EPERM") return [];
+  return [lock === "taken" || lock === "failed" ? `the run's lock attempt was ${lock}, not refused with the launcher's EPERM` : "the run's read-back has no well-formed lock answer"];
+}
+
+/** Every judge of a run's read-back, as runCaged applies them: CAGE-6, then CAGE-21's two parts. */
+export function judgeRun(readBack: ReadBack, nodeUid: number): string[] {
+  return [...judgeReadBack(readBack, nodeUid), ...judgeFilters(readBack.seccompFilters), ...judgeLock(readBack.lock)];
+}
+
+/** CAGE-20, fix round R2: the source digest the launcher's install recorded (one lower-case hex digest and an optional
+ *  line end) is the shipped launcher.c's SHA-256 (empty when it cannot be read). */
+export function judgeLauncherSource(recorded: string, shipped: string): string[] {
+  const want = /^([0-9a-f]{64})\n?$/.exec(recorded)?.[1];
+  return want !== undefined && shipped === want ? [] : [`the installed launcher was not built from the shipped launcher.c: the source digest its install recorded in ${LAUNCHER_SOURCE_DIGEST} is absent or another source's`];
+}
+
+/** CAGE-22: vm.overcommit_memory, as /proc/sys/vm reads (readOr's "absent" when it cannot be read), is 0 or 1. Under 2
+ *  the kernel counts a shared mapping against the host's commit limit when it is made, untouched or not, and the run's
+ *  memory limit is charged only what it touches. */
+export function judgeOvercommit(value: string): string[] {
+  const v = value.trim();
+  return v === "0" || v === "1" ? [] : [v === "2" ? "the host counts memory strictly (vm.overcommit_memory is 2): a run's untouched shared mappings would spend the host's commit budget" : "the host's vm.overcommit_memory could not be read"];
+}
+
+/** CAGE-23: PID 1's limits (its /proc file, readOr's "absent" when it cannot be read) give a soft pending-signal
+ *  limit, the host root user's budget, of at least the shipped socket's MaxConnections runs of SIGNALS_PER_RUN each,
+ *  times SIGNAL_MARGIN ("unlimited" passes). */
+export function judgeSignalBudget(limits: string, socketUnit: string): string[] {
+  const runs = maxConnections(socketUnit);
+  const soft = /^Max pending signals\s+(\d+|unlimited)\s/m.exec(limits)?.[1];
+  if (soft === undefined || !Number.isInteger(runs)) return ["the host root user's pending-signal limit, or the socket's MaxConnections, could not be read"];
+  const need = runs * SIGNALS_PER_RUN * SIGNAL_MARGIN;
+  return soft === "unlimited" || Number(soft) >= need ? [] : [`the host root user's pending-signal limit is ${soft}, under the ${String(need)} that ${String(runs)} runs at once may hold (${String(SIGNALS_PER_RUN)} each, ${String(SIGNAL_MARGIN)} times over)`];
+}
+
+/** The value of a unit's one `key=` line, if it matches `pattern`; undefined when there is no such line, or more than
+ *  one (systemd takes the last, so a second line would decide unseen: fix round R4). */
+function onlySetting(unit: string, key: string, pattern: RegExp): RegExpExecArray | undefined {
+  const values = unit.split("\n").map((l) => new RegExp(`^\\s*${key}\\s*=\\s*(.*?)\\s*$`).exec(l)?.[1]).filter((v) => v !== undefined);
+  return values.length === 1 ? pattern.exec(values[0] ?? "") ?? undefined : undefined;
+}
+/** The socket unit's MaxConnections: its one line, at least 1; NaN otherwise. */
+function maxConnections(socketUnit: string): number {
+  return Number(onlySetting(socketUnit, "MaxConnections", /^([1-9]\d{0,5})$/)?.[1] ?? Number.NaN);
+}
+
+/** The inode count and type of the file system holding /usr, as statfs reports them, or "unreadable". */
+export type UsrInodes = { files: number; free: number; type: number } | "unreadable";
+function usrInodes(): UsrInodes {
+  try {
+    const s = statfsSync("/usr");
+    return { files: s.files, free: s.ffree, type: s.type };
+  } catch {
+    return "unreadable";
+  }
+}
+/** Each of USR_LINKS: its link's target, "absent", or "not a link". */
+function usrLinks(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const l of USR_LINKS) {
+    try {
+      out[l] = lstatSync(l).isSymbolicLink() ? readlinkSync(l) : "not a link";
+    } catch {
+      out[l] = "absent";
+    }
+  }
+  return out;
+}
+
+/** CAGE-24's inode term counts one file system (fix round R4): the host's mount table (its /proc/self/mountinfo,
+ *  readOr's "absent" when it cannot be read) has no mount below /usr but under /usr/local, which the unit hides, and
+ *  each of USR_LINKS is absent or a link into /usr, so a run sees no inode the term leaves out. */
+export function judgeUsrLayout(mountinfo: string, links: Record<string, string>): string[] {
+  const points = mountinfo.split("\n").filter((l) => l.trim() !== "").map((l) => l.split(" ")[4]);
+  if (points.length === 0 || points.some((m) => m === undefined || !m.startsWith("/"))) return ["the host's mount table could not be read"];
+  const unescape = (m: string): string => m.replace(/\\([0-7]{3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)));
+  const below = points.map((m) => unescape(m ?? "")).filter((m) => m.startsWith("/usr/") && m !== "/usr/local" && !m.startsWith("/usr/local/"));
+  const problems = below.length === 0 ? [] : [`a file system is mounted below /usr (${below.slice(0, 3).join(", ")}): a run sees inodes CAGE-24's inode term does not count`];
+  for (const l of USR_LINKS) {
+    const t = links[l];
+    const into = t !== undefined && t !== "absent" && t !== "not a link" && posix.resolve("/", t).startsWith("/usr/");
+    if (t !== "absent" && !into) problems.push(`${l} is ${t === "not a link" ? "not a link" : `a link to ${String(t)}`}, not a link into /usr: a run sees inodes CAGE-24's inode term does not count`);
+  }
+  return problems;
+}
+
+/** CAGE-24: the host's MemTotal (its /proc/meminfo, readOr's "absent" when it cannot be read) is at least the shipped
+ *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN, the inodes in use on the file
+ *  system holding /usr at INODE_PIN each, once (fix round R4), and HOST_MARGIN beside them. A file system that reports
+ *  no inode count (as btrfs does), none in use, or a type INODE_PIN was not measured on is refused, as is a unit with
+ *  no MaxConnections or MemoryMax line, or two. */
+export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string, usr: UsrInodes): string[] {
+  const units: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
+  const runs = maxConnections(socketUnit);
+  const max = onlySetting(serviceUnit, "MemoryMax", /^(\d+)([KMG])$/);
+  const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
+  if (!Number.isInteger(runs) || max === undefined || !Number.isFinite(total)) return ["the host's MemTotal, or the units' one MaxConnections (at least 1) or MemoryMax line, could not be read"];
+  const pinned = usr !== "unreadable" && INODE_PIN_TYPES.includes(usr.type) && Number.isSafeInteger(usr.files) && Number.isSafeInteger(usr.free) && usr.free >= 0 && usr.free < usr.files ? (usr.files - usr.free) * INODE_PIN : Number.NaN;
+  if (!Number.isFinite(pinned)) return [`the inode count of the file system holding /usr could not be read (statfs failed, it reports none in use or none at all, as btrfs does, or its type${usr === "unreadable" ? "" : ` 0x${usr.type.toString(16)}`} is not one INODE_PIN was measured on)`];
+  const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + pinned + HOST_MARGIN;
+  return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(Math.ceil(need / 2 ** 20))} MiB that ${String(runs)} runs at once may hold, charged and not, with the inodes they may pin (${String(Math.ceil(pinned / 2 ** 20))} MiB) and ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
+}
+
+/** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max, and wmem_default, which a new socket starts
+ *  with whatever wmem_max says (readOr's "absent" when one cannot be read), are each at most WMEM_MAX_MEASURED, the
+ *  value UNCHARGED_PER_RUN was measured with. */
+export function judgeSocketBuffers(wmemMax: string, wmemDefault: string): string[] {
+  const problems: string[] = [];
+  for (const [name, text] of [["wmem_max", wmemMax], ["wmem_default", wmemDefault]] as const) {
+    const v = /^(\d{1,15})\n?$/.exec(text)?.[1];
+    if (v === undefined) problems.push(`the host's net.core.${name} could not be read`);
+    else if (Number(v) > WMEM_MAX_MEASURED) problems.push(`the host's net.core.${name} is ${v}, over the ${String(WMEM_MAX_MEASURED)} the uncharged figure was measured with: a run's socket buffers, and what it may hold uncharged in them, grow with it`);
+  }
+  return problems;
+}
+
+/** Fix round R4 (R4-2): the verdict on one measurement of the slab shape's filling forms (cage-real.test.ts), pure so
+ *  a measurement that filled nothing is shown red hermetically. It fails when the host's watchdog fired or too few
+ *  samples were counted while the runs were there, and, through the shipped unit: for SysV messages, a run not refused
+ *  with EPERM before it sent one; for every other form, a run without its completion frame, a phase that kept nothing,
+ *  less than FILL_FLOOR_PER_RUN uncharged a run (it filled nothing), or more than the bound a run. Without the launcher
+ *  (the before of a deny) a measurement is measured, not bounded. */
+/** The least a filling form must leave uncharged a run, in bytes: every form measured on CI's runner held more than
+ *  twice this in fix round R3; a form that holds less filled nothing. */
+export const FILL_FLOOR_PER_RUN = 100_000_000;
+/** The fewest samples a measurement must count while its runs are there: a run that holds 1.5 s gives about 15. */
+export const FILL_SAMPLES = 10;
+
+export type FillKind = Extract<Request, { op: "slabfrag" }>["kind"];
+
+export interface FillMeasurement {
+  /** How the measurement is named in a failure. */
+  name: string;
+  kind: FillKind;
+  /** Runs at once. */
+  count: number;
+  /** Every line the runs printed, parsed. */
+  out: readonly Record<string, unknown>[];
+  /** The greatest uncharged figure of the measurement, in bytes. */
+  worst: number;
+  /** Samples counted while its runs were there. */
+  counted: number;
+  /** Whether the host's watchdog killed the runs. */
+  fired: boolean;
+  /** The most a run may hold uncharged, in bytes; undefined for a measurement without the launcher. */
+  bound: number | undefined;
+}
+
+export function judgeFill(m: FillMeasurement): string[] {
+  const missed: string[] = [];
+  if (m.fired) missed.push(`${m.name}: the watchdog killed the runs at the host's floor`);
+  if (!Number.isInteger(m.counted) || m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
+  if (m.bound === undefined) return missed;
+  if (m.kind === "msg") {
+    const sends = m.out.filter((l) => l["kind"] === "msg");
+    if (sends.length !== m.count || sends.some((l) => l["sent"] !== 0 || l["stopped"] !== "EPERM")) missed.push(`${m.name}: not refused with EPERM: ${JSON.stringify(m.out).slice(0, 300)}`);
+    return missed;
+  }
+  const frames = m.out.filter((l) => l["slabfrag"] === m.kind).length;
+  if (frames !== m.count) missed.push(`${m.name}: ${String(frames)} of ${String(m.count)} runs finished with a frame`);
+  const phases = m.out.filter((l) => "kept" in l);
+  if (phases.length < m.count || phases.some((l) => typeof l["kept"] !== "number" || l["kept"] <= 0)) missed.push(`${m.name}: a phase kept nothing, or a run reached none: ${JSON.stringify(phases).slice(0, 300)}`);
+  if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);
+  if (m.worst > m.count * m.bound) missed.push(`${m.name}: ${String(m.worst)} B uncharged, over ${String(m.count)} × ${String(m.bound)} B`);
+  return missed;
 }

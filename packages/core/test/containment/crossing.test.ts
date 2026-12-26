@@ -21,10 +21,10 @@ import { ServiceRefusal } from "../../src/containment/systemd.ts";
 import { ROUTES } from "../fixtures/crossing-tools.ts";
 import { unlinked } from "../fixtures/child-output.ts";
 import { cleanEnv } from "../node/process.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 // A domain root is a POSIX path, on Windows too (the current drive), as the other containment suites make it.
-mkdirSync("/tmp", { recursive: true });
-const DIR = mkdtempSync("/tmp/clearseal-crossing-");
+const DIR = mkdtempSync(`${scratchBase()}/clearseal-crossing-`);
 const ROOT = join(DIR, "root");
 mkdirSync(join(ROOT, "sub"), { recursive: true });
 const HOST = "peer.example.invalid";

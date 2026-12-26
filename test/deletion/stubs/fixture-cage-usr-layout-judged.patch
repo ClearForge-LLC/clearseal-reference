@@ -1,0 +1,23 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 8f4cbe7..6af456d 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -631,17 +631,7 @@ function usrLinks(): Record<string, string> {
+  *  readOr's "absent" when it cannot be read) has no mount below /usr but under /usr/local, which the unit hides, and
+  *  each of USR_LINKS is absent or a link into /usr, so a run sees no inode the term leaves out. */
+ export function judgeUsrLayout(mountinfo: string, links: Record<string, string>): string[] {
+-  const points = mountinfo.split("\n").filter((l) => l.trim() !== "").map((l) => l.split(" ")[4]);
+-  if (points.length === 0 || points.some((m) => m === undefined || !m.startsWith("/"))) return ["the host's mount table could not be read"];
+-  const unescape = (m: string): string => m.replace(/\\([0-7]{3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)));
+-  const below = points.map((m) => unescape(m ?? "")).filter((m) => m.startsWith("/usr/") && m !== "/usr/local" && !m.startsWith("/usr/local/"));
+-  const problems = below.length === 0 ? [] : [`a file system is mounted below /usr (${below.slice(0, 3).join(", ")}): a run sees inodes CAGE-24's inode term does not count`];
+-  for (const l of USR_LINKS) {
+-    const t = links[l];
+-    const into = t !== undefined && t !== "absent" && t !== "not a link" && posix.resolve("/", t).startsWith("/usr/");
+-    if (t !== "absent" && !into) problems.push(`${l} is ${t === "not a link" ? "not a link" : `a link to ${String(t)}`}, not a link into /usr: a run sees inodes CAGE-24's inode term does not count`);
+-  }
+-  return problems;
++  return [];
+ }
+ 
+ /** CAGE-24: the host's MemTotal (its /proc/meminfo, readOr's "absent" when it cannot be read) is at least the shipped

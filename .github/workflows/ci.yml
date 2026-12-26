@@ -91,7 +91,11 @@ jobs:
       # CSR-WO-3003 R7: on this job the real-device tests must run, not skip: the runner fails the run if any declared
       # test of these files skipped here, and names every declared test that ran.
       - if: runner.os == 'Linux'
-        run: echo "CLEARSEAL_MUST_RUN=packages/core/test/containment/systemd-real.test.ts,packages/core/test/containment/systemd.test.ts,packages/core/test/audit/tmpfs-real.test.ts,packages/core/test/audit/writeback-real.test.ts" >> "$GITHUB_ENV"
+        run: echo "CLEARSEAL_MUST_RUN=packages/core/test/containment/systemd-real.test.ts,packages/core/test/containment/systemd.test.ts,packages/core/test/audit/tmpfs-real.test.ts,packages/core/test/audit/writeback-real.test.ts,packages/host-linux/test/launcher.test.ts" >> "$GITHUB_ENV"
+      # CSR-WO-3005a R1: calls that can make the kernel load a module (sockets of families other than AF_UNIX, the
+      # bridging and VLAN ioctls) run on this disposable runner only, never on a developer's or a build host.
+      - if: runner.os == 'Linux'
+        run: echo "CLEARSEAL_MODULE_CALLS=1" >> "$GITHUB_ENV"
       # CSR-WO-3003 R7: the gates run with Node directly, never through npm, whose own configuration (a script shell, a
       # workspaces setting, a shell taken from PATH or ComSpec) could make `npm run` exit 0 having run nothing.
       - run: node scripts/check.mjs
@@ -141,6 +145,8 @@ jobs:
   # drop-in, the program and an interpreter at the fixed path the unit runs, and beside them the same program behind
   # the same socket shape with the cage off (no sandbox, the runner's user), for the red-proofs. The user-namespace
   # restriction is turned off first, so the red-proof of that reach shows the host allowing it.
+  # CSR-WO-3005a: the cage's launcher (cage/launcher.c), built here with the runner's cc and installed root-owned beside
+  # the interpreter, with the digest of what was built recorded in a root-owned file beside it, which the client checks.
   cage:
     runs-on: ubuntu-latest
     permissions:
@@ -159,7 +165,7 @@ jobs:
       - run: |
           set -u
           uname -m; uname -r
-          for p in /usr/bin/env /usr/bin/python3; do printf '%s -> %s\n' "$p" "$(readlink -f "$p")"; done
+          for p in /usr/bin/python3; do printf '%s -> %s\n' "$p" "$(readlink -f "$p")"; done
           printf 'core_pattern: %s\n' "$(cat /proc/sys/kernel/core_pattern)"
           printf 'controllers: %s\n' "$(cat /sys/fs/cgroup/cgroup.controllers)"
           printf 'io_uring_disabled: %s\n' "$(cat /proc/sys/kernel/io_uring_disabled 2>&1)"
@@ -170,12 +176,22 @@ jobs:
           sudo -n sysctl net.core.bpf_jit_enable net.core.bpf_jit_limit kernel.modprobe kernel.modules_disabled 2>&1 || true
           sudo -n grep -E '^(file_lock_cache|file_lock_ctx|sock_inode_cache|UNIX) ' /proc/slabinfo || true
           awk '$5 ~ "^/sys(/|$)" { print $5, $9, $NF }' /proc/self/mountinfo
-          systemd-analyze syscall-filter @system-service | grep -E '^\s+(io_uring_setup|io_uring_enter|add_key|keyctl|userfaultfd|ptrace|bpf|perf_event_open|mount)$' || true
+          systemd-analyze syscall-filter @system-service | grep -E '^\s+(io_uring_setup|io_uring_enter|add_key|keyctl|userfaultfd|ptrace|bpf|perf_event_open|mount|prctl|seccomp|fcntl|flock|setsockopt|socketpair)$' || true
+          sudo -n sysctl kernel.unprivileged_bpf_disabled net.core.optmem_max 2>&1 || true
+          # The groups @system-service holds that hold prctl and seccomp (the listing above does not expand them).
+          for g in @default @sandbox @process; do printf '%s:' "$g"; systemd-analyze syscall-filter "$g" | grep -E '^\s+(@sandbox|prctl|seccomp)$' | tr -d ' ' | tr '\n' ' '; echo; done
       - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/probe" packages/host-linux/test/cage/probe.c
+      # The source's digest is taken with the build, so the install records what the launcher was built from (CAGE-20).
+      - run: |
+          gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" packages/host-linux/cage/launcher.c
+          sha256sum packages/host-linux/cage/launcher.c | cut -d ' ' -f 1 > "$RUNNER_TEMP/launcher.c.sha256"
       - run: |
           set -eu
           sudo -n install -d -m 0755 -o root -g root /usr/local/libexec/clearseal-cage /etc/systemd/system/clearseal-cage.socket.d
           sudo -n install -m 0755 -o root -g root "$(command -v node)" /usr/local/libexec/clearseal-cage/node
+          sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/launcher" /usr/local/libexec/clearseal-cage/launcher
+          sha256sum "$RUNNER_TEMP/launcher" | cut -d ' ' -f 1 | sudo -n install -m 0644 -o root -g root /dev/stdin /usr/local/libexec/clearseal-cage/launcher.sha256
+          sudo -n install -m 0644 -o root -g root "$RUNNER_TEMP/launcher.c.sha256" /usr/local/libexec/clearseal-cage/launcher.c.sha256
           sudo -n install -m 0644 -o root -g root packages/host-linux/test/cage/program.ts /usr/local/libexec/clearseal-cage/program.ts
           sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/probe" /usr/local/libexec/clearseal-cage/probe
           sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount
@@ -183,9 +199,10 @@ jobs:
           sudo -n install -m 0644 -o root -g root "packages/host-linux/cage/clearseal-cage@.service" "/etc/systemd/system/clearseal-cage@.service"
           printf '[Socket]\nSocketUser=%s\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage.socket.d/user.conf >/dev/null
           printf '[Socket]\nListenStream=/run/clearseal-cage-open.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage-open.socket >/dev/null
-          # The cage off: the same program and socket shape, as the runner's user, with no sandbox and the service
-          # manager's environment (no env -i).
-          { printf '[Service]\nUser=%s\n' "$(id -un)"; grep -E '^(ExecStart|StandardInput|StandardOutput|StandardError)=' "packages/host-linux/cage/clearseal-cage@.service" | sed 's#^ExecStart=/usr/bin/env -i #ExecStart=#'; } | sudo -n tee "/etc/systemd/system/clearseal-cage-open@.service" >/dev/null
+          # The cage off: the same program and socket shape, as the runner's user, with no sandbox, no launcher and the
+          # service manager's environment. The sed must take the launcher out, and the grep fails the step if it did not.
+          { printf '[Service]\nUser=%s\n' "$(id -un)"; grep -E '^(ExecStart|StandardInput|StandardOutput|StandardError)=' "packages/host-linux/cage/clearseal-cage@.service" | sed 's#^ExecStart=/usr/local/libexec/clearseal-cage/launcher #ExecStart=#'; } | sudo -n tee "/etc/systemd/system/clearseal-cage-open@.service" >/dev/null
+          grep -qx 'ExecStart=/usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts' "/etc/systemd/system/clearseal-cage-open@.service"
           # Another unit on the cage's own path, not started: the refusal test starts it in place of the cage's socket.
           printf '[Socket]\nListenStream=/run/clearseal-cage.sock\nAccept=yes\nSocketUser=%s\nSocketMode=0600\n' "$(id -un)" | sudo -n tee /etc/systemd/system/clearseal-cage-impostor.socket >/dev/null
           sudo -n cp "/etc/systemd/system/clearseal-cage-open@.service" "/etc/systemd/system/clearseal-cage-impostor@.service"
@@ -218,12 +235,15 @@ jobs:
           sudo -n systemctl start $sockets
           ls -l /run/clearseal-cage.sock /run/clearseal-cage-open.sock
           systemctl show --property=ActiveState,SubState,Listen,Accept clearseal-cage.socket
-          namei -l /usr/bin/env
+          namei -l /usr/local/libexec/clearseal-cage/launcher
+          cat /usr/local/libexec/clearseal-cage/launcher.sha256 /usr/local/libexec/clearseal-cage/launcher.c.sha256
       # A canary and a Node option in the service manager's environment: the cage's run must see neither, the open one both.
-      - run: sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings
+      # CI and GITHUB_ACTIONS too: the probe spends a host budget only on CI or in a cage unit, and the open units are
+      # neither caged nor given the job's environment.
+      - run: sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings CI=true GITHUB_ACTIONS=true
       - run: env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/cage-real.test.ts node scripts/test.mjs packages/host-linux/test/cage-real.test.ts
       - if: always()
-        run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS
+        run: sudo -n systemctl unset-environment CLEARSEAL_CAGE_CANARY NODE_OPTIONS CI GITHUB_ACTIONS
       - if: always()
         run: sudo -n sysctl -w vm.nr_overcommit_hugepages=0
       - if: always()

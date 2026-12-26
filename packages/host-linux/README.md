@@ -162,8 +162,10 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
 
 - **Shape.** `cage/` ships two unit files: a socket (`/run/clearseal-cage.sock`, `Accept=yes`, mode 0600, owned by the
   node's user through one install drop-in) and a template service. Each connection is one run of one fixed program
-  (`test/cage/program.ts`) under the template's sandbox: §0.2's full set, with a dynamic user and a private PID
-  namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task, descriptor and CPU limits, at most four runs at once, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`. Its file system is
+  (`test/cage/program.ts`) under the template's sandbox: CSR-WO-3002's FEEDBACK §0.2 full set, with a dynamic user and a private PID
+  namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task, descriptor and CPU limits, at most four runs at once, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`.
+  The unit runs the program through the cage's launcher (`cage/launcher.c`, CSR-WO-3005a), which adds a system-call
+  filter of its own that checks arguments (below). Its file system is
   an allow-list: the root is an empty root-owned directory (`/usr/local/lib/clearseal-cage-root`, which the client
   checks stays empty), with the kernel's API file systems and only the system's programs bound in read-only (`/usr`
   and the links into it). `/usr/local`, `/run`, `/var`, the shared memory, the message queues, the huge pages, the
@@ -179,17 +181,40 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - the host is not x86-64, its service manager is older than systemd 259, it lacks the memory, pids or cpu
     controller, it does not account swap, its `kernel.core_pattern` hands core dumps to a program or a socket, it has
     huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), it has a static account or group named
-    `clearseal-cage`, or it has the TIPC protocol module loaded;
+    `clearseal-cage`, it has the TIPC protocol module loaded, or it counts memory strictly (`vm.overcommit_memory` 2,
+    CAGE-22: there a run's untouched shared mappings spend the host's commit budget while the run is charged almost
+    nothing, so other processes' allocations fail; an install for `-3001` needs 0 or 1), or the host root user's
+    pending-signal limit (PID 1's) is under what `MaxConnections` runs may hold of the signals the kernel queues past
+    a run's own limit, twice over (CAGE-23, below; an install for `-3001` needs at least 15,872, or unlimited), or the
+    host's memory is under what `MaxConnections` runs may hold, each its `MemoryMax` and the most kernel memory a run
+    was measured to hold uncharged, with the inodes runs may pin by mapping (those in use on the file system holding
+    `/usr`, at 2 KiB each, counted once for the host) and 2 GiB beside them (CAGE-24, below: 6 GiB and the inode
+    term for the shipped units, 8,287 MiB on CI's runner, whose MemTotal is 15,700 MiB), or that file system reports no inode count (as
+    btrfs does) or none in use, cannot be read, or is not ext4 (the type the cost was measured on), or a file system
+    is mounted below `/usr` (but under `/usr/local`, which the unit hides), or `/bin`, `/sbin`, `/lib`, `/lib32` or
+    `/lib64` is there and not a link into `/usr` (each case a run sees inodes the term does not count), or its
+    `net.core.wmem_max` or `wmem_default` is over 4 MiB or cannot be read (CAGE-24: the uncharged figure was measured
+    at 4 MiB, and a run's socket buffers, with what it may hold uncharged in them, grow with them),
+    or a unit has no `MaxConnections=` or `MemoryMax=` line, or two (systemd takes the last), or `MaxConnections` is
+    0. CAGE-24 compares with `MemTotal`, which is less than the memory installed (the kernel keeps some before
+    counting): a machine sold with 6 GiB is refused;
   - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
     the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
     not loaded them as they are on disk, or the interpreter is not the installed one;
+  - the launcher is absent, or its digest is not the one its install recorded beside it, or the digest of the
+    `launcher.c` it was built from, which the install also records (`launcher.c.sha256`), is not the shipped
+    source's (CAGE-20). This catches a stale or mismatched install, a launcher built from an older source included,
+    which gives the same read-back; it is not proof of where the binary came from, since root writes all three;
   - a path the kernel walks to any of them (each directory and link, followed) is not root's alone, or the run's root
     is not empty root-owned directories;
   - any of these checks meets an error of its own (the refusal names its code only);
   - a run closes without its completion frame, sends more than the cap, or runs past the timeout;
   - the run's own read-back shows a host namespace, privileges left, no seccomp filter, a capability, or the node's
-    uid.
+    uid, or fewer seccomp filters than systemd's and the launcher's together, or a byte-range lock it tried that was
+    not refused with the launcher's EPERM (CAGE-21). The count is a lower bound and depends on systemd's release (31
+    of systemd 259.9's, measured). Both are the run's own word: they catch a broken install, not a hostile program,
+    and are a second layer behind the unit pinned byte for byte, not the check that keeps the launcher in place.
 - **What it proves** (`test/cage-real.test.ts`, the CI `cage` job only):
   - Blocked from inside: every egress class (TCP and UDP over IPv4 and IPv6, any inet socket, name lookups, the
     host's Unix path and abstract sockets) and the reaches to the file system, other processes, privilege (set-uid,
@@ -217,44 +242,134 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     a host that gives huge pages, and both counts 0 for every size is an install requirement for `-3001`.
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
-  - `socketpair(2)` is not filtered by the address-family list (systemd filters `socket(2)` only). Measured on CI's
-    runner: inet and vsock pairs fail; a TIPC pair fails while the `tipc` module is not loaded, and once it is loaded
-    a run gets a working pair of TIPC sockets. They live in the run's own network namespace, with no bearer (adding
-    one needs a capability the run lacks), so by TIPC's design they reach nothing outside it (not measured); they do
-    put the TIPC code within a run's reach, and the client refuses a host with it loaded. A caged `socketpair` for a
-    family or protocol whose module is not loaded makes the host load it. That is measured for phonet, caif, kcm and
-    smc, and through the inet family for sctp and l2tp_ip, none of which the runner turns off. tipc has no family
-    alias there, so no run loaded it. A check at preflight does not stop a later load. Node needs
-    `socketpair` to start a child, so the unit cannot deny it whole: the launcher's filter allows `AF_UNIX` only (see
-    the stated limits below). Until then, blocking unused protocol modules at install (`install <module> /bin/false`)
-    is the operator's defence, and an install requirement for `-3001`.
-  - **Kernel memory a run pins that its memory limit is not charged for.** `MemoryMax` bounds what is charged to
-    the run's cgroup, and some kernel objects are not. Measured on CI's runner (kernel 7.0, cgroup v2):
-    - Byte-range locks are not charged. Without the descriptor limit, 2,048,000 locks pinned about 393 MB of
-      unreclaimable kernel memory, with the run charged at most 44 MB. `LimitNOFILE=64` stopped that request at
-      62,464 locks. It does not bound the class: open-file-description locks on mapped memfds, each descriptor
-      closed, held 2,560,000 locks under the limit, about 513 MB, with at most 63 MB charged, in one run. Only the
-      run's CPU quota, its 10 s, and the host's map count bound them.
-    - Classic socket filters are only partly charged. Two runs of 3,000 each took about 586 MB of the host's free
-      memory, with at most 321 MB charged. The descriptor limit stopped each at 61, but forty processes of 60 still
-      took about 453 MB, with 285 MB charged. Four runs at once of filters with absolute loads, which compile larger,
-      took about 1,063 MB, with 793 MB charged.
-    - The compiled filters count against a budget the whole host shares (`net.core.bpf_jit_limit`, about 504 MiB
-      there). A seccomp filter outside the runs still installed at every size measured. More, or larger, filters
-      could use the budget up for everyone; that is not measured.
-    - Data queued in Unix socket buffers is charged: a run that filled them was OOM-killed at its own memory limit.
-  - **Stated limits, by operator ruling (FEEDBACK §0.17).** The fixture merges with these kernel routes open. A
-    launcher with an argument-checking system-call filter of our own is a requirement before `-3005` runs any
-    hostile child. It must close all three routes:
-    - **Uncharged lock memory:** the byte-range lock commands and the open-file-description ones (`fcntl`'s
-      `F_SETLK`, `F_SETLKW`, `F_OFD_SETLK`, `F_OFD_SETLKW`), and `flock`.
-    - **Partly uncharged filter memory, and the host's shared filter budget:** the socket-filter options
-      `SO_ATTACH_FILTER` and `SO_ATTACH_REUSEPORT_CBPF`.
-    - **Protocol-module autoload** (measured in R3): `socketpair` for any family but `AF_UNIX`.
+  - **The launcher.** systemd filters a system call by its number only. The launcher, the unit's `ExecStart`, requires
+    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (83 instructions, no library), and runs the program
+    with an empty environment. It refuses and runs nothing otherwise. The filter kills any call that is not native
+    x86-64 (i386 and x32). It returns an error for the calls below and leaves every other call to systemd's own
+    filter, so it never widens what that filter denies. It reads each argument's low 32 bits, as the kernel does, so
+    high bits in a register change nothing.
+  - **These routes are closed.** The three `-3002` left open (CSR-WO-3002's FEEDBACK §0.16 and §0.17), and the
+    ones a fix round found in the same classes: kernel memory the run's limit is not charged for, budgets the whole
+    host shares, and module autoload. This closes the routes listed, not uncharged kernel memory as a class. Measured
+    on CI's runner (kernel 7.0, systemd 259.9), each through a copy of the unit without the launcher, then through
+    the shipped unit:
 
-    Until then, blocking unused protocol modules at install is the operator's defence for `-3001`. The lock and
-    filter routes have no install-time defence; the bounds above (`LimitNOFILE=64`, at most four runs) are all
-    there is.
+    | Route | Denied | Without the launcher | Shipped |
+    |---|---|---|---|
+    | Lock memory the run is not charged for | `fcntl` `F_SETLK`, `F_SETLKW`, `F_OFD_SETLK`, `F_OFD_SETLKW`; `flock` (EPERM) | 2,560,000 open-file-description locks in one run: unreclaimable slab +514 MB | no lock taken; slab +0 MB |
+    | Socket-filter memory, partly charged, and the host's shared compiled-filter budget | `setsockopt` at `SOL_SOCKET` with `SO_ATTACH_FILTER`, `SO_ATTACH_REUSEPORT_CBPF`, `SO_ATTACH_BPF`, `SO_ATTACH_REUSEPORT_EBPF` (EPERM) | four runs: host free memory −1,069 MB, vmalloc +876 MB | no filter attached; free memory as an idle run's, vmalloc +2.5 MB |
+    | The same budget, through seccomp filters a run puts on itself (systemd's `@system-service` allows `seccomp(2)` and `prctl`) | `seccomp(2)`; `prctl` `PR_SET_SECCOMP` (EPERM) | four runs of 40 processes, seven filters of 4096 instructions each: vmalloc +56 MB, slab +39 MB | none installed; vmalloc +3.6 MB, as an idle run's |
+    | Protocol-module autoload | `socket` and `socketpair` for any family but `AF_UNIX` (EAFNOSUPPORT) | the host loaded phonet, caif, kcm, smc, sctp and l2tp_ip | none loaded |
+    | POSIX ACLs and other extended attributes, kept in kernel memory for the inode's life | `setxattr`, `lsetxattr`, `fsetxattr`, `setxattrat` (EPERM) | 4,000 directories with two ACLs each: slab +3.6 MB. The run's user namespace maps two ids, so each ACL is 68 bytes; a host without that mapping takes far more | none set; slab +0 MB |
+    | Memory policies a shared mapping keeps per range | `mbind`, `set_mempolicy`, `set_mempolicy_home_node` (EPERM) | 1,000,000 ranges of one memfd: slab +335 MB, the run charged 36 MB | none set; slab +0 MB |
+    | Leases, which outlive their descriptor through a mapping (`/tmp`, a tmpfs, takes them) | `fcntl` `F_SETLEASE`, `F_SETDELEG` (EPERM) | 8 processes of 10,000 each: slab +55 MB; the same by delegation, +54 MB | none taken; slab +0 MB |
+    | Names of anonymous mappings | `prctl` `PR_SET_VMA` (EPERM) | 8 processes of 50,000 mappings, each named: slab +126 MB, more than the run was charged for the mappings | none named; slab +0 MB |
+    | The host's shared native-AIO budget (`fs.aio-max-nr`, 65,536 on the runner) | `io_setup` (EPERM) | one run took all 65,536 events; an outside `io_setup(1)` got EAGAIN | none taken; the outside call succeeded |
+    | Module autoload through socket ioctls | `ioctl` `SIOCGIFBR`, `SIOCSIFBR`, `SIOCBRADDBR`, `SIOCBRDELBR`, `SIOCBRADDIF`, `SIOCBRDELIF`, `SIOCGIFVLAN`, `SIOCSIFVLAN` (EPERM) | each loaded `bridge` or `8021q`, from a run with no capability | none loaded; the kernel asked for none |
+    | inotify instances, counted against the host root user's budget (below) | `inotify_init`, `inotify_init1` (EPERM) | 56 in each of as many processes as the host's `fs.inotify.max_user_instances` takes (1280 on the runner): a root `inotify_init` outside the run got EMFILE | none made; root's call succeeded |
+    | Queued real-time signals and timers, counted the same way | the unit's `LimitSIGPENDING=64` | 58,064 queued in one run, the whole of root's limit: a root `sigqueue` outside got EAGAIN | at most 64; root's call succeeded |
+    | Ordinary signals queued to a thread with a code the caller names | `rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `pidfd_send_signal` (EPERM) | 60 processes: the host root user's queued count +3,136 | +1,599: the residual, below |
+    | POSIX message-queue bytes, counted the same way | the unit's `LimitMSGQUEUE=0` | 9 queues of the default size, then EMFILE: a root `mq_open` outside got EMFILE | none made; root's call succeeded |
+    | Locked memory, counted the same way | the unit's `LimitMEMLOCK=0` | `mlock` and `shmctl` `SHM_LOCK` succeeded | both EPERM (and since fix round R3 `shmget` itself) |
+    | Connections queued on a listener after their clients close | `listen` (EPERM) | 30 listeners filled to their backlog: 95 MB held uncharged, 0.367 of the run's charge | none listened; 0 uncharged |
+    | Owner records of open files, kept through a mapping after the descriptor closes | `fcntl` `F_SETOWN`, `F_SETOWN_EX`, `F_SETSIG`, `F_NOTIFY`; `ioctl` `FIOSETOWN`, `SIOCSPGRP`, and `FIOASYNC` with them (its own allocation is charged) (EPERM) | 400,000 owned, mapped, closed opens: 38.6 MB uncharged, 0.230 of the charge | none owned; 0.104, the mappings' own residual (below) |
+    | Pages of the host's page cache moved by reference into a socket the run never reads, which stay charged to whoever read them first and cannot be reclaimed while held | `splice`, `tee`, `vmsplice`, `sendfile` (EPERM) | 256 MiB of cached files: after the page cache was dropped during the hold, 265 MB more stayed than after an idle run's, while the run was charged 46 MB in all (1.8 MB of it file pages). 1 GiB: 163 to 430 MB more stayed over three runs; one was charged to its limit (218 MB of file pages it read in itself) and killed. So the route is partly charged: pages already cached are not | none moved (EPERM); the drop left the cache as an idle run's (at most 2.4 MB over it) |
+    | System V messages, semaphores and shared memory: messages in seven caches, each freed but one in every slab page, the cheapest form of the slab residual below | `msgget`, `msgsnd`, `semget`, `shmget` (EPERM) | one run: 826 MB uncharged for 233 MB charged; four at once: 2,789 MB | none sent (EPERM). This is hardening, not a closure: the residual's other forms stay (below) |
+    | Landlock rulesets: a rule holds a reference to an inode the host has cached, for the ruleset's life and with no descriptor open, while the run pays only for the rule (fix round R4) | `landlock_create_ruleset`, `landlock_add_rule`, `landlock_restrict_self` (EPERM) | not measured in the cage job: the inode-pin row below measures the same objects held by mapping | ruleset refused (the inode-pin measure asserts EPERM) |
+    | File-system encryption keys, kept on the host's super block after the run | `ioctl` `FS_IOC_ADD_ENCRYPTION_KEY` (EPERM) | not measured: it needs a file system with the feature, and the test runs only on CI's runners (its code may ask for a module) | EPERM |
+
+    During every hold, a seccomp filter outside the runs still installed, and during the AIO one an outside
+    `io_setup(1)` succeeded. Node starts, spawns its child, and runs every class under the launcher. The ordinary
+    neighbours answer as without it: `fcntl` `F_GETFL`, `F_SETFD`, `F_GETLK`, `F_GETLEASE`, `F_GETDELEG`; other
+    socket options; `AF_UNIX` sockets and pairs; `FIONREAD` on one; other `prctl` options; `getxattr`, `listxattr`,
+    `madvise`, `get_mempolicy`.
+    - A file of a format the kernel does not know, run straight on the runner's 7.0 kernel, answers ENOEXEC, and the
+      kernel asks for no module (measured through its `module_request` trace event). Older kernels are not measured.
+    - The calls the unit allows, systemd's group expanded on the runner less every deny, are compared in the cage job
+      with a reviewed list (`test/cage/allowed-calls.txt`). A systemd release that widens the group fails
+      the job.
+  - **What the launcher does not cover.**
+    - Module autoload in general. The filter closes the routes the kernel's source at v7.0 shows a run can reach:
+      socket creation, and the bridging and VLAN ioctls. Blocking unused modules at install (`install <module>
+      /bin/false`), or turning module loading off (`kernel.modules_disabled`, or an empty `kernel.modprobe`), stays
+      the operator's defence, and an install requirement for `-3001`.
+    - Calls that load the whole host and not its memory: `sync` and `syncfs` flush every file system, and `prctl`
+      `PR_SCHED_CORE` switches the host's core scheduling on (on hosts with SMT), by the kernel's source at v7.0, not
+      measured. Both stay allowed, a decision for the gate (FEEDBACK §3.4).
+    - A program that needs byte-range locks (SQLite in a file, for one) or that sandboxes itself with seccomp is
+      refused those calls. A future child that needs them is a change to the filter.
+    - The client still refuses a host with the TIPC module loaded (CAGE-19). The filter now denies TIPC pairs too, so
+      this is a second layer.
+    - Data a run copies into its Unix socket buffers is charged to the run: measured, a run that filled them was
+      OOM-killed at its own memory limit. Pages moved into them by reference are not wholly (the splice row above),
+      and the launcher denies the calls that move them.
+    - The launcher is x86-64 only and dynamically linked: before its `main`, the dynamic loader reads the service
+      manager's environment, which only root sets.
+    - `LimitNOFILE=64` and `MaxConnections=4` stay, as layers now, not the defence. `TasksMax=64` bounds the
+      signal residual below, and CAGE-23 sizes the host by it.
+  - **Per-user budgets (fix round R2).** systemd makes a run's user namespace while it is still root, so the host
+    root user owns it (measured: `NS_GET_OWNER_UID` gives 0), and the kernel counts a run's per-user counters at
+    every level of that chain, root's included. Each is denied, bounded or out of reach, measured on CI's runner:
+    the namespace counts (`unshare`, `clone`, `clone3` and `setns` refused, by `RestrictNamespaces`), fanotify and
+    inotify (refused), queued real-time signals and timers (at most 64 each), message-queue bytes (none) and locked
+    memory (none).
+  - **Two residuals, stated limits.** Each is measured on CI's runner, and the client sizes the host by it.
+    - *Ordinary signals.* The kernel queues an ordinary signal sent with kill's code past the run's pending-signal
+      limit, and still counts it against the host root user: one of each of 28 per process, the kernel's own
+      `SIGPIPE` and `SIGXFSZ` one each per thread, and the 64 the limit allows. With `TasksMax=64`, a run holds at
+      most 1,984 (measured: 1,599 for 60 processes; 3,136 without the launcher's three denies). The host root user's
+      pending-signal limit must hold `MaxConnections` runs of that, twice over: at least 15,872. The client refuses a
+      host under it (CAGE-23).
+    - *Slab pages each held by one object (fix round R3).* The kernel charges accounted slab per object, not per page.
+      A run that fills a cache's pages, then frees all but one object in each, is refunded the freed objects while
+      the pages stay; it repeats in the next cache. No filter closes this: every allocation the run may make is one.
+      Measured through the shipped unit, each run on one CPU (since fix round R4 the one it starts on, so runs at once
+      spread over the host's), filling to its charge for 7 s of its 10, then holding.
+      A sample counts only while every run of the measurement can be read (once a run's processes are gone its
+      charge reads 0 while the kernel frees its slab pages late), and a run left from an earlier measurement is not
+      counted. Uncharged slab, at the worst sample, the highest of R3's three runs and R4's two:
+
+      | Form | One run | Four at once |
+      |---|---|---|
+      | System V messages, seven sizes, without the launcher (denied, above) | 826 MB | 2,789 MB |
+      | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,723 MB |
+      | tmpfs files, then mappings | 260 MB | 1,024 MB |
+      | All of those that are left, one after another in one run | 649 MB | 2,193 MB |
+
+      Counting the samples after the runs had gone too, four combined runs read 2,385 MB: memory the host still holds
+      while the kernel frees it late, when the slots are free again. Mapping splits alone, the form R2 stated, held
+      58.3 MB by this measure. Each run's memory came back when
+      it ended (SUnreclaim within 12 MB of its start, 4 s after). The figures depend on the host: a run's socket
+      buffers are as large as the host's `net.core.wmem_max` lets them be (4 MiB on the runner; each kept socket had
+      8 MiB), and CAGE-24 refuses a host where it is larger (fix round R4). The combined run filled until its 7 s ran out: these are the worst of the
+      forms driven in that time, not a ceiling. The job asserts each form at most 768 MiB a run (`UNCHARGED_PER_RUN`,
+      the worst measured rounded up), and that each measurement counted samples. The client refuses a host whose
+      `MemTotal` is under `MaxConnections` × (`MemoryMax` + 768 MiB) + the inode term below + 2 GiB (CAGE-24).
+    - *Host inodes pinned by reference (fix round R4).* A mapping keeps its file's inode and dentry for as long as it
+      lasts, with the descriptor closed. The host had them cached already, charged to whoever read them first, and
+      the run pays only for the mapping. No filter closes it: `open`, `mmap` and `close` are every program's own. A
+      Landlock rule held them the same way with no mapping at all; the launcher denies Landlock (the table above).
+      The pin is the host's, not a run's: an inode pins once however many runs map it, so it is bounded by what a run
+      can see, `/usr` less `/usr/local`. Measured through the shipped unit after the host walked `/usr`: a run mapped
+      one page of each of 218,515 files (in 8 processes, of the 220,474 it walked; the host walked 569,366, `/usr/local` with them) and closed each, and a drop of the inode and dentry caches during its
+      hold left 298 MB more slab than an idle run's, beyond what each run was charged: 1,364 B an inode (1,340 B in
+      the other of R4's two runs). The
+      file system holding `/usr` on the runner has 1,096,751 inodes in use, a term of 2,143 MiB. The client counts them at 2 KiB each
+      (`INODE_PIN`), once for the host, and refuses a file system it cannot count that way (above); the job asserts
+      the measured cost under it, and that the mappings were in place before the drop and held past it. Binding only the files Node needs, not `/usr`, would close this by construction; that
+      is recorded for `-3005`.
+  - **Uncharged kernel memory on a shared kernel is a stated limit (operator ruling, fix round R4).** A shared kernel
+    cannot bound it exactly: the figures are the forms measured, in a run's 10 s, on one runner's kernel and settings.
+    It is bounded by `UNCHARGED_PER_RUN`, the inode term and CAGE-24's refusal of a host too small for them. A truly
+    hostile long-lived program, the rest of `-3005` with no 10 s limit, runs in its own small virtual machine
+    (operator ruling, fix round R4): that is `-3005`'s design input.
+  - **A root process's own signal limit (install requirement for `-3001`).** The kernel compares the host root
+    user's shared count of queued signals with each caller's own limit, not PID 1's. A root process whose limit is
+    under CAGE-23's 15,872 can still be refused while runs hold their residual (measured: during a run's hold, a root
+    call under a limit of 201 got EAGAIN). Three settings give a root process that limit, and none may set it under
+    15,872: a service's own `LimitSIGPENDING=`; `DefaultLimitSIGPENDING=` in the service manager's `system.conf` (or
+    a drop-in), which every service without its own takes; and the PAM limits (`sigpending` in
+    `/etc/security/limits.conf` or `limits.d`) for root's login sessions.
   - The unit sets no total across runs and no I/O limit: four runs at once (`MaxConnections=4`) may use four times
     its memory and CPU. The uncharged kernel memory above is on top of that, and no cgroup limit counts it. A slice
     with its own limits is a sizing question for `-3001` and `-3005`.

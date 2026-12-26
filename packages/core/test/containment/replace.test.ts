@@ -12,12 +12,12 @@ import process from "node:process";
 
 import { type CageEffects, cagePolicy, ContainmentRefusal, type Reach, RecordingCage, REPLACE_PREFIX } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 const LINUX = process.platform === "linux";
 const CAGE_URL = new URL("../../src/containment/cage.ts", import.meta.url).href;
 const DOMAIN_URL = new URL("../../src/containment/domain.ts", import.meta.url).href;
-mkdirSync("/tmp", { recursive: true });
-const BASE = mkdtempSync("/tmp/clearseal-replace-");
+const BASE = mkdtempSync(`${scratchBase()}/clearseal-replace-`);
 after(() => {
   rmSync(BASE, { recursive: true, force: true });
 });

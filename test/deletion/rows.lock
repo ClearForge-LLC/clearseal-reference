@@ -905,6 +905,7 @@ runner-node-own-options-refused
 runner-one-glob-only
 runner-config-file-refused
 runner-env-without-node-vars
+runner-run-leaves-nothing
 runner-any-failure-fails
 runner-todo-fails
 runner-expect-failure-fails
@@ -1379,3 +1380,16 @@ fixture-cage-tipc-judged
 fixture-cage-root-listed
 fixture-cage-errors-bounded
 fixture-cage-refusal-capped
+fixture-cage-launcher-judged
+fixture-cage-launcher-source-judged
+fixture-cage-overcommit-judged
+fixture-cage-signal-budget-judged
+fixture-cage-host-memory-judged
+fixture-cage-inode-pin-judged
+fixture-cage-usr-layout-judged
+fixture-cage-one-setting-judged
+fixture-cage-socket-buffers-judged
+fixture-cage-fill-judged
+fixture-cage-filters-judged
+fixture-cage-lock-judged
+fixture-cage-lock-applied

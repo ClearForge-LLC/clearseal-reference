@@ -25,9 +25,15 @@
 // starts before the runner runs, so CI never runs it through npm: scripts/check.mjs runs the gates with Node directly
 // (R7), and what npm is configured to do lies beyond the gate.
 //
+// A run leaves nothing behind in the system's temporary directory (CSR-WO-3005a R4). The runner makes a private directory
+// for the run, points TMPDIR (TEMP and TMP, on Windows) at it for every test process, and when the run is over fails,
+// naming each, if any entry is left in it, then removes it. A test that makes a directory with tmpdir() and does not
+// remove it fails the run, and what a killed run leaves is that one directory, not its contents' own folders.
+//
 // Usage: node scripts/test.mjs [glob]   (default: packages/*/test/**/*.test.ts)
 
-import { existsSync, globSync } from "node:fs";
+import { existsSync, globSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
@@ -67,6 +73,17 @@ if (files.length === 0) {
 // runtime emits it. Every failure is caught from its own event (rule 2) as well.
 /** @typedef {{ tests: number, passed: number, cancelled: number, skipped: number, todo: number }} Counts */
 
+/** The run's own temporary directory: every test process makes its scratch directories here, and the run removes it. */
+const RUN_DIR = realpathSync(mkdtempSync(path.join(tmpdir(), "cs-run-")));
+const removeRunDir = () => rmSync(RUN_DIR, { recursive: true, force: true });
+// A killed run cannot check or remove anything; a signal it can catch still removes the directory.
+for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
+  process.on(signal, () => {
+    removeRunDir();
+    process.exit(signal === "SIGINT" ? 130 : 143);
+  });
+}
+
 /** A file's path as DECLARED_SKIPS spells it. */
 const repoPath = (/** @type {string} */ file) => path.relative(process.cwd(), path.resolve(file)).split(path.sep).join("/");
 
@@ -94,7 +111,7 @@ const totals = [];
 async function runFiles(list, own) {
   // NODE-2 (packages/core/src/node/lockdown.ts, LOCKDOWN_FLAGS): every test process refuses code from strings, as every
   // start of the node does, so a test that starts a node in-process starts it locked down. The one option the runner sets.
-  const stream = run({ files: list, env, execArgv: ["--disallow-code-generation-from-strings"] });
+  const stream = run({ files: list, env: { ...env, TMPDIR: RUN_DIR, TEMP: RUN_DIR, TMP: RUN_DIR }, execArgv: ["--disallow-code-generation-from-strings"] });
   const ownKey = own === undefined ? undefined : repoPath(own);
   /** Where an event is from: the file the runner passed when it ran one file, else the file Node names. */
   const where = (/** @type {{ file?: string }} */ data) => ownKey ?? (data.file === undefined ? "(no file)" : repoPath(data.file));
@@ -194,6 +211,15 @@ if (held.length > 0) {
     }
   }
 }
+
+// Nothing a test made may be left in the run's directory. Entries are named by what the runner reads before it removes them.
+// Passed over by name: npm's own compile cache, which every npm a test starts makes in the temporary directory it is given
+// (packages/core/src/release/bundle-tool.ts starts npm with the caller's environment). It is npm's, not a test's, and
+// goes with the directory below.
+const NPM_OWN = ["node-compile-cache"];
+const left = readdirSync(RUN_DIR).filter((name) => !NPM_OWN.includes(name)).sort();
+removeRunDir();
+if (left.length > 0) problems.push(`${left.length} entr${left.length === 1 ? "y" : "ies"} left in the run's temporary directory by the tests: ${left.slice(0, 50).join(", ")}${left.length > 50 ? ", ..." : ""}`);
 
 const skippedLines = [...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: ${n}`));
 console.log(`test: ${files.length} file(s), ${passed} test(s) passed${skippedLines.length > 0 ? `, ${skippedLines.length} skipped as declared` : ""}`);

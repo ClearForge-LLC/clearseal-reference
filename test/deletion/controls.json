@@ -14525,6 +14525,21 @@
       ]
     },
     {
+      "id": "runner-run-leaves-nothing",
+      "section8": "Control-deletion job",
+      "control": "CSR-WO-3005a R4-6: a run fails, naming each, when its tests leave an entry in the run's own temporary directory, and the directory is removed (the stub reads nothing left)",
+      "touches": [
+        "scripts/test.mjs"
+      ],
+      "stub": "stubs/runner-run-leaves-nothing.patch",
+      "tests": [
+        "packages/core/test/tooling/runner.test.ts"
+      ],
+      "mustFail": [
+        "a test that leaves a directory behind fails the run, naming it, and the run's own directory is gone after"
+      ]
+    },
+    {
       "id": "runner-any-failure-fails",
       "section8": "Control-deletion job",
       "control": "CSR-WO-3003 R5, rule 2: every failure Node reports, of a test, a suite or a hook at any depth, fails the run, clean counts or not (the stub leaves the counts alone to decide)",
@@ -21616,6 +21631,202 @@
       ],
       "mustFail": [
         "every refusal is at most REFUSAL_MAX characters, and text from the host is quoted and cut short"
+      ]
+    },
+    {
+      "id": "fixture-cage-launcher-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a, CAGE-20 (test/cage/client.ts, judgeLauncher): the installed launcher's digest is the one its install recorded beside it (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-launcher-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-20: a launcher that is absent, or whose digest is not the one its install recorded beside it, is refused"
+      ]
+    },
+    {
+      "id": "fixture-cage-launcher-source-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R2, CAGE-20 (test/cage/client.ts, judgeLauncherSource): the source digest the launcher's install recorded is the shipped launcher.c's (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-launcher-source-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-20, fix round R2: a launcher built from a source other than the shipped launcher.c, by the digest its install recorded, is refused"
+      ]
+    },
+    {
+      "id": "fixture-cage-overcommit-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R2, CAGE-22 (test/cage/client.ts, judgeOvercommit): a host whose vm.overcommit_memory is 2, or unreadable, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-overcommit-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-22, fix round R2: a host that counts memory strictly (vm.overcommit_memory 2), or whose setting cannot be read, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-signal-budget-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R2, CAGE-23 (test/cage/client.ts, judgeSignalBudget): a host whose root pending-signal limit is under MaxConnections runs of SIGNALS_PER_RUN, twice over, or unreadable, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-signal-budget-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-23, fix round R2: a host whose root pending-signal limit is under what MaxConnections runs may hold, twice over, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-host-memory-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R3 and R4, CAGE-24 (test/cage/client.ts, judgeHostMemory): a host whose MemTotal is under MaxConnections runs of MemoryMax plus UNCHARGED_PER_RUN, the inodes in use on /usr's file system at INODE_PIN, and HOST_MARGIN, or unreadable, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-host-memory-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-inode-pin-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-1, CAGE-24 (test/cage/client.ts, judgeHostMemory's pinned term): the inodes in use on the file system holding /usr count at INODE_PIN each, and a file system that reports no inode count or none in use, of a type it was not measured on, or a failed statfs, is refused (the stub counts none)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-inode-pin-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-usr-layout-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-1, CAGE-24 (test/cage/client.ts, judgeUsrLayout): a host with a file system mounted below /usr outside /usr/local, or a bound /bin, /sbin, /lib, /lib32 or /lib64 that is not a link into /usr, is refused, so the inode term counts every inode a run sees (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-usr-layout-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix round R4: a host with a file system mounted below /usr, or a bound path that is not a link into /usr, is refused by name: the inode term would not count what a run sees"
+      ]
+    },
+    {
+      "id": "fixture-cage-one-setting-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-3, CAGE-23 and CAGE-24 (test/cage/client.ts, onlySetting): a unit with two MaxConnections= or MemoryMax= lines is refused, since systemd takes the last (the stub takes the last)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-one-setting-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-23, fix round R2: a host whose root pending-signal limit is under what MaxConnections runs may hold, twice over, or unreadable, is refused by name",
+        "CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-socket-buffers-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-4, CAGE-24 (test/cage/client.ts, judgeSocketBuffers): a host whose net.core.wmem_max or wmem_default is over WMEM_MAX_MEASURED, or unreadable, is refused (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-socket-buffers-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-24, fix round R4: a host whose net.core.wmem_max is over the value the uncharged figure was measured with, or unreadable, is refused by name"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R4-2 (test/cage/client.ts, judgeFill): the slab shape fails a measurement that filled nothing, lost a run's frame, kept nothing in a phase, fired the watchdog or counted too few samples (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "fix round R4: the slab shape's verdict fails a measurement that filled nothing, lost a run, kept nothing, fired the watchdog or counted too few samples, as well as one over the bound"
+      ]
+    },
+    {
+      "id": "fixture-cage-filters-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a, CAGE-21 (test/cage/client.ts, judgeFilters): the run's read-back shows at least systemd's seccomp filters and the launcher's one, by a strict pattern (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-filters-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-21: a run that shows fewer seccomp filters than systemd's and the launcher's, or no well-formed count, is refused without echoing it"
+      ]
+    },
+    {
+      "id": "fixture-cage-lock-judged",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R1-7, CAGE-21 (test/cage/client.ts, judgeLock): the run's own lock attempt was refused with the launcher's EPERM, whatever systemd's count of filters (the stub judges nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-lock-judged.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CAGE-21: a run whose own lock attempt was not refused with the launcher's EPERM, or whose answer is not well formed, is refused without echoing it"
+      ]
+    },
+    {
+      "id": "fixture-cage-lock-applied",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3005a R1, CAGE-21 (test/cage/client.ts, judgeRun): runCaged's judges include the lock judge (the stub drops its call)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-lock-applied.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "runCaged's judges: a read-back that passes each passes all; a lock taken, too few filters, or a host namespace is each refused there"
       ]
     }
   ]

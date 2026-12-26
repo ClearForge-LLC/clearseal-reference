@@ -12,10 +12,11 @@ import process from "node:process";
 
 import { cagePolicy, ContainmentRefusal, LIST_MAX_ENTRIES, ListTooLarge, type RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 // A POSIX-spelled path, as the cage's domain is on every platform (Windows resolves it on the current drive).
 const join = (...parts: string[]): string => posix.join(...parts);
-const BASE = `/tmp/clearseal-list-${String(process.pid)}`;
+const BASE = `${scratchBase()}/clearseal-list-${String(process.pid)}`;
 mkdirSync(BASE, { recursive: true });
 const ROOT = join(BASE, "root");
 const OUTSIDE = join(BASE, "outside");
