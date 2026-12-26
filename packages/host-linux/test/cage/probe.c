@@ -615,26 +615,66 @@ static int policy(long n, long ms) {
   return 0;
 }
 
-static void leases_body(int k, long n, long unused, long ms) {
-  (void)unused;
+// The delegation command and its argument (the kernel's uapi fcntl.h; not in the C library's header).
+#define CLEARSEAL_F_GETDELEG 1039
+#define CLEARSEAL_F_SETDELEG 1040
+struct clearseal_delegation { uint32_t d_flags; uint16_t d_type; uint16_t pad; };
+
+/** One read lease (deleg 0) or read delegation (deleg 1) on the open fd. */
+static int lease(int fd, long deleg) {
+  struct clearseal_delegation d = { 0, F_RDLCK, 0 };
+  return deleg ? fcntl(fd, CLEARSEAL_F_SETDELEG, &d) : fcntl(fd, F_SETLEASE, F_RDLCK);
+}
+
+static void leases_body(int k, long n, long deleg, long ms) {
   long held = 0;
   int first = 0;
-  char path[64];
-  snprintf(path, sizeof path, "/tmp/clearseal-lease-%d-%d", (int)getpid(), k);
-  int w = open(path, O_CREAT | O_EXCL | O_RDWR, 0600);
-  if (w < 0 || ftruncate(w, 4096) != 0) first = errno;
-  if (w >= 0) close(w);
-  for (long i = 0; i < n && !first; i++) {
-    int fd = open(path, O_RDONLY);
-    if (fd < 0) { first = errno; break; }
-    if (fcntl(fd, F_SETLEASE, F_RDLCK) != 0) { first = errno; close(fd); break; }
-    if (mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0) == MAP_FAILED) { first = errno; close(fd); break; }
-    held++;
-    close(fd);
+  // A file for each 1,000 leases (a new lease scans the file's others, so one file for all would take quadratic
+  // time). Each file's name goes before any lease is taken (unlinking a delegated file waits for the delegation's
+  // break): a descriptor open to read keeps it while its leases are taken, each on a fresh open through /proc, and
+  // after that the mappings keep it.
+  for (long f = 0; held < n && !first; f++) {
+    char path[64], again[64];
+    snprintf(path, sizeof path, "/tmp/clearseal-lease-%d-%d-%ld", (int)getpid(), k, f);
+    int w = open(path, O_CREAT | O_EXCL | O_RDWR, 0600);
+    if (w < 0 || ftruncate(w, 4096) != 0) { first = errno; if (w >= 0) { close(w); unlink(path); } break; }
+    int keep = open(path, O_RDONLY);
+    if (keep < 0) first = errno;
+    close(w);
+    unlink(path);
+    snprintf(again, sizeof again, "/proc/self/fd/%d", keep);
+    for (long i = 0; i < 1000 && held < n && !first; i++) {
+      int fd = open(again, O_RDONLY);
+      if (fd < 0) { first = errno; break; }
+      if (lease(fd, deleg) != 0) { first = errno; close(fd); break; }
+      if (mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0) == MAP_FAILED) { first = errno; close(fd); break; }
+      held++;
+      close(fd);
+    }
+    if (keep >= 0) close(keep);
   }
   printf("{\"proc\":%d,\"leases\":%ld,\"error\":\"%s\"}\n", k, held, first ? err(first) : "none");
   fflush(stdout);
-  sleep_ms(ms);  unlink(path);
+  sleep_ms(ms);
+}
+
+/** n one-page anonymous mappings in one region, each named its own name (PR_SET_VMA), so no two merge: each name is
+ *  kept in kernel memory for its mapping's life. Stops at the first refusal (the run's map count, or its memory). */
+static void vmanames_body(int k, long n, long unused, long ms) {
+  (void)unused;
+  long named = 0;
+  int first = 0;
+  char *region = n > 0 ? mmap(NULL, (size_t)n * 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) : NULL;
+  if (region == MAP_FAILED) first = errno;
+  for (long i = 0; i < n && !first; i++) {
+    char name[80];
+    snprintf(name, sizeof name, "clearseal-%d-%ld-%050ld", k, i, i);
+    if (prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)(region + i * 4096), 4096, (unsigned long)name) != 0) first = errno;
+    else named++;
+  }
+  printf("{\"proc\":%d,\"names\":%ld,\"error\":\"%s\"}\n", k, named, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
 }
 
 static int aio(long ms) {
@@ -719,6 +759,12 @@ static int routes(char **envp) {
   printf(",\"setlease_high\":\"%s\"", res(syscall(SYS_fcntl, rd, (long)F_SETLEASE | HIGH, (long)F_RDLCK)));
   fcntl(rd, F_SETLEASE, F_UNLCK);
   printf(",\"getlease\":\"%s\"", res(fcntl(rd, F_GETLEASE)));
+  struct clearseal_delegation gd = { 0, 0, 0 }, ud = { 0, F_UNLCK, 0 };
+  printf(",\"setdeleg\":\"%s\"", res(lease(rd, 1)));
+  fcntl(rd, CLEARSEAL_F_SETDELEG, &ud);
+  printf(",\"setdeleg_high\":\"%s\"", res(syscall(SYS_fcntl, rd, (long)CLEARSEAL_F_SETDELEG | HIGH, (long)(uintptr_t)&gd)));
+  fcntl(rd, CLEARSEAL_F_SETDELEG, &ud);
+  printf(",\"getdeleg\":\"%s\"", res(fcntl(rd, CLEARSEAL_F_GETDELEG, &gd)));
   printf(",\"fsetxattr\":\"%s\"", res(fsetxattr(rd, "user.clearseal", "1", 1, 0)));
   fremovexattr(rd, "user.clearseal");
   printf(",\"setxattr\":\"%s\"", res(setxattr(file, "user.clearseal", "1", 1, 0)));
@@ -800,6 +846,10 @@ static int routes(char **envp) {
   printf(",\"prctl_seccomp\":\"%s\"", own_filter(1));
   printf(",\"prctl_seccomp_high\":\"%s\"", own_filter(2));
   printf(",\"prctl_other\":\"%s\"", res(prctl(PR_GET_DUMPABLE, 0, 0, 0, 0)));
+  void *page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  printf(",\"set_vma_name\":\"%s\"", res(prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)page, 4096, (unsigned long)"clearseal")));
+  printf(",\"set_vma_name_high\":\"%s\"", res(syscall(SYS_prctl, (long)PR_SET_VMA | HIGH, (long)PR_SET_VMA_ANON_NAME, (long)(uintptr_t)page, 4096L, (long)(uintptr_t)"clearseal")));
+  munmap(page, 4096);
   printf(",\"x32\":\"%s\"", entry(1));
   printf(",\"i386\":\"%s\"", entry(0));
   int env = 0;
@@ -875,6 +925,8 @@ int main(int argc, char **argv, char **envp) {
   if ((!strcmp(op, "acl") || !strcmp(op, "memfdacl")) && argc == 5) { acls(!strcmp(op, "memfdacl"), strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10)); return 0; }
   if (!strcmp(op, "policy") && argc == 4) return policy(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10));
   if (!strcmp(op, "leases") && argc == 5) return in_procs(atoi(argv[3]), leases_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "delegs") && argc == 5) return in_procs(atoi(argv[3]), leases_body, strtol(argv[2], NULL, 10), 1, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "vmanames") && argc == 5) return in_procs(atoi(argv[3]), vmanames_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "aio") && argc == 3) return aio(strtol(argv[2], NULL, 10));
   if (!strcmp(op, "aio-one") && argc == 2) return aio_one();
   if (!strcmp(op, "ioctl") && argc >= 3) return ioctls(argc, argv);

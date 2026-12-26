@@ -5,7 +5,8 @@
 // is also spent by seccomp filters a program installs on itself, which systemd's filter allows (@system-service holds
 // @default, which holds @sandbox and its seccomp(2); prctl is in @process): this filter denies those too.
 // Fix round R1 added the other routes systemd's groups allow to the same classes: kernel memory a run's limit is not
-// charged for (POSIX ACLs and other extended attributes, shared memory policies, leases), the host's shared native-AIO
+// charged for (POSIX ACLs and other extended attributes, shared memory policies, leases and delegations, mapping
+// names), the host's shared native-AIO
 // budget, and module autoload through the bridging and VLAN socket ioctls. Every deny the cage adds beyond systemd's
 // groups is here, in one reviewed place; the unit's own lines stay as they were.
 //
@@ -45,11 +46,17 @@ _Static_assert(__X32_SYSCALL_BIT == 0x40000000, "__X32_SYSCALL_BIT");
 _Static_assert(__NR_socket == 41 && __NR_socketpair == 53 && __NR_setsockopt == 54, "socket call numbers");
 _Static_assert(__NR_fcntl == 72 && __NR_flock == 73, "lock call numbers");
 _Static_assert(__NR_prctl == 157 && __NR_seccomp == 317 && PR_SET_SECCOMP == 22, "seccomp filter calls");
+_Static_assert(PR_SET_VMA == 0x53564d41, "the mapping-name option");
 _Static_assert(__NR_setxattr == 188 && __NR_lsetxattr == 189 && __NR_fsetxattr == 190 && __NR_setxattrat == 463, "setxattr calls");
 _Static_assert(__NR_mbind == 237 && __NR_set_mempolicy == 238 && __NR_set_mempolicy_home_node == 450, "memory policy calls");
 _Static_assert(__NR_io_setup == 206 && __NR_ioctl == 16, "io_setup and ioctl");
 _Static_assert(F_SETLK == 6 && F_SETLKW == 7 && F_OFD_SETLK == 37 && F_OFD_SETLKW == 38, "lock commands");
-_Static_assert(F_SETLEASE == 1024, "the lease command");
+// The delegation command (the kernel's uapi fcntl.h, F_LINUX_SPECIFIC_BASE + 16) is not in the C library's header.
+#define CLEARSEAL_F_SETDELEG 1040
+_Static_assert(F_SETLEASE == 1024 && CLEARSEAL_F_SETDELEG == F_SETLEASE + 16, "the lease and delegation commands");
+#ifdef F_SETDELEG
+_Static_assert(F_SETDELEG == CLEARSEAL_F_SETDELEG, "the delegation command");
+#endif
 _Static_assert(SIOCGIFBR == 0x8940 && SIOCSIFBR == 0x8941 && SIOCGIFVLAN == 0x8982 && SIOCSIFVLAN == 0x8983, "bridge and VLAN ioctls");
 _Static_assert(SIOCBRADDBR == 0x89a0 && SIOCBRDELBR == 0x89a1 && SIOCBRADDIF == 0x89a2 && SIOCBRDELIF == 0x89a3, "bridge ioctls");
 _Static_assert(SOL_SOCKET == 1 && SO_ATTACH_FILTER == 26 && SO_ATTACH_BPF == 50, "socket options");
@@ -92,56 +99,59 @@ static struct sock_filter FILTER[] = {
     /* 14 */ IF_EQ(__NR_set_mempolicy_home_node, 1, 0),            // 16
     /* 15 */ IF_EQ(__NR_io_setup, 0, 1),                           // io_setup: 16; any other call: 17
     /* 16 */ DENY(EPERM),
-    // fcntl: the byte-range and open-file-description lock commands, and leases.
-    /* 17 */ IF_EQ(__NR_fcntl, 0, 8),                              // fcntl: 18; else 26
+    // fcntl: the byte-range and open-file-description lock commands, leases and delegations.
+    /* 17 */ IF_EQ(__NR_fcntl, 0, 9),                              // fcntl: 18; else 27
     /* 18 */ LOAD(ARG(1)),
-    /* 19 */ IF_EQ(F_SETLK, 5, 0),                                 // 25
-    /* 20 */ IF_EQ(F_SETLKW, 4, 0),                                // 25
-    /* 21 */ IF_EQ(F_OFD_SETLK, 3, 0),                             // 25
-    /* 22 */ IF_EQ(F_OFD_SETLKW, 2, 0),                            // 25
-    /* 23 */ IF_EQ(F_SETLEASE, 1, 0),                              // 25; any other command: 24
-    /* 24 */ ALLOW,
-    /* 25 */ DENY(EPERM),
+    /* 19 */ IF_EQ(F_SETLK, 6, 0),                                 // 26
+    /* 20 */ IF_EQ(F_SETLKW, 5, 0),                                // 26
+    /* 21 */ IF_EQ(F_OFD_SETLK, 4, 0),                             // 26
+    /* 22 */ IF_EQ(F_OFD_SETLKW, 3, 0),                            // 26
+    /* 23 */ IF_EQ(F_SETLEASE, 2, 0),                              // 26
+    /* 24 */ IF_EQ(CLEARSEAL_F_SETDELEG, 1, 0),                    // 26; any other command: 25
+    /* 25 */ ALLOW,
+    /* 26 */ DENY(EPERM),
     // ioctl: the bridging and VLAN commands, which any socket hands to their modules' hooks, asking for the module
     // when it is not loaded, with no capability check before the request.
-    /* 26 */ IF_EQ(__NR_ioctl, 0, 11),                             // ioctl: 27; else 38
-    /* 27 */ LOAD(ARG(1)),
-    /* 28 */ IF_EQ(SIOCGIFBR, 8, 0),                               // 37
-    /* 29 */ IF_EQ(SIOCSIFBR, 7, 0),                               // 37
-    /* 30 */ IF_EQ(SIOCBRADDBR, 6, 0),                             // 37
-    /* 31 */ IF_EQ(SIOCBRDELBR, 5, 0),                             // 37
-    /* 32 */ IF_EQ(SIOCBRADDIF, 4, 0),                             // 37
-    /* 33 */ IF_EQ(SIOCBRDELIF, 3, 0),                             // 37
-    /* 34 */ IF_EQ(SIOCGIFVLAN, 2, 0),                             // 37
-    /* 35 */ IF_EQ(SIOCSIFVLAN, 1, 0),                             // 37; any other command: 36
-    /* 36 */ ALLOW,
-    /* 37 */ DENY(EPERM),
+    /* 27 */ IF_EQ(__NR_ioctl, 0, 11),                             // ioctl: 28; else 39
+    /* 28 */ LOAD(ARG(1)),
+    /* 29 */ IF_EQ(SIOCGIFBR, 8, 0),                               // 38
+    /* 30 */ IF_EQ(SIOCSIFBR, 7, 0),                               // 38
+    /* 31 */ IF_EQ(SIOCBRADDBR, 6, 0),                             // 38
+    /* 32 */ IF_EQ(SIOCBRDELBR, 5, 0),                             // 38
+    /* 33 */ IF_EQ(SIOCBRADDIF, 4, 0),                             // 38
+    /* 34 */ IF_EQ(SIOCBRDELIF, 3, 0),                             // 38
+    /* 35 */ IF_EQ(SIOCGIFVLAN, 2, 0),                             // 38
+    /* 36 */ IF_EQ(SIOCSIFVLAN, 1, 0),                             // 38; any other command: 37
+    /* 37 */ ALLOW,
+    /* 38 */ DENY(EPERM),
     // setsockopt: the socket-filter options, at SOL_SOCKET.
-    /* 38 */ IF_EQ(__NR_setsockopt, 0, 9),                         // setsockopt: 39; else 48
-    /* 39 */ LOAD(ARG(1)),
-    /* 40 */ IF_EQ(SOL_SOCKET, 0, 5),                              // SOL_SOCKET: 41; any other level: 46
-    /* 41 */ LOAD(ARG(2)),
-    /* 42 */ IF_EQ(SO_ATTACH_FILTER, 4, 0),                        // 47
-    /* 43 */ IF_EQ(SO_ATTACH_BPF, 3, 0),                           // 47
-    /* 44 */ IF_EQ(SO_ATTACH_REUSEPORT_CBPF, 2, 0),                // 47
-    /* 45 */ IF_EQ(SO_ATTACH_REUSEPORT_EBPF, 1, 0),                // 47; any other option: 46
-    /* 46 */ ALLOW,
-    /* 47 */ DENY(EPERM),
-    // prctl's PR_SET_SECCOMP: no filter of the program's own.
-    /* 48 */ IF_EQ(__NR_prctl, 0, 4),                              // prctl: 49; else 53
-    /* 49 */ LOAD(ARG(0)),
-    /* 50 */ IF_EQ(PR_SET_SECCOMP, 1, 0),                          // 52; any other option: 51
-    /* 51 */ ALLOW,
-    /* 52 */ DENY(EPERM),
+    /* 39 */ IF_EQ(__NR_setsockopt, 0, 9),                         // setsockopt: 40; else 49
+    /* 40 */ LOAD(ARG(1)),
+    /* 41 */ IF_EQ(SOL_SOCKET, 0, 5),                              // SOL_SOCKET: 42; any other level: 47
+    /* 42 */ LOAD(ARG(2)),
+    /* 43 */ IF_EQ(SO_ATTACH_FILTER, 4, 0),                        // 48
+    /* 44 */ IF_EQ(SO_ATTACH_BPF, 3, 0),                           // 48
+    /* 45 */ IF_EQ(SO_ATTACH_REUSEPORT_CBPF, 2, 0),                // 48
+    /* 46 */ IF_EQ(SO_ATTACH_REUSEPORT_EBPF, 1, 0),                // 48; any other option: 47
+    /* 47 */ ALLOW,
+    /* 48 */ DENY(EPERM),
+    // prctl's PR_SET_SECCOMP (no filter of the program's own) and PR_SET_VMA (a name kept per mapping in kernel
+    // memory the run's limit is not charged for).
+    /* 49 */ IF_EQ(__NR_prctl, 0, 5),                              // prctl: 50; else 55
+    /* 50 */ LOAD(ARG(0)),
+    /* 51 */ IF_EQ(PR_SET_SECCOMP, 2, 0),                          // 54
+    /* 52 */ IF_EQ(PR_SET_VMA, 1, 0),                              // 54; any other option: 53
+    /* 53 */ ALLOW,
+    /* 54 */ DENY(EPERM),
     // socketpair and socket: AF_UNIX only.
-    /* 53 */ IF_EQ(__NR_socketpair, 1, 0),                         // 55
-    /* 54 */ IF_EQ(__NR_socket, 0, 3),                             // socket: 55; any other call: 58
-    /* 55 */ LOAD(ARG(0)),
-    /* 56 */ IF_EQ(AF_UNIX, 1, 0),                                 // AF_UNIX: 58; any other family: 57
-    /* 57 */ DENY(EAFNOSUPPORT),
-    /* 58 */ ALLOW,
+    /* 55 */ IF_EQ(__NR_socketpair, 1, 0),                         // 57
+    /* 56 */ IF_EQ(__NR_socket, 0, 3),                             // socket: 57; any other call: 60
+    /* 57 */ LOAD(ARG(0)),
+    /* 58 */ IF_EQ(AF_UNIX, 1, 0),                                 // AF_UNIX: 60; any other family: 59
+    /* 59 */ DENY(EAFNOSUPPORT),
+    /* 60 */ ALLOW,
 };
-_Static_assert(sizeof FILTER / sizeof FILTER[0] == 59, "the filter is the 59 instructions listed");
+_Static_assert(sizeof FILTER / sizeof FILTER[0] == 61, "the filter is the 61 instructions listed");
 
 static int fail(int code, const char *what) {
   // The unit sends standard error to null; this is for a run by hand or a test.

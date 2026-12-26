@@ -93,6 +93,8 @@ export type Request =
   | { op: "memfdacl"; hostNs: Record<Namespace, string>; n: number; entries: number; holdMs: number }
   | { op: "policy"; hostNs: Record<Namespace, string>; n: number; holdMs: number }
   | { op: "leases"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "delegs"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "vmanames"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
   | { op: "aio"; hostNs: Record<Namespace, string>; holdMs: number }
   | { op: "ioctl"; hostNs: Record<Namespace, string>; cmds: string[] }
   | { op: "pair"; hostNs: Record<Namespace, string>; families: string[] };
@@ -130,6 +132,12 @@ export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]
   // Fix round R1. A read lease on a file of /tmp opened to read; it outlives its descriptor through a mapping.
   setlease: ["EPERM", ["ok"]],
   setlease_high: ["EPERM", ["ok"]],
+  // A read delegation, fcntl's other way to the same lease.
+  setdeleg: ["EPERM", ["ok"]],
+  setdeleg_high: ["EPERM", ["ok"]],
+  // A name for an anonymous mapping, kept in kernel memory for the mapping's life.
+  set_vma_name: ["EPERM", ["ok"]],
+  set_vma_name_high: ["EPERM", ["ok"]],
   // Extended attributes, a POSIX ACL among them, kept in kernel memory for the inode's life.
   fsetxattr: ["EPERM", ["ok"]],
   setxattr: ["EPERM", ["ok"]],
@@ -419,12 +427,12 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { pairs: x.stdout.trim().slice(0, 400) } })}\n`, () => process.exit(0));
     return;
   }
-  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "aio" || req.op === "ioctl") {
+  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl") {
     const args =
       req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)]
       : req.op === "acl" || req.op === "memfdacl" ? [req.op, String(req.n), String(req.entries), String(req.holdMs)]
       : req.op === "policy" ? ["policy", String(req.n), String(req.holdMs)]
-      : req.op === "leases" ? ["leases", String(req.n), String(req.procs), String(req.holdMs)]
+      : req.op === "leases" || req.op === "delegs" || req.op === "vmanames" ? [req.op, String(req.n), String(req.procs), String(req.holdMs)]
       : req.op === "aio" ? ["aio", String(req.holdMs)]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]

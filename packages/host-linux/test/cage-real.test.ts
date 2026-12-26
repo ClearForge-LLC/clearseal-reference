@@ -588,8 +588,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       { route: "POSIX ACLs on mapped memfds, each descriptor closed", key: "acls", req: { op: "memfdacl", n: 4000, entries: 4000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
       // One million one-page ranges of a shared memfd, two policies alternating.
       { route: "memory policies on a shared memfd", key: "policies", req: { op: "policy", n: 1_000_000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
-      // Eight processes of 40,000 read leases each, every one on its own open of a file of /tmp, mapped, then closed.
-      { route: "leases, each open mapped and closed", key: "leases", req: { op: "leases", n: 40_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
+      // Eight processes of 10,000 read leases each, every one on its own open of a file of /tmp, mapped, then closed,
+      // 1,000 to a file. (40,000 each, measured, did not finish in the run's time at its CPU quota.)
+      { route: "leases, each open mapped and closed", key: "leases", req: { op: "leases", n: 10_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
+      // The same, by fcntl's delegation command, the other way to the same lease.
+      { route: "delegations, each open mapped and closed", key: "leases", req: { op: "delegs", n: 10_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
+      // Eight processes of 50,000 one-page mappings each, every one named its own name (no two merge), so about 80 MB
+      // of mappings charged to the run beside the names that are not.
+      { route: "names of anonymous mappings", key: "names", req: { op: "vmanames", n: 50_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
       // Native-AIO events, as many as the host gives, held: a budget the whole host shares (fs.aio-max-nr).
       { route: "native-AIO events", key: "events", req: { op: "aio", holdMs: 4000 }, idle: {}, runs: 1, each: 1, outside: "aio" },
     ] as const;
@@ -598,6 +604,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     const outside = (kind: string): string => spawnSync(PROBE, kind === "aio" ? ["aio-one"] : ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
 
     void it("each route to kernel memory or a host-wide budget: through the unit without the launcher each takes its cost, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
+      t.diagnostic(`the runner's vm.max_map_count is ${readFileSync("/proc/sys/vm/max_map_count", "utf8").trim()}, fs.aio-max-nr ${readFileSync("/proc/sys/fs/aio-max-nr", "utf8").trim()}`);
       const missed: string[] = [];
       for (const shape of SHAPES) {
         const held: Record<string, string> = {};

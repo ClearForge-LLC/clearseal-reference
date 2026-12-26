@@ -21,7 +21,7 @@ const SKIP = process.platform === "linux" && process.arch === "x64" ? false : "n
 const CAGE = join(import.meta.dirname, "..", "cage");
 const TEST_CAGE = join(import.meta.dirname, "cage");
 /** The probe's `routes` keys that must be answered the same with the launcher in front as without it. */
-const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndbuf", "attach_other_level", "pair_unix", "prctl_other", "getlease", "getxattr", "listxattr", "madvise", "get_mempolicy", "fionread"];
+const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndbuf", "attach_other_level", "pair_unix", "prctl_other", "getlease", "getdeleg", "getxattr", "listxattr", "madvise", "get_mempolicy", "fionread"];
 /** Neighbours whose own answer is the kernel's refusal, the same both ways: an option at another level; a name unset. */
 const REFUSED_NEIGHBOURS = ["attach_other_level", "getxattr"];
 /** Keys that are no route and no neighbour: what the probe reports about itself. */
