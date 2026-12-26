@@ -12,7 +12,8 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, UNCHARGED_PER_RUN, HOST_MARGIN, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement } from "./cage/fill.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeSocketBuffers, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -391,23 +392,64 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     for (const soft of [String(need - 1), "0", "8192"]) assert.match(judgeSignalBudget(limits(soft, "unlimited"), socket).join(), new RegExp(`the host root user's pending-signal limit is ${soft}, under the ${String(need)} that 4 runs at once may hold`), soft);
     // Twice the socket's runs needs twice the limit.
     assert.match(judgeSignalBudget(limits(String(need)), socket.replace("MaxConnections=4", "MaxConnections=8")).join(), /under the \d+ that 8 runs at once may hold/);
-    for (const [l, s] of [["absent", socket], ["", socket], [limits("lots"), socket], [limits(String(need)), socket.replace(/^MaxConnections=.*$/m, "")]] as const) assert.match(judgeSignalBudget(l, s).join(), /pending-signal limit, or the socket's MaxConnections, could not be read/);
+    // Fix round R4: no MaxConnections line, two (systemd takes the last), or 0.
+    for (const [l, s] of [["absent", socket], ["", socket], [limits("lots"), socket], [limits(String(need)), socket.replace(/^MaxConnections=.*$/m, "")], [limits(String(need)), socket.replace("MaxConnections=4", "MaxConnections=4\nMaxConnections=64")], [limits(String(need)), socket.replace("MaxConnections=4", "MaxConnections=0")]] as const) assert.match(judgeSignalBudget(l, s).join(), /pending-signal limit, or the socket's MaxConnections, could not be read/);
   });
 
-  void it("CAGE-24, fix round R3: a host whose memory is under what MaxConnections runs may hold, charged and not, with the margin, or unreadable, is refused by name", () => {
+  void it("CAGE-24, fix rounds R3 and R4: a host whose memory is under what MaxConnections runs may hold, charged and not, with the inodes runs may pin once and the margin, or unreadable, is refused by name", () => {
     const socket = readFileSync(UNITS[0]?.shipped ?? "", "utf8");
     const service = readFileSync(UNITS[1]?.shipped ?? "", "utf8");
     assert.match(service, /^MemoryMax=256M$/m, "the shipped service's MemoryMax");
-    // 4 runs of 256 MiB and 768 MiB uncharged, and 2 GiB: 6 GiB.
-    const need = 4 * (256 * 2 ** 20 + UNCHARGED_PER_RUN) + HOST_MARGIN;
-    assert.equal(need, 6 * 2 ** 30);
+    // 4 runs of 256 MiB and 768 MiB uncharged, 524,288 inodes in use at 2 KiB, and 2 GiB: 7 GiB.
+    const usr = { files: 1_000_000, free: 1_000_000 - 524_288 };
+    const need = 4 * (256 * 2 ** 20 + UNCHARGED_PER_RUN) + 524_288 * INODE_PIN + HOST_MARGIN;
+    assert.equal(need, 7 * 2 ** 30);
     const mem = (kb: number): string => `MemTotal:       ${String(kb)} kB\nMemFree:        1000 kB\nMemAvailable:   1000 kB\n`;
-    for (const kb of [need / 1024, need / 1024 + 1, 16366600]) assert.deepEqual(judgeHostMemory(mem(kb), socket, service), [], String(kb));
-    for (const kb of [need / 1024 - 1, 4 * 2 ** 20, 0]) assert.match(judgeHostMemory(mem(kb), socket, service).join(), /the host's memory \(MemTotal \d+ MiB\) is under the 6144 MiB that 4 runs at once may hold/, String(kb));
+    for (const kb of [need / 1024, need / 1024 + 1, 16366600]) assert.deepEqual(judgeHostMemory(mem(kb), socket, service, usr), [], String(kb));
+    for (const kb of [need / 1024 - 1, 4 * 2 ** 20, 0]) assert.match(judgeHostMemory(mem(kb), socket, service, usr).join(), /the host's memory \(MemTotal \d+ MiB\) is under the 7168 MiB that 4 runs at once may hold, charged and not, with the inodes they may pin \(1024 MiB\)/, String(kb));
+    // The inodes count once: enough for the runs and the margin, not for the inodes, is refused; none in use, passed.
+    assert.match(judgeHostMemory(mem((need - 2 ** 30) / 1024), socket, service, usr).join(), /under the 7168 MiB/);
+    assert.deepEqual(judgeHostMemory(mem((need - 2 ** 30) / 1024), socket, service, { files: 1_000_000, free: 1_000_000 }), []);
     // More runs or a larger MemoryMax need more.
-    assert.match(judgeHostMemory(mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=8"), service).join(), /under the 10240 MiB that 8 runs/);
-    assert.match(judgeHostMemory(mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=1G")).join(), /under the 9216 MiB that 4 runs/);
-    for (const [m, so, se] of [["absent", socket, service], ["", socket, service], [mem(need / 1024), socket.replace(/^MaxConnections=.*$/m, ""), service], [mem(need / 1024), socket, service.replace(/^MemoryMax=.*$/m, "MemoryMax=infinity")]] as const) assert.match(judgeHostMemory(m, so, se).join(), /MemTotal, or the units' MaxConnections or MemoryMax, could not be read/);
+    assert.match(judgeHostMemory(mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=8"), service, usr).join(), /under the 11264 MiB that 8 runs/);
+    assert.match(judgeHostMemory(mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=1G"), usr).join(), /under the 10240 MiB that 4 runs/);
+    // No inode count (btrfs reports 0), statfs failed, or a count that does not add up.
+    for (const u of [{ files: 0, free: 0 }, "unreadable", { files: 10, free: 11 }, { files: 10, free: -1 }, { files: Number.NaN, free: 0 }] as const) assert.match(judgeHostMemory(mem(16366600), socket, service, u).join(), /the inode count of the file system holding \/usr could not be read/, JSON.stringify(u));
+    // A unit with no line, two (systemd takes the last), MaxConnections 0, or a MemoryMax not in K, M or G.
+    for (const [m, so, se] of [["absent", socket, service], ["", socket, service], [mem(need / 1024), socket.replace(/^MaxConnections=.*$/m, ""), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\nMaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\n  MaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=0"), service], [mem(need / 1024), socket, service.replace(/^MemoryMax=.*$/m, "MemoryMax=infinity")], [mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=256M\nMemoryMax=8G")]] as const) assert.match(judgeHostMemory(m, so, se, usr).join(), /MemTotal, or the units' one MaxConnections \(at least 1\) or MemoryMax line, could not be read/);
+  });
+
+  void it("fix round R4: the slab shape's verdict fails a measurement that filled nothing, lost a run, kept nothing, fired the watchdog or counted too few samples, as well as one over the bound", () => {
+    // What two runs at once of the datagram form print on CI's runner, in the shape of fix round R3's measures.
+    const run = [{ kind: "dgram", size: 3776, kept: 4608, stopped: "budget" }, { kind: "dgram", size: 100, kept: 6857, stopped: "budget" }, { slabfrag: "dgram", stopped: "none", charged: 224501760 }];
+    const good: FillMeasurement = { name: "dgram, 2 runs", kind: "dgram", count: 2, out: [...run, ...run], worst: 900_000_000, counted: 40, fired: false, bound: 768 * 2 ** 20 };
+    assert.deepEqual(judgeFill(good), []);
+    // A slabfrag that returns at once: its frame and nothing else, or nothing at all, and nothing uncharged.
+    const atOnce = { slabfrag: "dgram", stopped: "none", charged: 40_000_000 };
+    for (const out of [[atOnce, atOnce], []]) {
+      const v = judgeFill({ ...good, out, worst: 0 }).join("; ");
+      assert.match(v, /a phase kept nothing, or a run reached none/, JSON.stringify(out));
+      assert.match(v, new RegExp(`0 B uncharged, under 2 × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`), JSON.stringify(out));
+    }
+    assert.match(judgeFill({ ...good, out: [...run, ...run.slice(0, 2)] }).join(), /1 of 2 runs finished with a frame/);
+    assert.match(judgeFill({ ...good, out: [...run, { kind: "dgram", size: 704, kept: 0, stopped: "descriptors" }, ...run] }).join(), /a phase kept nothing/);
+    assert.match(judgeFill({ ...good, worst: 2 * 768 * 2 ** 20 + 1 }).join(), /over 2 × 805306368 B/);
+    assert.match(judgeFill({ ...good, fired: true }).join(), /the watchdog killed the runs/);
+    assert.match(judgeFill({ ...good, counted: 9 }).join(), /9 samples counted/);
+    // Without the launcher a measurement is not bounded, but the watchdog and the samples still are.
+    assert.deepEqual(judgeFill({ ...good, kind: "msg", out: [], worst: 3e9, bound: undefined }), []);
+    assert.match(judgeFill({ ...good, kind: "msg", out: [], bound: undefined, fired: true }).join(), /the watchdog killed the runs/);
+    // SysV messages through the shipped unit: each run refused before it sent one.
+    const refused = { kind: "msg", size: 4048, n: 8, sent: 0, kept: 0, stopped: "EPERM" };
+    assert.deepEqual(judgeFill({ ...good, kind: "msg", out: [refused, refused], worst: 0 }), []);
+    for (const out of [[refused], [refused, { ...refused, sent: 5, stopped: "budget" }]]) assert.match(judgeFill({ ...good, kind: "msg", out, worst: 0 }).join(), /not refused with EPERM/, JSON.stringify(out));
+  });
+
+  void it("CAGE-24, fix round R4: a host whose net.core.wmem_max is over the value the uncharged figure was measured with, or unreadable, is refused by name", () => {
+    assert.equal(WMEM_MAX_MEASURED, 4 * 2 ** 20);
+    for (const v of ["4194304", "4194304\n", "212992\n", "0\n"]) assert.deepEqual(judgeSocketBuffers(v), [], JSON.stringify(v));
+    for (const v of ["4194305\n", "16777216\n", "2147483647"]) assert.match(judgeSocketBuffers(v).join(), new RegExp(`net\\.core\\.wmem_max is ${v.trim()}, over the 4194304 the uncharged figure was measured with`), v);
+    for (const v of ["absent", "", "-1", "1e9", " 4096", "4096\n\n", "9".repeat(16)]) assert.match(judgeSocketBuffers(v).join(), /the host's net\.core\.wmem_max could not be read/, JSON.stringify(v));
   });
 
   void it("CAGE-21: a run that shows fewer seccomp filters than systemd's and the launcher's, or no well-formed count, is refused without echoing it", () => {

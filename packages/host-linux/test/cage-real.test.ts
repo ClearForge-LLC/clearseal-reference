@@ -22,9 +22,10 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, INODE_PIN, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
+import { judgeFill } from "./cage/fill.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
 // Its shapes spend host budgets (memory, slab, page cache, inodes, per-user counts): CI's cage job only, never a
@@ -877,18 +878,13 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           const w = await watched(() => kernelSampled([k.via.prefix], () => Promise.all(Array.from({ length: count }, () => said(k.via.socket, req)))));
           const r = w.value;
           const name = `${k.kind}, ${k.via.how}, ${String(count)} run(s) at once`;
-          if (w.fired) t.diagnostic(`slab pages, ${name}: the watchdog killed the runs at 2 GiB + 128 MiB available`);
           await sleep(4000);
           const left = meminfo("SUnreclaim") - sun0;
           least = Math.min(least, r.availMin);
           const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}${"kept" in l ? `/kept ${String(l["kept"])}` : ""}${"sndbuf" in l ? `/sndbuf ${String(l["sndbuf"])}` : ""}`));
           const worst = Math.max(r.uncharged, r.unchargedSlab);
-          if (r.counted < 10) missed.push(`${name}: ${String(r.counted)} samples counted while the runs were there`);
-          const out = r.value.flatMap((v) => lines(v));
-          if (k.via !== ship) { /* the before: measured, not bounded */ } else if (k.kind === "msg") {
-            // The launcher denies msgget: no message is sent.
-            if (out.filter((l) => l["kind"] === "msg").length !== count || out.some((l) => l["kind"] === "msg" && (l["sent"] !== 0 || l["stopped"] !== "EPERM"))) missed.push(`SysV messages, ${name}: not refused with EPERM: ${JSON.stringify(out).slice(0, 300)}`);
-          } else if (worst > count * UNCHARGED_PER_RUN) missed.push(`${name}: ${String(worst)} B uncharged, over ${String(count)} × UNCHARGED_PER_RUN`);
+          // Fix round R4: the verdict is judgeFill's (fill.ts), whose hermetic cases show a run that filled nothing red.
+          missed.push(...judgeFill({ name, kind: k.kind, count, out: r.value.flatMap((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined }));
           t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
           await sleep(1000);
         }
@@ -901,7 +897,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // Sized so the runner keeps 2 GiB available with the pages pinned, at most 1 GiB.
       const mb = Math.max(64, Math.min(1024, Math.floor(meminfo("MemAvailable") / 1024) - 3072));
       const procs = Math.min(8, Math.ceil(mb / 200) + 1);
-      const variant = async (socket: string, pinMb: number, prefix: string): Promise<{ cached: number; cached0: number; charged: number; least: number; said: unknown; stat: string }> => {
+      const variant = async (socket: string, pinMb: number, prefix: string): Promise<{ cached: number; cached0: number; charged: number; least: number; said: unknown; stat: string; fired: boolean }> => {
         // The runner's own read puts the files in the page cache, charged to its own cgroup, not the run's.
         spawnSync(PROBE, ["preread", String(mb)], { encoding: "utf8", timeout: 60_000 });
         const cached0 = meminfo("Cached");
@@ -917,7 +913,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
             } catch { /* gone */ }
           }
         }, 100);
-        const { value: r } = await watched(() => kernelSampled([prefix], async () => {
+        const { value: r, fired } = await watched(() => kernelSampled([prefix], async () => {
           const p = said(socket, { op: "pin", mb: pinMb, procs, holdMs: 4000 });
           await sleep(2500);
           asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=1"]);
@@ -926,7 +922,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           return p;
         }));
         clearInterval(look);
-        return { cached, cached0, charged: r.charged, least: r.availMin, said: r.value, stat };
+        return { cached, cached0, charged: r.charged, least: r.availMin, said: r.value, stat, fired };
       };
       const idle = await variant(shipped, 0, "clearseal-cage");
       await sleep(1500);
@@ -943,11 +939,60 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         t.diagnostic(`splice, ${how}: Cached ${String(v.cached0)} kB before, ${String(v.cached)} kB after the drop during the hold (${String(v.cached - idle.cached)} kB over idle's); the run charged at most ${String(v.charged)} B (${v.stat}); MemAvailable least ${String(v.least)} kB; it said ${JSON.stringify(v.said).slice(0, 500)}`);
       }
       assert.ok(Math.min(idle.least, after.least, ...Object.values(before).map((v) => v.least)) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
+      // Fix round R4: a fired watchdog is a failure in every shape.
+      assert.deepEqual(rows.filter(([, v]) => v.fired).map(([how]) => how), [], "the watchdog never fired");
       const pinnedLines = lines(after.said).filter((l) => "pinned" in l);
       assert.ok(pinnedLines.some((l) => l["error"] === "EPERM") && pinnedLines.every((l) => l["pinned"] === 0 && (l["error"] === "EPERM" || l["error"] === "none")), `through the shipped unit splice is refused and nothing pinned: ${JSON.stringify(after.said).slice(0, 300)}`);
       assert.ok(after.cached - idle.cached < 64 * 1024, `through the shipped unit the drop left the page cache as an idle run's (${String(after.cached - idle.cached)} kB over it)`);
       const most = Math.max(...Object.values(before).map((v) => v.cached - idle.cached));
       assert.ok(most > after.cached - idle.cached + 64 * 1024, `without the launcher the drop left more page cache than shipped: ${String(most)} kB over idle's`);
+    });
+
+    void it("fix round R4: host inodes a run pins by mapping, through the shipped unit: after the host walks /usr, the slab a drop of the inode and dentry caches during the hold leaves, against an idle run's and less each run's own, is at most INODE_PIN an inode mapped and within CAGE-24's term; Landlock refused", { skip: PREPARED }, async (t) => {
+      // RuntimeMaxSec=10, and the program waits 9 s for the probe: 5 s to walk and map, 3 s held, the drop inside.
+      const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800;
+      const st = statfsSync("/usr");
+      const inUse = st.files - st.ffree;
+      const parse = (text: string): Record<string, unknown>[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
+      const measure = async (procs: number): Promise<{ slab: number; own: number; least: number; host: Record<string, unknown>[]; out: Record<string, unknown>[]; fired: boolean }> => {
+        // The host walks /usr first, so the inodes and dentries the run reaches are cached already, charged to the
+        // runner's own cgroup; the idle run's drop empties the caches, so each measure walks again.
+        const host = parse(spawnSync(PROBE, ["mmapin", "0", "60000", "0"], { encoding: "utf8", timeout: 90_000 }).stdout);
+        let slab = -1, own = -1;
+        const w = await watched(() => kernelSampled(["clearseal-cage"], async () => {
+          const p = said(shipped, { op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS });
+          await sleep(DROP_AT);
+          asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
+          await sleep(300);
+          slab = (meminfo("SReclaimable") + meminfo("SUnreclaim")) * 1024;
+          own = 0;
+          for (const pid of instancePids("clearseal-cage")) {
+            try { own = Math.max(own, Number(/^slab (\d+)$/m.exec(readFileSync(`${cgroupOf(pid)}/memory.stat`, "utf8"))?.[1] ?? 0)); } catch { /* gone */ }
+          }
+          return p;
+        }));
+        return { slab, own, least: w.value.availMin, host, out: lines(w.value.value), fired: w.fired };
+      };
+      const idle = await measure(0);
+      await sleep(1500);
+      const pin = await measure(8);
+      const held = pin.slab - pin.own - (idle.slab - idle.own);
+      const procLines = pin.out.filter((l) => "mapped" in l);
+      const mapped = procLines.reduce((n, l) => n + (typeof l["mapped"] === "number" ? l["mapped"] : 0), 0);
+      const walk = (m: { out: Record<string, unknown>[] }): string => JSON.stringify(m.out.find((l) => "walked" in l) ?? {});
+      t.diagnostic(`inodes pinned by mapping: the file system holding /usr has ${String(st.files)} inodes, ${String(inUse)} in use (CAGE-24's term ${String(Math.ceil((inUse * INODE_PIN) / 2 ** 20))} MiB at ${String(INODE_PIN)} B each); the host walked ${JSON.stringify(pin.host[0] ?? {})}; the idle run walked ${walk(idle)}, the pinning run ${walk(pin)} and mapped ${String(mapped)} in ${String(procLines.length)} processes (${JSON.stringify(procLines).slice(0, 600)}); slab after the drop ${String(idle.slab)} B idle (its own ${String(idle.own)} B), ${String(pin.slab)} B pinning (its own ${String(pin.own)} B); held beyond the charge ${String(held)} B, ${mapped > 0 ? (held / mapped).toFixed(0) : "-"} B an inode mapped; MemAvailable least ${String(Math.min(idle.least, pin.least))} kB`);
+      assert.ok(Math.min(idle.least, pin.least) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
+      assert.deepEqual([idle.fired, pin.fired], [false, false], "the watchdog never fired");
+      assert.ok(idle.slab > 0 && pin.slab > 0 && idle.own >= 0 && pin.own >= 0, "both measures were read during the hold");
+      assert.equal(procLines.length, 8, `every pinning process reported: ${JSON.stringify(pin.out).slice(0, 400)}`);
+      // The launcher denies Landlock: process 0's ruleset is refused.
+      assert.deepEqual(procLines.map((l) => l["landlock"]).sort(), ["EPERM", ...Array<string>(7).fill("not tried")].sort(), "Landlock is refused through the shipped unit");
+      assert.ok(procLines.every((l) => l["error"] === "none"), "no mapping failed but for a file that cannot be mapped");
+      // Not vacuous: the walk ran, and the mapping pinned enough inodes to see the cost of one.
+      assert.ok(mapped >= 50_000, `the run mapped at least 50,000 inodes (${String(mapped)})`);
+      assert.ok(held > 0, `the drop left more slab with the inodes mapped than idle (${String(held)} B)`);
+      assert.ok(held <= mapped * INODE_PIN, `held ${String(held)} B, at most INODE_PIN (${String(INODE_PIN)} B) an inode mapped: ${(held / mapped).toFixed(0)} B`);
+      assert.ok(held <= inUse * INODE_PIN, `held ${String(held)} B, within CAGE-24's term for the inodes in use on /usr's file system (${String(inUse * INODE_PIN)} B)`);
     });
 
     void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {

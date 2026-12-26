@@ -21,7 +21,7 @@
 //   the same way; `counters`: each per-user counter of that chain, tried once; `ordinary`: every ordinary signal each
 //   process may hold, which the kernel queues past the pending-signal limit.
 // - fix round R3's `slabfrag` (slab pages each held by one object, by kind) and `pin` (cached file pages spliced into
-//   sockets never read), the same way.
+//   sockets never read), the same way; fix round R4's `mmapin` (host inodes pinned by mapping, after a walk of /usr).
 // - `ioctl`: socket ioctls through the probe helper, by command.
 // - `pair`: socketpair(2) through the probe helper for the families (and protocols) given.
 // CSR-WO-3005a: the unit runs this program through the cage's launcher (cage/launcher.c), whose filter denies the
@@ -112,6 +112,7 @@ export type Request =
   | { op: "counters"; hostNs: Record<Namespace, string> }
   | { op: "slabfrag"; hostNs: Record<Namespace, string>; kind: "msg" | "dgram" | "files" | "all"; runMs: number; holdMs: number; spec: string[] }
   | { op: "pin"; hostNs: Record<Namespace, string>; mb: number; procs: number; holdMs: number }
+  | { op: "mmapin"; hostNs: Record<Namespace, string>; procs: number; runMs: number; holdMs: number }
   | { op: "ioctl"; hostNs: Record<Namespace, string>; cmds: string[] }
   | { op: "pair"; hostNs: Record<Namespace, string>; families: string[] };
 
@@ -185,6 +186,10 @@ export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]
   tee: ["EPERM", ["EBADF"]],
   vmsplice: ["EPERM", ["EBADF"]],
   sendfile: ["EPERM", ["EBADF"]],
+  // Fix round R4: a kernel built without Landlock answers EOPNOTSUPP before anything else.
+  landlock_create_ruleset: ["EPERM", ["ok", "EOPNOTSUPP"]],
+  landlock_add_rule: ["EPERM", ["EBADF", "EOPNOTSUPP"]],
+  landlock_restrict_self: ["EPERM", ["EBADF", "EOPNOTSUPP"]],
   // Extended attributes, a POSIX ACL among them, kept in kernel memory for the inode's life.
   fsetxattr: ["EPERM", ["ok"]],
   setxattr: ["EPERM", ["ok"]],
@@ -474,7 +479,7 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { pairs: x.stdout.trim().slice(0, 400) } })}\n`, () => process.exit(0));
     return;
   }
-  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" || req.op === "sigpending" || req.op === "mqueue" || req.op === "counters" || req.op === "ordinary" || req.op === "slabfrag" || req.op === "pin") {
+  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" || req.op === "sigpending" || req.op === "mqueue" || req.op === "counters" || req.op === "ordinary" || req.op === "slabfrag" || req.op === "pin" || req.op === "mmapin") {
     const args =
       req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)]
       : req.op === "acl" || req.op === "memfdacl" ? [req.op, String(req.n), String(req.entries), String(req.holdMs)]
@@ -485,6 +490,7 @@ async function main(): Promise<void> {
       : req.op === "ordinary" ? ["ordinary", String(req.procs), String(req.holdMs)]
       : req.op === "slabfrag" ? ["slabfrag", req.kind, String(req.runMs), String(req.holdMs), ...req.spec.filter((x) => /^\d{1,5}(:\d{1,4})?$/.test(x))]
       : req.op === "pin" ? ["pin", String(req.mb), String(req.procs), String(req.holdMs)]
+      : req.op === "mmapin" ? ["mmapin", String(req.procs), String(req.runMs), String(req.holdMs)]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]

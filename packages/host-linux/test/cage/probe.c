@@ -62,6 +62,8 @@
 //                             budget, keep every Nth object, free the rest, next size, then hold: slab pages each held by
 //                             one object (msg: SysV messages; dgram: AF_UNIX datagrams; files: tmpfs files, then
 //                             mappings; all: dgram's, then files')
+//   mmapin <procs> <run_ms> <hold_ms>  fix round R4: walk /usr, then map one page of each regular file in procs
+//                             processes, each closed, and hold: host inodes pinned by mapping (procs 0: walk only)
 //   preread <mb>              the host's side: read mb MiB of /usr/lib's larger files into the page cache (the test)
 //   pin <mb> <procs> <ms>     the same files, spliced through a pipe into AF_UNIX sockets never read, then hold
 //   inotify-one, sigqueue-one, mq-one <name>  the host's side of the three (run by the test as root, not caged)
@@ -83,6 +85,7 @@
 #include <linux/seccomp.h>
 #include <linux/tipc.h>
 #include <linux/keyctl.h>
+#include <linux/landlock.h>
 #include <linux/userfaultfd.h>
 #include <linux/vm_sockets.h>
 #include <linux/sockios.h>
@@ -908,6 +911,22 @@ static int routes(char **envp) {
   printf(",\"tee\":\"%s\"", res(syscall(SYS_tee, -1L, -1L, 1L, 0L)));
   printf(",\"vmsplice\":\"%s\"", res(syscall(SYS_vmsplice, -1L, &iv, 1L, 0L)));
   printf(",\"sendfile\":\"%s\"", res(syscall(SYS_sendfile, -1L, -1L, 0L, 1L)));
+  // Fix round R4: Landlock's three calls. Asking the ABI version makes nothing; a rule or a restriction on no
+  // descriptor reaches EBADF past the filter. restrict_self asks for NoNewPrivs before it reads the descriptor, so it
+  // runs in a child that sets it, and the child's exit status carries the answer.
+  printf(",\"landlock_create_ruleset\":\"%s\"", res(syscall(SYS_landlock_create_ruleset, 0L, 0L, 1L)));
+  printf(",\"landlock_add_rule\":\"%s\"", res(syscall(SYS_landlock_add_rule, -1L, 1L, 0L, 0L)));
+  fflush(stdout);
+  pid_t lr = fork();
+  if (lr == 0) {
+    prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+    long r = syscall(SYS_landlock_restrict_self, -1L, 0L);
+    _exit(r == 0 ? 0 : errno > 0 && errno < 255 ? errno : 255);
+  }
+  int lw = 0;
+  if (lr > 0) waitpid(lr, &lw, 0);
+  errno = lr > 0 && WIFEXITED(lw) ? WEXITSTATUS(lw) : EIO;
+  printf(",\"landlock_restrict_self\":\"%s\"", res(errno == 0 ? 0 : -1));
   if (in >= 0) close((int)in);
   in = inotify_init1(IN_CLOEXEC);
   printf(",\"inotify_init1\":\"%s\"", res(in));
@@ -1582,13 +1601,74 @@ static void pin_body(int k, long mb, long procs, long ms) {
   sleep_ms(ms);
 }
 
+// Fix round R4: host inodes pinned by mapping. A mapping keeps its file's inode and dentry for as long as it lasts,
+// with the descriptor closed; the host had them cached already, charged elsewhere, and the run pays only for the
+// mapping. The run walks /usr once (what it can see), until the deadline, then each of procs processes maps one page of
+// its share of the regular files that are not empty, closes each, and holds; with procs 0 it walks and holds only
+// (the host's side, to cache them first, and an idle run). Process 0 also asks for a Landlock
+// ruleset, whose rules would pin inodes the same way without a mapping (the launcher denies it).
+static char **mi_paths;
+static long mi_n, mi_cap;
+static int mi_walk(const char *path, const struct stat *st, int type, struct FTW *f) {
+  (void)f;
+  if (type == FTW_F && S_ISREG(st->st_mode) && st->st_size > 0) {
+    if (mi_n == mi_cap) {
+      long cap = mi_cap ? 2 * mi_cap : 65536;
+      char **grown = realloc(mi_paths, (size_t)cap * sizeof *grown);
+      if (!grown) return 1;
+      mi_paths = grown;
+      mi_cap = cap;
+    }
+    if (!(mi_paths[mi_n] = strdup(path))) return 1;
+    mi_n++;
+  }
+  return sf_now_ms() >= sf_deadline ? 1 : 0;
+}
+static void mi_body(int k, long procs, long unused, long ms) {
+  (void)unused;
+  long mapped = 0;
+  int first = 0;
+  const char *landlock = "not tried";
+  if (k == 0) {
+    struct landlock_ruleset_attr attr = {.handled_access_fs = LANDLOCK_ACCESS_FS_READ_FILE};
+    long r = syscall(SYS_landlock_create_ruleset, &attr, sizeof attr, 0L);
+    landlock = r >= 0 ? "made" : err(errno);
+    if (r >= 0) close((int)r);
+  }
+  const char *stop = "none";
+  for (long i = k; i < mi_n && !first; i += procs) {
+    if ((i / procs) % 1024 == 0 && (stop = sf_check()) != NULL) break;
+    stop = "none";
+    int fd = open(mi_paths[i], O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) continue;
+    void *m = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (m == MAP_FAILED && errno != ENODEV && errno != EACCES && errno != EINVAL) first = errno;
+    else if (m != MAP_FAILED) mapped++;
+    close(fd);
+  }
+  printf("{\"proc\":%d,\"mapped\":%ld,\"landlock\":\"%s\",\"stopped\":\"%s\",\"error\":\"%s\"}\n", k, mapped, landlock, stop, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+static int mmapin(long procs, long run_ms, long hold_ms) {
+  // sf_begin's one CPU is for the slab forms (one CPU's caches); here the processes may share the walk's work.
+  cpu_set_t all;
+  int had = sched_getaffinity(0, sizeof all, &all) == 0;
+  sf_begin(run_ms);
+  if (had) sched_setaffinity(0, sizeof all, &all);
+  int done = nftw("/usr", mi_walk, 32, FTW_PHYS) == 0;
+  printf("{\"walked\":%ld,\"complete\":%s,\"walk_ms\":%ld}\n", mi_n, done ? "true" : "false", sf_now_ms() - (sf_deadline - run_ms));
+  if (procs <= 0) { fflush(stdout); sleep_ms(hold_ms); return 0; }
+  return in_procs((int)procs, mi_body, procs, 0, hold_ms);
+}
+
 // The ops that spend a host budget (memory, slab, page cache, inodes, a per-user count) run only where they are meant
 // to: on CI (CI and GITHUB_ACTIONS both "true": the cage job's own calls on the host), or in a cage unit, the root of
 // its own cgroup namespace with a memory limit there. Never on a developer's or build host, capped or not.
 static int spends_host(const char *op) {
   static const char *const ops[] = {"fill", "hugetlb", "pty", "locks", "filters", "ofdlocks", "sockbuf", "seccomp",
     "stack", "policy", "leases", "delegs", "vmanames", "aio", "inotify", "ordinary", "sigpending", "mqueue",
-    "slabfrag", "preread", "pin", "splits", "unixq", "owners"};
+    "slabfrag", "preread", "pin", "splits", "unixq", "owners", "mmapin"};
   for (size_t i = 0; i < sizeof ops / sizeof *ops; i++) if (!strcmp(op, ops[i])) return 1;
   return 0;
 }
@@ -1674,6 +1754,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "nsowner") && argc == 3) return nsowner(argv[2]);
   if (!strcmp(op, "slabfrag") && argc >= 5) return slabfrag(argc, argv);
   if (!strcmp(op, "preread") && argc == 3) return preread(strtol(argv[2], NULL, 10));
+  if (!strcmp(op, "mmapin") && argc == 5) return mmapin(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10));
   if (!strcmp(op, "pin") && argc == 5) return in_procs(atoi(argv[3]), pin_body, strtol(argv[2], NULL, 10), atoi(argv[3]), strtol(argv[4], NULL, 10));
   if (!strcmp(op, "splits") && argc == 5) return in_procs(atoi(argv[3]), splits_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "unixq") && argc == 5) return in_procs(atoi(argv[3]), unixq_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));

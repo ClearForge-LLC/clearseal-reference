@@ -170,6 +170,7 @@ export const DECLARED_SKIPS = Object.freeze({
       "fix round R2: ordinary signals a run queues past its pending-signal limit, counted against the host root user: halved by the launcher, at most SIGNALS_PER_RUN, measured",
       "fix round R3: slab pages each held by one object, through the shipped unit: one run and four at once, by AF_UNIX datagrams and by tmpfs files then mappings, at most UNCHARGED_PER_RUN a run; by SysV messages, refused",
       "fix round R3: cached file pages a run splices into AF_UNIX sockets it never reads: without the launcher, the page cache left after a drop during the hold, against an idle run's; through the shipped unit, refused",
+      "fix round R4: host inodes a run pins by mapping, through the shipped unit: after the host walks /usr, the slab a drop of the inode and dentry caches during the hold leaves, against an idle run's and less each run's own, is at most INODE_PIN an inode mapped and within CAGE-24's term; Landlock refused",
       "fix round R2: kernel memory a run holds beyond its charge, through calls it may make, is at most UNCHARGED_PER_RUN; through listen and F_SETOWN, which the launcher denies, it is more",
       "data a run queues unread in its Unix socket buffers, measured on the host",
       "a family module the runner does not turn off, unloaded first: a caged socketpair for its family loads nothing; without the launcher the same pair loads it, measured",

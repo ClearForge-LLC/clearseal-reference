@@ -46,13 +46,15 @@
 //   MaxConnections runs at once may queue of the ordinary signals the kernel queues past a run's own limit (and
 //   still counts against root), with a margin;
 // - CAGE-24 judgeHostMemory (fix round R3): the host's MemTotal holds MaxConnections runs at once, each its MemoryMax and
-//   the most kernel memory a run was measured to hold uncharged (slab pages each held by one object), with a margin.
+//   the most kernel memory a run was measured to hold uncharged (slab pages each held by one object), the inodes runs
+//   may pin by mapping, once (fix round R4), with a margin; and judgeSocketBuffers (fix round R4): the host's
+//   net.core.wmem_max is no larger than the figure was measured with.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, readlinkSync, type Stats } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, statfsSync, type Stats } from "node:fs";
 import { connect } from "node:net";
 import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -94,6 +96,14 @@ export const SIGNAL_MARGIN = 2;
  *  operator's to confirm. */
 export const UNCHARGED_PER_RUN = 768 * 2 ** 20;
 export const HOST_MARGIN = 2 * 2 ** 30;
+/** Fix round R4, CAGE-24: what one inode and its dentry hold when a run keeps them by a mapping, in bytes. They were
+ *  cached already and are charged elsewhere; the run pays only for the mapping. The same inode pins once, whatever
+ *  runs map it, so CAGE-24 counts it once for the host, for every inode in use on the file system holding /usr (what a
+ *  run can see), not per run. Measured on CI's runner (the README), rounded up; the cage job asserts it holds. */
+export const INODE_PIN = 2048;
+/** Fix round R4, CAGE-24: the host's net.core.wmem_max that UNCHARGED_PER_RUN was measured with. A run's socket
+ *  buffers grow with it, and with them what it may hold uncharged. */
+export const WMEM_MAX_MEASURED = 4 * 2 ** 20;
 /** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
  *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
  *  may make more or fewer, and the cage job measures it again. */
@@ -515,7 +525,8 @@ function checkHost(): void {
   problems.push(...judgeLauncherSource(readOr(LAUNCHER_SOURCE_DIGEST), digest(LAUNCHER_SOURCE)));
   problems.push(...judgeOvercommit(readOr("/proc/sys/vm/overcommit_memory")));
   problems.push(...judgeSignalBudget(readOr("/proc/1/limits"), readFileSync(UNITS[0]?.shipped ?? "", "utf8")));
-  problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8")));
+  problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), usrInodes()));
+  problems.push(...judgeSocketBuffers(readOr("/proc/sys/net/core/wmem_max")));
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
@@ -568,21 +579,55 @@ export function judgeOvercommit(value: string): string[] {
  *  limit, the host root user's budget, of at least the shipped socket's MaxConnections runs of SIGNALS_PER_RUN each,
  *  times SIGNAL_MARGIN ("unlimited" passes). */
 export function judgeSignalBudget(limits: string, socketUnit: string): string[] {
-  const runs = Number(/^MaxConnections=(\d+)\r?$/m.exec(socketUnit)?.[1] ?? Number.NaN);
+  const runs = maxConnections(socketUnit);
   const soft = /^Max pending signals\s+(\d+|unlimited)\s/m.exec(limits)?.[1];
   if (soft === undefined || !Number.isInteger(runs)) return ["the host root user's pending-signal limit, or the socket's MaxConnections, could not be read"];
   const need = runs * SIGNALS_PER_RUN * SIGNAL_MARGIN;
   return soft === "unlimited" || Number(soft) >= need ? [] : [`the host root user's pending-signal limit is ${soft}, under the ${String(need)} that ${String(runs)} runs at once may hold (${String(SIGNALS_PER_RUN)} each, ${String(SIGNAL_MARGIN)} times over)`];
 }
 
+/** The value of a unit's one `key=` line, if it matches `pattern`; undefined when there is no such line, or more than
+ *  one (systemd takes the last, so a second line would decide unseen: fix round R4). */
+function onlySetting(unit: string, key: string, pattern: RegExp): RegExpExecArray | undefined {
+  const values = unit.split("\n").map((l) => new RegExp(`^\\s*${key}\\s*=\\s*(.*?)\\s*$`).exec(l)?.[1]).filter((v) => v !== undefined);
+  return values.length === 1 ? pattern.exec(values[0] ?? "") ?? undefined : undefined;
+}
+/** The socket unit's MaxConnections: its one line, at least 1; NaN otherwise. */
+function maxConnections(socketUnit: string): number {
+  return Number(onlySetting(socketUnit, "MaxConnections", /^([1-9]\d{0,5})$/)?.[1] ?? Number.NaN);
+}
+
+/** The inode count of the file system holding /usr, as statfs reports it, or "unreadable". */
+export type UsrInodes = { files: number; free: number } | "unreadable";
+function usrInodes(): UsrInodes {
+  try {
+    const s = statfsSync("/usr");
+    return { files: s.files, free: s.ffree };
+  } catch {
+    return "unreadable";
+  }
+}
+
 /** CAGE-24: the host's MemTotal (its /proc/meminfo, readOr's "absent" when it cannot be read) is at least the shipped
- *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN, and HOST_MARGIN beside them. */
-export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string): string[] {
+ *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN, the inodes in use on the file
+ *  system holding /usr at INODE_PIN each, once (fix round R4), and HOST_MARGIN beside them. A file system that reports
+ *  no inode count (as btrfs does) is refused, as is a unit with no MaxConnections or MemoryMax line, or two. */
+export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string, usr: UsrInodes): string[] {
   const units: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
-  const runs = Number(/^MaxConnections=(\d+)\r?$/m.exec(socketUnit)?.[1] ?? Number.NaN);
-  const max = /^MemoryMax=(\d+)([KMG])\r?$/m.exec(serviceUnit);
+  const runs = maxConnections(socketUnit);
+  const max = onlySetting(serviceUnit, "MemoryMax", /^(\d+)([KMG])$/);
   const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
-  if (!Number.isInteger(runs) || max === null || !Number.isFinite(total)) return ["the host's MemTotal, or the units' MaxConnections or MemoryMax, could not be read"];
-  const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + HOST_MARGIN;
-  return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(need / 2 ** 20)} MiB that ${String(runs)} runs at once may hold, charged and not, with ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
+  if (!Number.isInteger(runs) || max === undefined || !Number.isFinite(total)) return ["the host's MemTotal, or the units' one MaxConnections (at least 1) or MemoryMax line, could not be read"];
+  const pinned = usr !== "unreadable" && Number.isSafeInteger(usr.files) && usr.files > 0 && Number.isSafeInteger(usr.free) && usr.free >= 0 && usr.free <= usr.files ? (usr.files - usr.free) * INODE_PIN : Number.NaN;
+  if (!Number.isFinite(pinned)) return ["the inode count of the file system holding /usr could not be read (statfs failed, or it reports none, as btrfs does)"];
+  const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + pinned + HOST_MARGIN;
+  return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(Math.ceil(need / 2 ** 20))} MiB that ${String(runs)} runs at once may hold, charged and not, with the inodes they may pin (${String(Math.ceil(pinned / 2 ** 20))} MiB) and ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
+}
+
+/** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max (readOr's "absent" when it cannot be read) is
+ *  at most WMEM_MAX_MEASURED, the value UNCHARGED_PER_RUN was measured with. */
+export function judgeSocketBuffers(wmemMax: string): string[] {
+  const v = /^(\d{1,15})\n?$/.exec(wmemMax)?.[1];
+  if (v === undefined) return ["the host's net.core.wmem_max could not be read"];
+  return Number(v) <= WMEM_MAX_MEASURED ? [] : [`the host's net.core.wmem_max is ${v}, over the ${String(WMEM_MAX_MEASURED)} the uncharged figure was measured with: a run's socket buffers, and what it may hold uncharged in them, grow with it`];
 }
