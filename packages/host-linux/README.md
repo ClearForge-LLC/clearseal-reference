@@ -264,8 +264,8 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     | Locked memory, counted the same way | the unit's `LimitMEMLOCK=0` | `mlock` and `shmctl` `SHM_LOCK` succeeded | both EPERM (and since fix round R3 `shmget` itself) |
     | Connections queued on a listener after their clients close | `listen` (EPERM) | 30 listeners filled to their backlog: 95 MB held uncharged, 0.367 of the run's charge | none listened; 0 uncharged |
     | Owner records of open files, kept through a mapping after the descriptor closes | `fcntl` `F_SETOWN`, `F_SETOWN_EX`, `F_SETSIG`, `F_NOTIFY`; `ioctl` `FIOSETOWN`, `SIOCSPGRP`, and `FIOASYNC` with them (its own allocation is charged) (EPERM) | 400,000 owned, mapped, closed opens: 38.6 MB uncharged, 0.230 of the charge | none owned; 0.104, the mappings' own residual (below) |
-    | Pages of the host's page cache moved by reference into a socket the run never reads, which stay charged to whoever read them first and cannot be reclaimed while held | `splice`, `tee`, `vmsplice`, `sendfile` (EPERM) | 256 MiB of cached files: after the page cache was dropped during the hold, 265 MB more stayed than after an idle run's, while the run was charged 46 MB in all (1.8 MB of it file pages). 1 GiB: 334 MB more stayed; that run was charged to its limit (218 MB of file pages it read in itself) and killed. So the route is partly charged: pages already cached are not | none moved (EPERM); the drop left the cache as an idle run's (20 kB over it) |
-    | System V messages, semaphores and shared memory: messages in seven caches, each freed but one in every slab page, the cheapest form of the slab residual below | `msgget`, `msgsnd`, `semget`, `shmget` (EPERM) | one run: 826 MB uncharged for 233 MB charged; four at once: 2,501 MB | none sent (EPERM). This is hardening, not a closure: the residual's other forms stay (below) |
+    | Pages of the host's page cache moved by reference into a socket the run never reads, which stay charged to whoever read them first and cannot be reclaimed while held | `splice`, `tee`, `vmsplice`, `sendfile` (EPERM) | 256 MiB of cached files: after the page cache was dropped during the hold, 265 MB more stayed than after an idle run's, while the run was charged 46 MB in all (1.8 MB of it file pages). 1 GiB: 163 to 430 MB more stayed over three runs; one was charged to its limit (218 MB of file pages it read in itself) and killed. So the route is partly charged: pages already cached are not | none moved (EPERM); the drop left the cache as an idle run's (at most 2.4 MB over it) |
+    | System V messages, semaphores and shared memory: messages in seven caches, each freed but one in every slab page, the cheapest form of the slab residual below | `msgget`, `msgsnd`, `semget`, `shmget` (EPERM) | one run: 826 MB uncharged for 233 MB charged; four at once: 2,789 MB | none sent (EPERM). This is hardening, not a closure: the residual's other forms stay (below) |
     | File-system encryption keys, kept on the host's super block after the run | `ioctl` `FS_IOC_ADD_ENCRYPTION_KEY` (EPERM) | not measured: it needs a file system with the feature, and the test runs only on CI's runners (its code may ask for a module) | EPERM |
 
     During every hold, a seccomp filter outside the runs still installed, and during the AIO one an outside
@@ -316,18 +316,18 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
       Measured through the shipped unit, each run on one CPU, filling to its charge for 7 s of its 10, then holding.
       A sample counts only while every run of the measurement can be read (once a run's processes are gone its
       charge reads 0 while the kernel frees its slab pages late), and a run left from an earlier measurement is not
-      counted. Uncharged slab, at the worst sample, the highest of two runs:
+      counted. Uncharged slab, at the worst sample, the highest of three runs:
 
       | Form | One run | Four at once |
       |---|---|---|
-      | System V messages, seven sizes, without the launcher (denied, above) | 826 MB | 2,501 MB |
-      | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,690 MB |
-      | tmpfs files, then mappings | 248 MB | 609 MB |
-      | All of those that are left, one after another in one run | 618 MB | 2,041 MB |
+      | System V messages, seven sizes, without the launcher (denied, above) | 826 MB | 2,789 MB |
+      | AF_UNIX datagrams, five sizes (8 KiB down to the small-head cache), each size its own kept sockets | 457 MB | 1,707 MB |
+      | tmpfs files, then mappings | 260 MB | 708 MB |
+      | All of those that are left, one after another in one run | 622 MB | 2,041 MB |
 
       Counting the samples after the runs had gone too, four combined runs read 2,385 MB: memory the host still holds
       while the kernel frees it late, when the slots are free again. Mapping splits alone, the form R2 stated, held
-      31.7 to 39.9 MB by R2's measure (the greatest rise less the greatest charge). Each run's memory came back when
+      31.7 to 39.9 MB by R2's measure (the greatest rise less the greatest charge), and 58.3 MB by this one. Each run's memory came back when
       it ended (SUnreclaim within 12 MB of its start, 4 s after). The figures depend on the host: a run's socket
       buffers are as large as the host's `net.core.wmem_max` lets them be (4 MiB on the runner; each kept socket had
       8 MiB), and CAGE-24 does not read it. The combined run filled until its 7 s ran out: these are the worst of the
