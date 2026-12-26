@@ -164,7 +164,7 @@ export const DECLARED_SKIPS = Object.freeze({
       "each change to the cage or to what it needs of the host is refused: drop-ins, a runtime property, another unit on the socket's path, a static account or group, the CI-only set-uid copy, a loaded TIPC module",
       "a host that gives huge pages is refused; straight to the socket, a run's huge-page mapping is measured on the host",
       "concurrent runs share one dynamic uid, not the node's, and no more than four run at once, measured",
-      "the lock and socket-filter routes: through the unit without the launcher each takes kernel memory, measured; through the shipped unit none is taken and the host's memory moves as an idle run's",
+      "the lock and filter routes: through the unit without the launcher each takes kernel memory, measured; through the shipped unit none is taken and the host's memory moves as an idle run's",
       "data a run queues unread in its Unix socket buffers, measured on the host",
       "a family module the runner does not turn off, unloaded first: a caged socketpair for its family loads nothing; without the launcher the same pair loads it, measured",
       "a lone static group of the dynamic user's name: what systemd runs a run as, measured",

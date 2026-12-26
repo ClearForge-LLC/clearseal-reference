@@ -33,6 +33,8 @@
 //                             must stay allowed, the same with high bits set in a 32-bit argument, the x32 and i386
 //                             entry points (each in a child), this process's Seccomp_filters and its environment's size
 //   nnp <file> [arg ...]      set NoNewPrivs, then run file with the rest as its argument vector (the hermetic tests)
+//   stack <n> <procs> <ms>    in each of procs processes, up to n seccomp filters of 4096 instructions on itself (by
+//                             prctl), then hold: the host-wide budget for compiled filters, spent by a run's own filters
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -402,6 +404,42 @@ static const char *entry(int how) {
   return b[how];
 }
 
+// A seccomp filter that allows everything, installed by how (0: seccomp(2), 1: prctl, 2: prctl with high bits set in its
+// option) in a child that sets NoNewPrivs itself, so this process's own count of filters does not change.
+static const char *own_filter(int how) {
+  static char b[3][32];
+  pid_t c = fork();
+  if (c == 0) {
+    struct sock_filter allow[] = {BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW)};
+    struct sock_fprog p = {.len = 1, .filter = allow};
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) _exit(255);
+    long r = how == 0 ? syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0, &p) : how == 1 ? prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p, 0, 0) : syscall(SYS_prctl, (long)PR_SET_SECCOMP | (1L << 32), (long)SECCOMP_MODE_FILTER, &p, 0L, 0L);
+    _exit(r == 0 ? 0 : errno);
+  }
+  int st = 0;
+  if (c < 0 || waitpid(c, &st, 0) != c || !WIFEXITED(st) || WEXITSTATUS(st) == 255) return "no child";
+  snprintf(b[how], sizeof b[how], "%s", WEXITSTATUS(st) == 0 ? "ok" : err(WEXITSTATUS(st)));
+  return b[how];
+}
+
+static void stack_body(int k, long n, long unused, long ms) {
+  (void)unused;
+  static struct sock_filter code[4096];
+  for (int i = 0; i < 4095; i++) code[i] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, 0);
+  code[4095] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+  struct sock_fprog prog = {.len = 4096, .filter = code};
+  long installed = 0;
+  int first = 0;
+  if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) first = errno;
+  for (long i = 0; i < n && !first; i++) {
+    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog, 0, 0) != 0) { first = errno; break; }
+    installed++;
+  }
+  printf("{\"proc\":%d,\"filters\":%ld,\"error\":\"%s\"}\n", k, installed, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
 static int routes(char **envp) {
   const long HIGH = 1L << 32;
   int fd = memfd_create("clearseal-routes", 0);
@@ -466,6 +504,10 @@ static int routes(char **envp) {
   n = syscall(SYS_socket, (long)AF_INET | HIGH, (long)SOCK_DGRAM, 0L);
   printf(",\"socket_inet_high\":\"%s\"", res(n));
   if (n >= 0) close((int)n);
+  printf(",\"seccomp_filter\":\"%s\"", own_filter(0));
+  printf(",\"prctl_seccomp\":\"%s\"", own_filter(1));
+  printf(",\"prctl_seccomp_high\":\"%s\"", own_filter(2));
+  printf(",\"prctl_other\":\"%s\"", res(prctl(PR_GET_DUMPABLE, 0, 0, 0, 0)));
   printf(",\"x32\":\"%s\"", entry(1));
   printf(",\"i386\":\"%s\"", entry(0));
   int env = 0;
@@ -535,6 +577,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "sockbuf") && argc == 5) return in_procs(atoi(argv[3]), sockbuf_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "seccomp") && argc == 3) return seccomp_n(atoi(argv[2]));
   if (!strcmp(op, "routes") && argc == 2) return routes(envp);
+  if (!strcmp(op, "stack") && argc == 5) return in_procs(atoi(argv[3]), stack_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "nnp") && argc >= 3) {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return 3;
     execv(argv[2], &argv[2]);

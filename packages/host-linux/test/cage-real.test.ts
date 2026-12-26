@@ -534,13 +534,16 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
   void describe("kernel memory the memory limit does not bound", () => {
     /** Runs `act` while sampling every 100 ms: the host's MemFree fall and SUnreclaim rise (kB), and the runs' summed
      *  memory.current (bytes) at its greatest, over the instances of `prefixes`. */
-    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; charged: number }> => {
+    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number }> => {
       const free0 = meminfo("MemFree");
       const sun0 = meminfo("SUnreclaim");
-      const m = { memFreeFall: 0, sunreclaimRise: 0, charged: 0 };
+      const vm0 = meminfo("VmallocUsed");
+      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0 };
       const take = (): void => {
         m.memFreeFall = Math.max(m.memFreeFall, free0 - meminfo("MemFree"));
         m.sunreclaimRise = Math.max(m.sunreclaimRise, meminfo("SUnreclaim") - sun0);
+        // Compiled filters live in vmalloc space, outside the slab.
+        m.vmallocRise = Math.max(m.vmallocRise, meminfo("VmallocUsed") - vm0);
         let sum = 0;
         // Every run's own cgroup once: all the instances' processes, by the cgroup each is in.
         const groups = new Set<string>();
@@ -574,21 +577,36 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       { route: "open-file-description locks on mapped files, each descriptor closed", key: "locks", req: { op: "ofdlocks", files: 20000, k: 128, holdMs: 1500 }, idle: { files: 0 }, runs: 1, each: 1 },
       { route: "classic socket filters, forty processes", key: "filters", req: { op: "filters", n: 60, procs: 40, holdMs: 4000 }, idle: { n: 0 }, runs: 2, each: 40 },
       { route: "classic socket filters of absolute loads, four runs", key: "filters", req: { op: "filters", n: 60, procs: 24, holdMs: 4000, absLen: 1024 }, idle: { n: 0 }, runs: 4, each: 24 },
+      // A run's own seccomp filters, which systemd's filter allows: up to seven of 4096 instructions in each of forty
+      // processes (the kernel's limit for one process is 32768 instructions in all), four runs at once.
+      { route: "seccomp filters a run's processes stack on themselves, four runs", key: "filters", req: { op: "stack", n: 7, procs: 40, holdMs: 4000 }, idle: { n: 0 }, runs: 4, each: 40 },
     ] as const;
+    /** A 3000-instruction seccomp filter outside every run, installed by the probe helper as the runner's user: the
+     *  host's shared budget for compiled filters still has room for it. */
+    const outside = (): string => spawnSync(PROBE, ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
 
-    void it("the lock and socket-filter routes: through the unit without the launcher each takes kernel memory, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
+    void it("the lock and filter routes: through the unit without the launcher each takes kernel memory, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
       const missed: string[] = [];
       for (const shape of SHAPES) {
-        const runs = async (socket: string, req: Record<string, unknown>): Promise<unknown[]> => Promise.all(Array.from({ length: shape.runs }, () => said(socket, req)));
-        const before = await kernelSampled([launcherless.prefix], () => runs(launcherless.socket, shape.req));
+        const held: Record<string, string> = {};
+        /** The runs at once, and the outside filter tried while they hold. */
+        const runs = async (how: string, socket: string, req: Record<string, unknown>): Promise<unknown[]> => {
+          const all = Promise.all(Array.from({ length: shape.runs }, () => said(socket, req)));
+          await sleep(1000);
+          held[how] = outside();
+          return all;
+        };
+        const before = await kernelSampled([launcherless.prefix], () => runs("before", launcherless.socket, shape.req));
         await sleep(1500);
-        const idle = await kernelSampled(["clearseal-cage"], () => runs(shipped, { ...shape.req, ...shape.idle }));
+        const idle = await kernelSampled(["clearseal-cage"], () => runs("idle", shipped, { ...shape.req, ...shape.idle }));
         await sleep(1500);
-        const after = await kernelSampled(["clearseal-cage"], () => runs(shipped, shape.req));
+        const after = await kernelSampled(["clearseal-cage"], () => runs("after", shipped, shape.req));
         await sleep(1500);
-        for (const [how, r] of [["without the launcher", before], ["idle, through the shipped unit", idle], ["through the shipped unit", after]] as const) {
-          t.diagnostic(`${shape.route}, ${String(shape.runs)} run(s), ${how} (${JSON.stringify(shape.req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, the runs charged at most ${String(r.charged)} B; they said ${JSON.stringify(r.value).slice(0, 600)}`);
+        for (const [how, r, key] of [["without the launcher", before, "before"], ["idle, through the shipped unit", idle, "idle"], ["through the shipped unit", after, "after"]] as const) {
+          t.diagnostic(`${shape.route}, ${String(shape.runs)} run(s), ${how} (${JSON.stringify(shape.req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, VmallocUsed rose ${String(r.vmallocRise)} kB, the runs charged at most ${String(r.charged)} B; a filter outside them during the hold: ${String(held[key])}; they said ${JSON.stringify(r.value).slice(0, 600)}`);
         }
+        if (!/"seccomp":"ok"/.test(held["after"] ?? "")) missed.push(`${shape.route}: through the shipped unit a filter outside the runs was not installed: ${String(held["after"])}`);
+        if (after.vmallocRise > idle.vmallocRise + SLAB_NOISE_KB) missed.push(`${shape.route}: the host's vmalloc use rose ${String(after.vmallocRise)} kB, against an idle run's ${String(idle.vmallocRise)} kB`);
         const taken = (r: { value: unknown[] }): number => r.value.flatMap(lines).reduce((n, l) => n + (typeof l[shape.key] === "number" ? Number(l[shape.key]) : 0), 0);
         if (taken(before) === 0) missed.push(`${shape.route}: without the launcher nothing was taken, so none taken through the cage proves nothing`);
         const denied = after.value.flatMap(lines).filter((l) => shape.key in l);

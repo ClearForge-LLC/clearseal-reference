@@ -13,8 +13,8 @@
 // - `spin`: keep a CPU busy for a time, then answer;
 // - `crash`: run the probe helper to its own SIGSEGV, core dumps asked for, then answer with how it ended;
 // - `hugetlb`: map huge pages through the probe helper (no file system), touched or not, and hold them a moment.
-// - `locks`, `ofdlocks`, `filters`, `sockbuf`: pin kernel memory through the probe helper (byte-range locks, classic
-//   socket filters, socket buffers), and hold.
+// - `locks`, `ofdlocks`, `filters`, `sockbuf`, `stack`: pin kernel memory through the probe helper (byte-range locks,
+//   classic socket filters, socket buffers, seccomp filters of its own), and hold.
 // - `pair`: socketpair(2) through the probe helper for the families (and protocols) given.
 // CSR-WO-3005a: the unit runs this program through the cage's launcher (cage/launcher.c), whose filter denies the
 // lock commands, flock, the socket-filter options and every socket family but AF_UNIX; `reach` tries each (ROUTES).
@@ -80,6 +80,7 @@ export type Request =
   | { op: "ofdlocks"; hostNs: Record<Namespace, string>; files: number; k: number; holdMs: number }
   | { op: "filters"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number; absLen?: number }
   | { op: "sockbuf"; hostNs: Record<Namespace, string>; pairs: number; procs: number; holdMs: number }
+  | { op: "stack"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
   | { op: "pair"; hostNs: Record<Namespace, string>; families: string[] };
 
 /** The /sys subtrees the unit empties, each its own class (`sys_<name>`). */
@@ -108,6 +109,10 @@ export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]
   // The inet family's own refusal of a pair: its code was reached, and a family whose module is absent would load it.
   pair_inet: ["EAFNOSUPPORT", ["EOPNOTSUPP"]],
   pair_inet_high: ["EAFNOSUPPORT", ["EOPNOTSUPP"]],
+  // A seccomp filter of the program's own (each in a child that sets NoNewPrivs): the compiled-filter budget again.
+  seccomp_filter: ["EPERM", ["ok"]],
+  prctl_seccomp: ["EPERM", ["ok"]],
+  prctl_seccomp_high: ["EPERM", ["ok"]],
 });
 
 /** The probe helper, at its fixed path beside the program. */
@@ -371,11 +376,12 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { pairs: x.stdout.trim().slice(0, 400) } })}\n`, () => process.exit(0));
     return;
   }
-  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf") {
+  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack") {
     const args =
       req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]
+      : req.op === "stack" ? ["stack", String(req.n), String(req.procs), String(req.holdMs)]
       : ["filters", String(req.n), String(req.procs), String(req.holdMs), ...(req.absLen === undefined ? [] : [String(req.absLen)])];
     const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: 9000, maxBuffer: 1 << 20 });
     const report = { lines: x.stdout.trim().split("\n").slice(-80), status: x.status, signal: x.signal };

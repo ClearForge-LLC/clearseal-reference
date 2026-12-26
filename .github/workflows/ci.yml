@@ -174,6 +174,8 @@ jobs:
           awk '$5 ~ "^/sys(/|$)" { print $5, $9, $NF }' /proc/self/mountinfo
           systemd-analyze syscall-filter @system-service | grep -E '^\s+(io_uring_setup|io_uring_enter|add_key|keyctl|userfaultfd|ptrace|bpf|perf_event_open|mount|prctl|seccomp|fcntl|flock|setsockopt|socketpair)$' || true
           sudo -n sysctl kernel.unprivileged_bpf_disabled net.core.optmem_max 2>&1 || true
+          # The groups @system-service holds that hold prctl and seccomp (the listing above does not expand them).
+          for g in @default @sandbox @process; do printf '%s:' "$g"; systemd-analyze syscall-filter "$g" | grep -E '^\s+(@sandbox|prctl|seccomp)$' | tr -d ' ' | tr '\n' ' '; echo; done
       - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/probe" packages/host-linux/test/cage/probe.c
       - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" packages/host-linux/cage/launcher.c
       - run: |

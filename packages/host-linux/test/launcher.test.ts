@@ -21,7 +21,7 @@ const SKIP = process.platform === "linux" && process.arch === "x64" ? false : "n
 const CAGE = join(import.meta.dirname, "..", "cage");
 const TEST_CAGE = join(import.meta.dirname, "cage");
 /** The probe's `routes` keys that must be answered the same with the launcher in front as without it. */
-const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndbuf", "attach_other_level", "pair_unix"];
+const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndbuf", "attach_other_level", "pair_unix", "prctl_other"];
 /** Keys that are no route and no neighbour: what the probe reports about itself. */
 const OTHER = ["reuseport_on", "x32", "i386", "seccomp_filters", "env"];
 /** The probe's socket(2) keys: denied by the launcher, as the unit's address-family filter denies them too. */
@@ -61,7 +61,7 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     }
     // Without the launcher the reuseport filter attaches on an inet socket; under it the inet socket is refused first.
     assert.deepEqual([open["reuseport_on"], open["reuseport_cbpf"], caged["reuseport_on"]], ["inet", "ok", "unix"]);
-    for (const k of ["setlk", "setlkw", "ofd_setlk", "ofd_setlkw", "setlk_high", "flock", "attach_filter", "attach_filter_high_level", "attach_filter_high_name", "socket_inet", "socket_inet_high"]) assert.equal(open[k], "ok", `${k} succeeds without the launcher`);
+    for (const k of ["setlk", "setlkw", "ofd_setlk", "ofd_setlkw", "setlk_high", "flock", "attach_filter", "attach_filter_high_level", "attach_filter_high_name", "socket_inet", "socket_inet_high", "seccomp_filter", "prctl_seccomp", "prctl_seccomp_high"]) assert.equal(open[k], "ok", `${k} succeeds without the launcher`);
     for (const k of NEIGHBOURS) assert.equal(caged[k], open[k], `${k} is answered the same with the launcher in front`);
     for (const k of NEIGHBOURS.filter((n) => n !== "attach_other_level")) assert.equal(caged[k], "ok", `${k} works under the launcher`);
   });

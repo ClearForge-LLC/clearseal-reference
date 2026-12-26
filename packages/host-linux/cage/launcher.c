@@ -1,13 +1,15 @@
 // CSR-WO-3005a: the cage's launcher, the ExecStart of clearseal-cage@.service in front of the caged program. systemd
 // filters a system call by its number only; this adds one filter that checks arguments, for the three kernel routes
 // the unit alone leaves open (CSR-WO-3002's stated limits): lock memory the run's memory limit is not charged for,
-// classic socket-filter memory and the host's shared compiled-filter budget, and protocol-module autoload.
+// classic socket-filter memory and the host's shared compiled-filter budget, and protocol-module autoload. The budget
+// is also spent by seccomp filters a program installs on itself, which systemd's filter allows (@system-service holds
+// @default, which holds @sandbox and its seccomp(2); prctl is in @process): this filter denies those too.
 //
 // What it does, and nothing else:
 //   1. takes the program to run, and its arguments, from its own argument vector (which only the shipped unit sets),
 //      and nothing from its environment or its input;
 //   2. refuses unless NoNewPrivs is already set (the unit sets it), since a filter may only be installed under it;
-//   3. installs the one fixed filter below, by prctl(2): systemd's own filter allows prctl, and not seccomp(2);
+//   3. installs the one fixed filter below, by prctl(2), before which no filter of its own denies that;
 //   4. execve(2)s the program with an empty environment.
 // On any failure it exits non-zero before the program runs: no completion frame comes back, and the client refuses.
 //
@@ -37,6 +39,7 @@ _Static_assert(AUDIT_ARCH_X86_64 == 0xC000003EU, "AUDIT_ARCH_X86_64");
 _Static_assert(__X32_SYSCALL_BIT == 0x40000000, "__X32_SYSCALL_BIT");
 _Static_assert(__NR_socket == 41 && __NR_socketpair == 53 && __NR_setsockopt == 54, "socket call numbers");
 _Static_assert(__NR_fcntl == 72 && __NR_flock == 73, "lock call numbers");
+_Static_assert(__NR_prctl == 157 && __NR_seccomp == 317 && PR_SET_SECCOMP == 22, "seccomp filter calls");
 _Static_assert(F_SETLK == 6 && F_SETLKW == 7 && F_OFD_SETLK == 37 && F_OFD_SETLKW == 38, "lock commands");
 _Static_assert(SOL_SOCKET == 1 && SO_ATTACH_FILTER == 26 && SO_ATTACH_BPF == 50, "socket options");
 _Static_assert(SO_ATTACH_REUSEPORT_CBPF == 51 && SO_ATTACH_REUSEPORT_EBPF == 52, "reuseport options");
@@ -45,8 +48,8 @@ _Static_assert(offsetof(struct seccomp_data, nr) == 0 && offsetof(struct seccomp
 _Static_assert(offsetof(struct seccomp_data, args) == 16, "seccomp_data args");
 
 // A load of a 32-bit word of the call's data. An argument is loaded by its low word only: the kernel takes the
-// fcntl command, the setsockopt level and option name, and the socket family as 32-bit ints, so high bits set in
-// the register change nothing it does. A filter that also compared the high word would let them through.
+// fcntl command, the setsockopt level and option name, the prctl option and the socket family as 32-bit ints, so
+// high bits set in the register change nothing it does. A filter that also compared the high word would let them through.
 #define LOAD(off) BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (off))
 #define ARG(i) (offsetof(struct seccomp_data, args) + 8 * (i))
 #define IF_EQ(k, jt, jf) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (k), (jt), (jf))
@@ -86,15 +89,23 @@ static struct sock_filter FILTER[] = {
     /* 23 */ IF_EQ(SO_ATTACH_REUSEPORT_EBPF, 1, 0),                // 25; any other option: 24
     /* 24 */ ALLOW,
     /* 25 */ DENY(EPERM),
-    // socketpair and socket: AF_UNIX only.
-    /* 26 */ IF_EQ(__NR_socketpair, 1, 0),                         // 28
-    /* 27 */ IF_EQ(__NR_socket, 0, 3),                             // socket: 28; any other call: 31
-    /* 28 */ LOAD(ARG(0)),
-    /* 29 */ IF_EQ(AF_UNIX, 1, 0),                                 // AF_UNIX: 31; any other family: 30
-    /* 30 */ DENY(EAFNOSUPPORT),
+    // seccomp, and prctl's PR_SET_SECCOMP: no filter of the program's own, which would spend the same budget.
+    /* 26 */ IF_EQ(__NR_seccomp, 0, 1),                            // seccomp: 27; else 28
+    /* 27 */ DENY(EPERM),
+    /* 28 */ IF_EQ(__NR_prctl, 0, 4),                              // prctl: 29; else 33
+    /* 29 */ LOAD(ARG(0)),
+    /* 30 */ IF_EQ(PR_SET_SECCOMP, 1, 0),                          // 32; any other option: 31
     /* 31 */ ALLOW,
+    /* 32 */ DENY(EPERM),
+    // socketpair and socket: AF_UNIX only.
+    /* 33 */ IF_EQ(__NR_socketpair, 1, 0),                         // 35
+    /* 34 */ IF_EQ(__NR_socket, 0, 3),                             // socket: 35; any other call: 38
+    /* 35 */ LOAD(ARG(0)),
+    /* 36 */ IF_EQ(AF_UNIX, 1, 0),                                 // AF_UNIX: 38; any other family: 37
+    /* 37 */ DENY(EAFNOSUPPORT),
+    /* 38 */ ALLOW,
 };
-_Static_assert(sizeof FILTER / sizeof FILTER[0] == 32, "the filter is the 32 instructions listed");
+_Static_assert(sizeof FILTER / sizeof FILTER[0] == 39, "the filter is the 39 instructions listed");
 
 static int fail(int code, const char *what) {
   // The unit sends standard error to null; this is for a run by hand or a test.
