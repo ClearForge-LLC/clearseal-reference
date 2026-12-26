@@ -4,9 +4,11 @@ Branch `wo/CSR-WO-3005a` (PR #174), from `main` at `0468492`. `main`'s FEEDBACK 
 it stays in `0468492`. Every commit's author and committer is the project bot's noreply address. Nothing in the core
 or the edition changed, no served tool uses the cage, and nothing else of `-3005` is built.
 
-**Decision-needed: yes, two items** (§3). The filter denies more than the work order's table: it also denies a
-program's own seccomp filters, a route of the table's second row that the table did not list (§3.1). And CAGE-21's
-baseline depends on systemd's release (§3.2).
+**Decision-needed: yes, three items** (§3):
+- The filter denies more than the work order's table: it also denies a program's own seccomp filters, a route of the
+  table's second row that the table did not list (§3.1).
+- CAGE-21's baseline depends on systemd's release (§3.2).
+- One module-autoload route is outside the table and stays open: the change review's Low (§3.3).
 
 ## 0. Where it was measured
 
@@ -19,10 +21,14 @@ The runner: GitHub's `ubuntu-latest`, kernel 7.0 (Azure build), x86-64, systemd 
 | Run | Head | `cage` | Everything else |
 |---|---|---|---|
 | 51878846384 | `fd99e13`, the launcher, its tests and rows | failed on two items, both fixed in `9a7cd0c`: the filter count was a guess (8), and measured as 31; sctp's second family found the module already loaded | green (33 of 34 jobs) |
-| 51883678703 | `b268c20`, the measured count, and the seccomp route closed | green, 17 of 17 | see the PR's last run |
+| 51883678703 | `b268c20`, the measured count, and the seccomp route closed | green, 17 of 17 | green (34 of 34) |
+| 51885446286 | `9e07b35`, the README, this file, and the reduction pass | green | green (34 of 34) |
 
-The figures below are from 51883678703 unless a row names the other run. Where both runs measured the same thing they
-agreed within the samplers' spread.
+The figures below are from 51883678703 unless a row names another run. 51885446286 measured the same within the
+samplers' spread: 32 filters, and 31 without the launcher; the same six modules loaded without it and none through the
+cage; open-file-description locks raised the slab 514 MB without the launcher and 0 MB through the shipped unit;
+absolute-load filters raised vmalloc 884 MB and 2.6 MB; a run's own seccomp filters raised it 56 MB and 3.5 MB. The
+parked head's run is in the PR's description.
 
 ## 1. What was built
 
@@ -157,15 +163,26 @@ and the install. **Every one was killed.**
   keep the launcher in `ExecStart`. The count is also the run's own word.
 - Options: pin the count to the measured systemd release, refusing others, or leave it a lower bound. Left as built.
 
+### 3.3 Module autoload through socket ioctls (the change review's Low)
+
+- On any socket, the bridging and VLAN ioctls make the kernel request the `bridge` and `8021q` modules, with no
+  capability check before the request. They are handled in the generic socket ioctl, before the family's own code.
+- This was read in the kernel's source at v7.0 (`net/socket.c`); it is not measured. Using either module beyond
+  loading it needs a capability the run lacks.
+- Not fixed: it is outside the table, and the work order's stop rule logs a Low. It is stated in the README, with
+  the host's defence (block unused modules at install, or turn module loading off) for `-3001`.
+- **For the gate:** add an `ioctl` entry to the filter for those commands (a small change, measurable on the runner
+  as the families were), or keep it a stated limit.
+
 ## 4. Adversarial pass, change review and reduction pass
 
 **Adversarial pass** (a fresh subagent, as the hostile program, at `fd99e13`; it read this host's systemd 259.5).
 No Critical or High.
 - **Fixed:** a program's own seccomp filters. It rated this Medium (borderline Low); see §3.1.
-- **Recorded, not changed. Each is now stated in the README:**
-  - Low to Medium: module autoload by running a file of a format the kernel does not know (a `binfmt-` module
-    request). No filter on arguments can see a file's contents. This is not measured, and it was not tried on this
-    host. The defence is the host's, for `-3001`: turn module loading off, or block unused modules at install.
+- **Recorded, not changed. Each is stated in the README:**
+- **Withdrawn after checking the source:** the pass rated Low to Medium a module request on running a file of an
+  unknown format. It said so from recollection, without reading the source. In the kernel's source at v7.0, `fs/exec.c` makes no module request:
+  an unrecognised format returns ENOEXEC. The route does not exist on the measured kernel, so it is not in the README.
   - Low: CAGE-21's baseline is release-dependent (§3.2). Its 8 was this host's guess from before the count was
     measured; CI measured 31.
   - Low/Info: CAGE-20 detects a stale or mismatched install, not where the binary came from; root writes both files.
@@ -185,14 +202,8 @@ No Critical or High.
 
 **Change review** (a fresh read-only reviewer, at `b268c20`): **1 finding (0 blocking), 0 hardening, 2 threat-model
 updates.**
-- **Low, recorded, not changed:** the socket ioctls for bridging and VLANs (`SIOCGIFBR`, `SIOCSIFBR`,
-  `SIOCBRADDBR`, `SIOCBRDELBR`, `SIOCGIFVLAN`, `SIOCSIFVLAN`). On an `AF_UNIX` socket they make the kernel request
-  `bridge` or `8021q` with no capability check. The reviewer inferred that kernel step without reading the source, and
-  it is not measured. Using either module beyond loading it needs a capability the run lacks.
-  - The fix would be a `ioctl` entry in the filter, denying those six commands.
-  - It is not added: it is outside the table, and the work order's stop rule logs a Low. It is in the README beside
-    the `binfmt-` route, with the same host defence.
-  - **For the gate:** add it to the filter (a small change, measurable on the runner), or keep it a stated limit.
+- **Low, recorded, not changed:** module autoload through the bridging and VLAN socket ioctls, §3.3. The reviewer
+  inferred the kernel step; it was then read in the source at v7.0.
 - **Threat-model updates:**
   - The filter closes protocol-module autoload through socket creation, not autoload as a whole.
   - The one path that accepts a run, `runCaged`, applies CAGE-6 and CAGE-21 together. Any later path must apply
@@ -200,13 +211,14 @@ updates.**
 - The reviewer independently checked all 39 instructions' jump offsets and found each matching its comment and
   target.
 
-**Reduction pass (diff): −2 net · 2 duplicates removed · 2 dead paths removed · 0 protected kept · 2 findings below**
+**Reduction pass (diff): −2 net · 2 duplicates removed · 1 dead path removed · 0 protected kept · 2 findings below**
 (a fresh subagent's read of the diff, applied and checked; the 21 mutants were rerun after it, and all were killed)
 - Removed:
   - a hermetic assert that each denied route succeeds without the launcher, which the past-values assert above it
     already implies;
-  - the real test's `judgeFilters` call on a count it had just asserted equal to 32, and the `judgeFilters` clause
-    in the launcher row's check, both of which `cage.test.ts`'s CAGE-21 cases settle for that value;
+  - the reach test's `judgeFilters` call on a count it had just asserted equal to 32, which `cage.test.ts`'s CAGE-21
+    cases settle for that value. The same call in the launcher row's check was cut too, then restored, since it is
+    the check that a launcher-less run is refused by the client's own judge (§2.1);
   - `/usr/bin/env` from the CI facts step, now that nothing runs it.
 - Findings, kept:
   - the program's raw `routes` string in the report, which no test reads; it is the diagnostic that showed the

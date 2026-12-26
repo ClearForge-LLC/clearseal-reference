@@ -162,7 +162,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
 
 - **Shape.** `cage/` ships two unit files: a socket (`/run/clearseal-cage.sock`, `Accept=yes`, mode 0600, owned by the
   node's user through one install drop-in) and a template service. Each connection is one run of one fixed program
-  (`test/cage/program.ts`) under the template's sandbox: §0.2's full set, with a dynamic user and a private PID
+  (`test/cage/program.ts`) under the template's sandbox: CSR-WO-3002's FEEDBACK §0.2 full set, with a dynamic user and a private PID
   namespace (a uid that is not the node's, shared by concurrent runs), memory, swap, task, descriptor and CPU limits, at most four runs at once, a 10 s `RuntimeMaxSec` and `KillSignal=SIGKILL`.
   The unit runs the program through the cage's launcher (`cage/launcher.c`, CSR-WO-3005a), which adds a system-call
   filter of its own that checks arguments (below). Its file system is
@@ -244,12 +244,11 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
     every class under the launcher. The ordinary neighbours (`fcntl` `F_GETFL`, `F_SETFD`, `F_GETLK`; other socket
     options; `AF_UNIX` sockets and pairs; other `prctl` options) answer as without it.
   - **What the launcher does not cover.**
-    - Module autoload by other routes. Running a file of a format the kernel does not know makes it ask for a
-      `binfmt-` module, and no filter on arguments can see a file's contents. The socket ioctls for bridging and
-      VLANs make it ask for `bridge` and `8021q`, without a capability check (found in review, not measured;
-      `ioctl` is not filtered). Blocking unused modules at install (`install <module> /bin/false`), or turning
-      module loading off (`kernel.modules_disabled`, or an empty `kernel.modprobe`), stays the operator's defence,
-      and an install requirement for `-3001`.
+    - Module autoload through socket ioctls. On any socket, the ones for bridging and VLANs make the kernel ask for
+      the `bridge` and `8021q` modules, with no capability check before the request (read in the kernel's source at
+      v7.0, not measured; `ioctl` is not filtered). Blocking unused modules at install (`install <module>
+      /bin/false`), or turning module loading off (`kernel.modules_disabled`, or an empty `kernel.modprobe`), stays
+      the operator's defence, and an install requirement for `-3001`.
     - `fcntl`'s leases (`F_SETLEASE`) stay allowed: one per open file, so the 64-descriptor limit bounds them.
     - The client still refuses a host with the TIPC module loaded (CAGE-19). The filter now denies TIPC pairs too, so
       this is a second layer.

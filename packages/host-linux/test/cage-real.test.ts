@@ -22,7 +22,7 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
@@ -483,7 +483,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         for (const k of (row.reach ?? []).filter((c) => c in classes() && !SYS_EMPTY_ON_HOST.has(c))) if (run.report[k] !== "reached" || (k === "write_outside" && landed().length === 0)) missed.push(`${row.directive} deleted, ${k} stayed ${String(run.report[k])}`);
         if (row.readBack !== undefined && !judgeReadBack(run.readBack, process.getuid?.() ?? -1).join("; ").includes(row.readBack)) missed.push(`${row.directive} deleted, the read-back did not show ${row.readBack}: ${JSON.stringify(run.readBack)}`);
         // Without the launcher the run has systemd's filters only, the count the client pins, and CAGE-21 refuses it.
-        if (row.filters !== undefined && (run.readBack.seccompFilters !== String(SECCOMP_FILTERS_SYSTEMD))) missed.push(`${row.id}: the run's seccomp filters were ${String(run.readBack.seccompFilters)}, not systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} refused by CAGE-21`);
+        if (row.filters !== undefined && (run.readBack.seccompFilters !== String(SECCOMP_FILTERS_SYSTEMD) || judgeFilters(run.readBack.seccompFilters).length === 0)) missed.push(`${row.id}: the run's seccomp filters were ${String(run.readBack.seccompFilters)}, not systemd's ${String(SECCOMP_FILTERS_SYSTEMD)} refused by CAGE-21`);
       }
       reset();
       assert.deepEqual(missed, [], "a directive this file names as a sole holder is not one");
