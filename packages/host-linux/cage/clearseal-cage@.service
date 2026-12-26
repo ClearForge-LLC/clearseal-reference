@@ -120,5 +120,13 @@ TasksMax=64
 # 64). It does not bound byte-range locks (one descriptor holds any number, and a mapped file keeps its locks with
 # none): the launcher's filter denies those, and this is a second layer for socket filters.
 LimitNOFILE=64
+# Per-user budgets (fix round R2). systemd makes the run's user namespace while it is still root, so the kernel
+# counts the run's queued signals and timers, message-queue bytes and locked shared memory against the host root
+# user's budget as well as the run's own (at each level of the namespace chain). These bound the run's own level, and
+# so its share of root's: 64 queued signals and timers, no message queue, no locked memory. inotify, counted the same
+# way, the launcher denies (it has no limit to set).
+LimitSIGPENDING=64
+LimitMSGQUEUE=0
+LimitMEMLOCK=0
 RuntimeMaxSec=10
 KillSignal=SIGKILL

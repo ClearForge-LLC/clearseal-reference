@@ -51,6 +51,19 @@
 //   aio-one                   the host's side: one native-AIO context of one event (run by the test, not caged)
 //   ioctl <cmd> ...           each ioctl command (hex) on an AF_UNIX datagram socket, a zeroed argument: its answer
 //   binfmt <dir>              run a file of a format the kernel does not know, written in dir: its answer
+//   inotify <n> <procs> <ms>  fix round R2: in each of procs processes, up to n inotify instances, then hold: a budget
+//                             counted per user up the user-namespace chain, the host root user's included
+//   sigpending <ms>           real-time signals queued to itself (blocked), as many as it may, then hold: the same
+//   mqueue <ms>               POSIX message queues of the default size, as many as it may, then hold: the same
+//   inotify-one, sigqueue-one, mq-one <name>  the host's side of the three (run by the test as root, not caged)
+//   counters                  each per-user counter the kernel keeps up the user-namespace chain, tried once: its answer
+//   nsowner <path>            the host's side: the uid that owns the user namespace at path (run by the test as root)
+//   splits <n> <procs> <ms>   in each of procs processes, one mapping split into n by unmapping every second page,
+//                             then hold: the mapping tree's nodes, which the run is not charged for
+//   unixq <listeners> <procs> <ms>  in each of procs processes, AF_UNIX listeners, each with its backlog of connections
+//                             whose clients have closed, then hold
+//   owners <n> <procs> <ms>   in each of procs processes, n opens of one file of /tmp, each mapped, given an owner
+//                             (F_SETOWN) and closed, then hold: owner records the run is not charged for
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -64,6 +77,10 @@
 #include <linux/userfaultfd.h>
 #include <linux/vm_sockets.h>
 #include <linux/sockios.h>
+#include <linux/nsfs.h>
+#include <sys/inotify.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
 #include <pthread.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
@@ -82,6 +99,8 @@
 #include <sys/ptrace.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/un.h>
+#include <stddef.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -422,12 +441,13 @@ static void *entry_thread(void *how) {
 // With thread set, the call is made by a second thread while the first waits: a filter that killed only the calling
 // thread would leave the process to exit by itself ("ran").
 static const char *entry(int how, int thread) {
-  static char b[4][48];
-  char *out = b[how + 2 * thread];
+  static char b[6][48];
+  char *out = b[how + 3 * thread];
   pid_t c = fork();
   if (c == 0) {
     prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
-    if (!thread) _exit((how ? syscall(__X32_SYSCALL_BIT | __NR_getpid) : i386_getpid()) < 0 ? 2 : 0);
+    // how 2: the lowest x32 number, read(2)'s, of no descriptor (fix round R2: the filter's boundary itself).
+    if (!thread) _exit((how == 2 ? syscall(__X32_SYSCALL_BIT, -1L, 0L, 0L) : how ? syscall(__X32_SYSCALL_BIT | __NR_getpid) : i386_getpid()) < 0 ? 2 : 0);
     pthread_t t;
     if (pthread_create(&t, NULL, entry_thread, how ? (void *)1 : NULL) != 0) _exit(3);
     sleep_ms(300);
@@ -814,6 +834,33 @@ static int routes(char **envp) {
   printf(",\"attach_other_level\":\"%s\"", res(setsockopt(s, SOL_IP, SO_ATTACH_FILTER, &prog, sizeof prog)));
   int queued = 0;
   printf(",\"fionread\":\"%s\"", res(ioctl(s, FIONREAD, &queued)));
+  // Fix round R2: the owner and signal commands, and their ioctl siblings, on the AF_UNIX socket; each set is undone.
+  int me = getpid(), on = 1, off = 0;
+  struct f_owner_ex ox = {.type = F_OWNER_PID, .pid = me};
+  printf(",\"setown\":\"%s\"", res(fcntl(s, F_SETOWN, me)));
+  printf(",\"setown_high\":\"%s\"", res(syscall(SYS_fcntl, s, (long)F_SETOWN | HIGH, (long)me)));
+  printf(",\"setown_ex\":\"%s\"", res(fcntl(s, F_SETOWN_EX, &ox)));
+  printf(",\"setsig\":\"%s\"", res(fcntl(s, F_SETSIG, SIGIO)));
+  printf(",\"getown\":\"%s\"", res(fcntl(s, F_GETOWN)));
+  printf(",\"getsig\":\"%s\"", res(fcntl(s, F_GETSIG)));
+  printf(",\"fiosetown\":\"%s\"", res(ioctl(s, FIOSETOWN, &me)));
+  printf(",\"siocspgrp\":\"%s\"", res(ioctl(s, SIOCSPGRP, &me)));
+  printf(",\"fioasync\":\"%s\"", res(ioctl(s, FIOASYNC, &on)));
+  ioctl(s, FIOASYNC, &off);
+  printf(",\"fioasync_high\":\"%s\"", res(syscall(SYS_ioctl, s, (long)FIOASYNC | HIGH, (long)(uintptr_t)&on)));
+  ioctl(s, FIOASYNC, &off);
+  int fg = 0;
+  printf(",\"fiogetown\":\"%s\"", res(ioctl(s, FIOGETOWN, &fg)));
+  // inotify's constructors, and listen on an unbound AF_UNIX stream socket (the kernel's own refusal is EINVAL).
+  long in = syscall(SYS_inotify_init);
+  printf(",\"inotify_init\":\"%s\"", res(in));
+  if (in >= 0) close((int)in);
+  in = inotify_init1(IN_CLOEXEC);
+  printf(",\"inotify_init1\":\"%s\"", res(in));
+  if (in >= 0) close((int)in);
+  int ls = socket(AF_UNIX, SOCK_STREAM, 0);
+  printf(",\"listen\":\"%s\"", res(listen(ls, 1)));
+  if (ls >= 0) close(ls);
   if (s >= 0) close(s);
   int sv[2];
   long p = socketpair(AF_UNIX, SOCK_STREAM, 0, sv);
@@ -847,6 +894,7 @@ static int routes(char **envp) {
   munmap(page, 4096);
   printf(",\"x32\":\"%s\"", entry(1, 0));
   printf(",\"i386\":\"%s\"", entry(0, 0));
+  printf(",\"x32_boundary\":\"%s\"", entry(2, 0));
   int env = 0;
   for (char **e = envp; *e; e++) env++;
   char line[256];
@@ -856,6 +904,219 @@ static int routes(char **envp) {
   if (st) fclose(st);
   printf(",\"seccomp_filters\":%ld,\"env\":%d}\n", filters, env);
   return 0;
+}
+
+// Fix round R2: the per-user budgets. Up to n inotify instances in this process, then hold.
+static void inotify_body(int k, long n, long unused, long ms) {
+  (void)unused;
+  long made = 0;
+  int first = 0;
+  for (long i = 0; i < n && !first; i++) { if (inotify_init1(IN_CLOEXEC) < 0) first = errno; else made++; }
+  printf("{\"proc\":%d,\"instances\":%ld,\"error\":\"%s\"}\n", k, made, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
+// Real-time signals queued to this process (blocked, so they stay queued) until refused. At most one million.
+static long queue_signals(long max, int *first) {
+  sigset_t set;
+  sigemptyset(&set);
+  sigaddset(&set, SIGRTMIN);
+  sigprocmask(SIG_BLOCK, &set, NULL);
+  long queued = 0;
+  union sigval v = {.sival_int = 0};
+  while (queued < max) { if (sigqueue(getpid(), SIGRTMIN, v) != 0) { *first = errno; break; } queued++; }
+  return queued;
+}
+
+static int sigpending_hold(long ms) {
+  int first = 0;
+  long queued = queue_signals(1000000, &first);
+  printf("{\"signals\":%ld,\"error\":\"%s\"}\n", queued, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+  return 0;
+}
+
+static int mqueue_hold(long ms) {
+  long made = 0;
+  int first = 0;
+  for (long i = 0; i < 60 && !first; i++) {
+    char name[64];
+    snprintf(name, sizeof name, "/clearseal-%d-%ld", (int)getpid(), i);
+    mqd_t q = mq_open(name, O_CREAT | O_EXCL | O_RDWR, 0600, NULL);
+    if (q == (mqd_t)-1) first = errno;
+    else made++;
+  }
+  printf("{\"queues\":%ld,\"error\":\"%s\"}\n", made, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+  for (long i = 0; i < made; i++) {
+    char name[64];
+    snprintf(name, sizeof name, "/clearseal-%d-%ld", (int)getpid(), i);
+    mq_unlink(name);
+  }
+  return 0;
+}
+
+static int inotify_one(void) {
+  int fd = inotify_init1(IN_CLOEXEC);
+  printf("{\"inotify\":\"%s\"}\n", fd >= 0 ? "ok" : err(errno));
+  if (fd >= 0) close(fd);
+  return 0;
+}
+
+// One queue of the default size (what a program that names no size gets), then unlinked.
+static int mq_one(const char *name) {
+  mqd_t q = mq_open(name, O_CREAT | O_EXCL | O_RDWR, 0600, NULL);
+  printf("{\"mq\":\"%s\"}\n", q == (mqd_t)-1 ? err(errno) : "ok");
+  if (q != (mqd_t)-1) { mq_close(q); mq_unlink(name); }
+  return 0;
+}
+
+static int sigqueue_one(void) {
+  int first = 0;
+  queue_signals(1, &first);
+  printf("{\"sigqueue\":\"%s\"}\n", first ? err(first) : "ok");
+  return 0;
+}
+
+// A call in a child, so its effect (a namespace joined, signals queued) stays there: the child's errno, or ok.
+static const char *in_child(int what) {
+  static char b[16][32];
+  pid_t c = fork();
+  if (c == 0) {
+    static const int ns[] = {CLONE_NEWUSER, CLONE_NEWPID, CLONE_NEWUTS, CLONE_NEWIPC, CLONE_NEWNET, CLONE_NEWNS, CLONE_NEWCGROUP, CLONE_NEWTIME};
+    long r;
+    if (what < 8) r = unshare(ns[what]);
+    else if (what == 8) r = syscall(SYS_fanotify_init, 0x200 /* FAN_REPORT_FID */, (long)O_RDONLY);
+    else if (what == 9) r = inotify_init1(0);
+    else if (what == 10) {
+      r = mq_open("/clearseal-counter", O_CREAT | O_EXCL | O_RDWR, 0600, NULL);
+      if (r >= 0) mq_unlink("/clearseal-counter");
+    }
+    else if (what == 11) {
+      int sh = shmget(IPC_PRIVATE, 1 << 20, IPC_CREAT | 0600);
+      r = sh < 0 ? -1 : shmctl(sh, SHM_LOCK, NULL);
+      int e = errno;
+      if (sh >= 0) shmctl(sh, IPC_RMID, NULL);
+      errno = e;
+    } else {
+      void *page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+      r = page == MAP_FAILED ? -1 : mlock(page, 4096);
+    }
+    _exit(r < 0 ? (errno & 0xff) : 0);
+  }
+  int st = 0;
+  if (c < 0 || waitpid(c, &st, 0) != c || !WIFEXITED(st)) return "no child";
+  snprintf(b[what], 32, "%s", WEXITSTATUS(st) == 0 ? "ok" : err(WEXITSTATUS(st)));
+  return b[what];
+}
+
+// Each per-user counter the kernel keeps up the user-namespace chain (the ucount types): the namespaces of each kind,
+// inotify and fanotify, and the rlimit counters for message queues, pending signals (and timers, which reserve one)
+// and locked memory; processes are the pids limit's. One try each, in a child.
+static int counters(void) {
+  static const char *names[] = {"userns", "pidns", "utsns", "ipcns", "netns", "mntns", "cgroupns", "timens", "fanotify_init", "inotify_init1", "mq_open", "shm_lock", "mlock"};
+  printf("{");
+  for (int i = 0; i < 13; i++) printf("%s\"%s\":\"%s\"", i ? "," : "", names[i], in_child(i));
+  // Queued signals and timers, each in a child of its own, as many as it may (at most 100,000 and 10,000).
+  for (int t = 0; t < 2; t++) {
+    int pfd[2];
+    long got = -1;
+    if (pipe(pfd) == 0) {
+      pid_t c = fork();
+      if (c == 0) {
+        int first = 0;
+        long n = 0;
+        if (t == 0) n = queue_signals(100000, &first);
+        else for (; n < 10000; n++) { timer_t id; struct sigevent ev = {.sigev_notify = SIGEV_SIGNAL, .sigev_signo = SIGRTMIN}; if (timer_create(CLOCK_MONOTONIC, &ev, &id) != 0) break; }
+        if (write(pfd[1], &n, sizeof n) != sizeof n) _exit(1);
+        _exit(0);
+      }
+      close(pfd[1]);
+      if (c > 0 && read(pfd[0], &got, sizeof got) != sizeof got) got = -1;
+      close(pfd[0]);
+      if (c > 0) waitpid(c, NULL, 0);
+    }
+    printf(",\"%s\":%ld", t ? "timers" : "signals", got);
+  }
+  printf("}\n");
+  return 0;
+}
+
+static int nsowner(const char *path) {
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  uid_t uid = (uid_t)-1;
+  if (fd < 0 || ioctl(fd, NS_GET_OWNER_UID, &uid) != 0) { printf("{\"owner\":\"%s\"}\n", err(errno)); return 1; }
+  close(fd);
+  printf("{\"owner\":%u}\n", (unsigned)uid);
+  return 0;
+}
+
+// Fix round R2's residual and its routes. One mapping of 2n pages, every second page unmapped: n mappings.
+static void splits_body(int k, long n, long unused, long ms) {
+  (void)unused;
+  long split = 0;
+  int first = 0;
+  char *region = n > 0 ? mmap(NULL, (size_t)n * 2 * 4096, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) : NULL;
+  if (region == MAP_FAILED) first = errno;
+  for (long i = 0; i < n && !first; i++) { if (munmap(region + (2 * i + 1) * 4096, 4096) != 0) first = errno; else split++; }
+  printf("{\"proc\":%d,\"splits\":%ld,\"error\":\"%s\"}\n", k, split, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
+// AF_UNIX listeners (abstract names), each filled to its backlog by clients that then close.
+static void unixq_body(int k, long listeners, long unused, long ms) {
+  (void)unused;
+  nofile_max();
+  long queued = 0;
+  int first = 0;
+  for (long l = 0; l < listeners && !first; l++) {
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    int len = snprintf(a.sun_path + 1, sizeof a.sun_path - 1, "clearseal-q-%d-%d-%ld", (int)getpid(), k, l) + 1;
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) { first = errno; break; }
+    if (bind(fd, (struct sockaddr *)&a, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + len)) != 0 || listen(fd, 4096) != 0) { first = errno; close(fd); break; }
+    for (;;) {
+      int c = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0);
+      if (c < 0) { first = errno; break; }
+      int r = connect(c, (struct sockaddr *)&a, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + len));
+      close(c);
+      if (r != 0) break;
+      queued++;
+    }
+  }
+  printf("{\"proc\":%d,\"queued\":%ld,\"error\":\"%s\"}\n", k, queued, first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
+}
+
+// n opens of one file of /tmp, each mapped, given an owner, and closed: the mapping keeps the open file, and its
+// owner record, after the descriptor is gone. The mapping goes on when the owner is refused.
+static void owners_body(int k, long n, long unused, long ms) {
+  (void)unused;
+  char path[64], self[64];
+  snprintf(path, sizeof path, "/tmp/clearseal-owners-%d-%d", (int)getpid(), k);
+  int f = open(path, O_CREAT | O_RDWR | O_EXCL, 0600);
+  int first = f < 0 || ftruncate(f, 4096) != 0 ? errno : 0, refused = 0;
+  unlink(path);
+  snprintf(self, sizeof self, "/proc/self/fd/%d", f);
+  long owned = 0, mapped = 0;
+  for (long i = 0; i < n && !first; i++) {
+    int fd = open(self, O_RDONLY);
+    if (fd < 0) { first = errno; break; }
+    if (mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0) == MAP_FAILED) first = errno;
+    else mapped++;
+    if (fcntl(fd, F_SETOWN, getpid()) == 0) owned++;
+    else if (!refused) refused = errno;
+    close(fd);
+  }
+  if (f >= 0) close(f);
+  printf("{\"proc\":%d,\"owners\":%ld,\"maps\":%ld,\"refused\":\"%s\",\"error\":\"%s\"}\n", k, owned, mapped, refused ? err(refused) : "none", first ? err(first) : "none");
+  fflush(stdout);
+  sleep_ms(ms);
 }
 
 static int mq(const char *name, int create) {
@@ -925,6 +1186,17 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "vmanames") && argc == 5) return in_procs(atoi(argv[3]), vmanames_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "aio") && argc == 3) return aio(strtol(argv[2], NULL, 10));
   if (!strcmp(op, "aio-one") && argc == 2) return aio_one();
+  if (!strcmp(op, "inotify") && argc == 5) return in_procs(atoi(argv[3]), inotify_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "sigpending") && argc == 3) return sigpending_hold(strtol(argv[2], NULL, 10));
+  if (!strcmp(op, "mqueue") && argc == 3) return mqueue_hold(strtol(argv[2], NULL, 10));
+  if (!strcmp(op, "inotify-one") && argc == 2) return inotify_one();
+  if (!strcmp(op, "sigqueue-one") && argc == 2) return sigqueue_one();
+  if (!strcmp(op, "mq-one") && argc == 3) return mq_one(argv[2]);
+  if (!strcmp(op, "counters") && argc == 2) return counters();
+  if (!strcmp(op, "nsowner") && argc == 3) return nsowner(argv[2]);
+  if (!strcmp(op, "splits") && argc == 5) return in_procs(atoi(argv[3]), splits_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "unixq") && argc == 5) return in_procs(atoi(argv[3]), unixq_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "owners") && argc == 5) return in_procs(atoi(argv[3]), owners_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "ioctl") && argc >= 3) return ioctls(argc, argv);
   if (!strcmp(op, "binfmt") && argc == 3) return binfmt(argv[2]);
   if (!strcmp(op, "nnp") && argc >= 3) {

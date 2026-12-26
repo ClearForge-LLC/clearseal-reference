@@ -165,6 +165,9 @@ export const DECLARED_SKIPS = Object.freeze({
       "a host that gives huge pages is refused; straight to the socket, a run's huge-page mapping is measured on the host",
       "concurrent runs share one dynamic uid, not the node's, and no more than four run at once, measured",
       "each route to kernel memory or a host-wide budget: through the unit without the launcher each takes its cost, measured; through the shipped unit none is taken and the host's memory moves as an idle run's",
+      "fix round R2: the run's user namespace is owned by the host root user, as systemd makes it while it is root",
+      "fix round R2: each per-user counter the kernel keeps up the user-namespace chain is denied, bounded or out of the run's reach, measured",
+      "fix round R2: kernel memory a run holds beyond its charge, through calls it may make, is at most a stated ratio of its charge; through listen and F_SETOWN, which the launcher denies, it is more",
       "data a run queues unread in its Unix socket buffers, measured on the host",
       "a family module the runner does not turn off, unloaded first: a caged socketpair for its family loads nothing; without the launcher the same pair loads it, measured",
       "the bridging and VLAN socket ioctls, their modules unloaded first: a caged run's loads neither; without the launcher each loads its module, measured",
@@ -178,14 +181,15 @@ export const DECLARED_SKIPS = Object.freeze({
     group(
       () => process.platform !== "linux" || process.arch !== "x64",
       "under the launcher each call and argument its filter denies gets its errno, high bits in a 32-bit argument included; without it each succeeds or reaches the kernel's code; every neighbour is answered the same",
-      "the x32 and i386 entry points kill the process under the launcher, and not without it",
+      "the x32 and i386 entry points, the lowest x32 number included, kill the process under the launcher, and not without it",
+      "the launcher builds with a C library whose kernel headers do not name setxattrat, and its filter is the same",
       "the program runs with an empty environment, under exactly one filter more than it had",
       "the launcher refuses, and runs nothing, without NoNewPrivs, without a program, when its filter cannot be installed, or when the program cannot be run",
       "Node starts under the launcher, runs the cage's program and reads back the launcher's filter and its refusal of a lock",
     ),
     // Calls that can make the kernel load a module (CSR-WO-3005a R1): CI's runners only, never a developer's host.
     group(
-      () => process.platform !== "linux" || process.arch !== "x64" || process.env["CLEARSEAL_MODULE_CALLS"] !== "1",
+      () => process.platform !== "linux" || process.arch !== "x64" || process.env["CLEARSEAL_MODULE_CALLS"] !== "1" || process.env["GITHUB_ACTIONS"] !== "true",
       "on CI's runners only: the socket families other than AF_UNIX, both ways, and under the launcher the bridging and VLAN ioctls and a vsock socket (each would ask the kernel for a module)",
     ),
   ),

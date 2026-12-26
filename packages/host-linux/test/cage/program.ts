@@ -16,6 +16,9 @@
 // - `locks`, `ofdlocks`, `filters`, `sockbuf`, `stack`, and fix round R1's `acl`, `memfdacl`, `policy`, `leases`,
 //   `aio`: pin kernel memory, or a host-wide budget, through the probe helper (byte-range locks, classic socket filters,
 //   socket buffers, seccomp filters of its own, POSIX ACLs, memory policies, leases, native-AIO events), and hold;
+// - fix round R2's `inotify`, `sigpending`, `mqueue` (budgets counted per user up the user-namespace chain), and its
+//   `splits`, `unixq`, `owners` (kernel memory beyond the run's charge through calls the filter allows or denies),
+//   the same way; `counters`: each per-user counter of that chain, tried once.
 // - `ioctl`: socket ioctls through the probe helper, by command.
 // - `pair`: socketpair(2) through the probe helper for the families (and protocols) given.
 // CSR-WO-3005a: the unit runs this program through the cage's launcher (cage/launcher.c), whose filter denies the
@@ -96,6 +99,13 @@ export type Request =
   | { op: "delegs"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
   | { op: "vmanames"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
   | { op: "aio"; hostNs: Record<Namespace, string>; holdMs: number }
+  | { op: "inotify"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "splits"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "unixq"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "owners"; hostNs: Record<Namespace, string>; n: number; procs: number; holdMs: number }
+  | { op: "sigpending"; hostNs: Record<Namespace, string>; holdMs: number }
+  | { op: "mqueue"; hostNs: Record<Namespace, string>; holdMs: number }
+  | { op: "counters"; hostNs: Record<Namespace, string> }
   | { op: "ioctl"; hostNs: Record<Namespace, string>; cmds: string[] }
   | { op: "pair"; hostNs: Record<Namespace, string>; families: string[] };
 
@@ -138,6 +148,21 @@ export const ROUTES: Readonly<Record<string, readonly [string, readonly string[]
   // A name for an anonymous mapping, kept in kernel memory for the mapping's life.
   set_vma_name: ["EPERM", ["ok"]],
   set_vma_name_high: ["EPERM", ["ok"]],
+  // Fix round R2. inotify's constructors: an instance is counted against the host root user's budget.
+  inotify_init: ["EPERM", ["ok"]],
+  inotify_init1: ["EPERM", ["ok"]],
+  // listen, on an unbound AF_UNIX stream socket: the kernel's own refusal is EINVAL.
+  listen: ["EPERM", ["EINVAL"]],
+  // The owner and signal commands on an AF_UNIX socket, and their ioctl siblings: each gives the open file an owner
+  // record the run is not charged for.
+  setown: ["EPERM", ["ok"]],
+  setown_high: ["EPERM", ["ok"]],
+  setown_ex: ["EPERM", ["ok"]],
+  setsig: ["EPERM", ["ok"]],
+  fiosetown: ["EPERM", ["ok"]],
+  siocspgrp: ["EPERM", ["ok"]],
+  fioasync: ["EPERM", ["ok"]],
+  fioasync_high: ["EPERM", ["ok"]],
   // Extended attributes, a POSIX ACL among them, kept in kernel memory for the inode's life.
   fsetxattr: ["EPERM", ["ok"]],
   setxattr: ["EPERM", ["ok"]],
@@ -427,13 +452,14 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report: { pairs: x.stdout.trim().slice(0, 400) } })}\n`, () => process.exit(0));
     return;
   }
-  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl") {
+  if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" || req.op === "sigpending" || req.op === "mqueue" || req.op === "counters") {
     const args =
       req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)]
       : req.op === "acl" || req.op === "memfdacl" ? [req.op, String(req.n), String(req.entries), String(req.holdMs)]
       : req.op === "policy" ? ["policy", String(req.n), String(req.holdMs)]
-      : req.op === "leases" || req.op === "delegs" || req.op === "vmanames" ? [req.op, String(req.n), String(req.procs), String(req.holdMs)]
-      : req.op === "aio" ? ["aio", String(req.holdMs)]
+      : req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" ? [req.op, String(req.n), String(req.procs), String(req.holdMs)]
+      : req.op === "aio" || req.op === "sigpending" || req.op === "mqueue" ? [req.op, String(req.holdMs)]
+      : req.op === "counters" ? ["counters"]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]

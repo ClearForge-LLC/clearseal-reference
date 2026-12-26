@@ -162,8 +162,13 @@ function limitsOf(pid: number): Record<string, string> {
   const out: Record<string, string> = {};
   for (const f of ["memory.max", "memory.swap.max", "pids.max", "cpu.max", "cpu.weight"]) out[f] = readFileSync(`/sys/fs/cgroup${rel}/${f}`, "utf8").trim();
   // And the process's own descriptor limit, soft and hard.
-  const nofile = /^Max open files\s+(\S+)\s+(\S+)/m.exec(readFileSync(`/proc/${String(pid)}/limits`, "utf8"));
-  out["nofile"] = nofile === null ? "unread" : nofile[1] === nofile[2] ? (nofile[1] ?? "") : `${nofile[1] ?? ""}/${nofile[2] ?? ""}`;
+  // And the process's own resource limits, soft and hard: descriptors, and since fix round R2 queued signals,
+  // message-queue bytes and locked memory.
+  const limits = readFileSync(`/proc/${String(pid)}/limits`, "utf8");
+  for (const [key, name] of [["nofile", "Max open files"], ["sigpending", "Max pending signals"], ["msgqueue", "Max msgqueue size"], ["memlock", "Max locked memory"]] as const) {
+    const l = new RegExp(`^${name}\\s+(\\S+)\\s+(\\S+)`, "m").exec(limits);
+    out[key] = l === null ? "unread" : l[1] === l[2] ? (l[1] ?? "") : `${l[1] ?? ""}/${l[2] ?? ""}`;
+  }
   return out;
 }
 
@@ -191,7 +196,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     assert.ok(RUNTIME_MAX_SEC > 0 && RUNTIME_MAX_SEC <= 30, `the service's RuntimeMaxSec is short: ${String(RUNTIME_MAX_SEC)}`);
     assert.ok(ci.includes("sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount\n"));
     // CSR-WO-3005a: the launcher, built from the shipped source with the runner's cc, installed root's, its digest recorded.
-    assert.ok(ci.includes('- run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" packages/host-linux/cage/launcher.c\n'));
+    // Fix round R2: the source's digest taken in the same step as the build, and installed beside the binary's.
+    assert.ok(ci.includes('- run: |\n          gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" packages/host-linux/cage/launcher.c\n          sha256sum packages/host-linux/cage/launcher.c | cut -d \' \' -f 1 > "$RUNNER_TEMP/launcher.c.sha256"\n'));
+    assert.ok(ci.includes('sudo -n install -m 0644 -o root -g root "$RUNNER_TEMP/launcher.c.sha256" /usr/local/libexec/clearseal-cage/launcher.c.sha256\n'));
     assert.ok(ci.includes('sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/launcher" /usr/local/libexec/clearseal-cage/launcher\n'));
     assert.ok(ci.includes("sha256sum \"$RUNNER_TEMP/launcher\" | cut -d ' ' -f 1 | sudo -n install -m 0644 -o root -g root /dev/stdin /usr/local/libexec/clearseal-cage/launcher.sha256\n"));
   });
@@ -536,11 +543,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
   void describe("kernel memory the memory limit does not bound", () => {
     /** Runs `act` while sampling every 100 ms: the host's MemFree fall and SUnreclaim rise (kB), and the runs' summed
      *  memory.current (bytes) at its greatest, over the instances of `prefixes`. */
-    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number }> => {
+    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number }> => {
       const free0 = meminfo("MemFree");
       const sun0 = meminfo("SUnreclaim");
       const vm0 = meminfo("VmallocUsed");
-      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0 };
+      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0 };
       const take = (): void => {
         m.memFreeFall = Math.max(m.memFreeFall, free0 - meminfo("MemFree"));
         m.sunreclaimRise = Math.max(m.sunreclaimRise, meminfo("SUnreclaim") - sun0);
@@ -550,8 +557,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         // Every run's own cgroup once: all the instances' processes, by the cgroup each is in.
         const groups = new Set<string>();
         for (const pid of prefixes.flatMap((p) => instancePids(p))) { try { groups.add(cgroupOf(pid)); } catch { /* gone */ } }
-        for (const cg of groups) { try { sum += Number(readFileSync(`${cg}/memory.current`, "utf8")); } catch { /* gone */ } }
+        let slab = 0;
+        for (const cg of groups) {
+          try { sum += Number(readFileSync(`${cg}/memory.current`, "utf8")); } catch { /* gone */ }
+          // The unreclaimable slab charged to the run (bytes), the part of SUnreclaim's rise the run pays for.
+          try { slab += Number(/^slab_unreclaimable (\d+)$/m.exec(readFileSync(`${cg}/memory.stat`, "utf8"))?.[1] ?? 0); } catch { /* gone */ }
+        }
         m.charged = Math.max(m.charged, sum);
+        m.slabCharged = Math.max(m.slabCharged, slab);
       };
       const timer = setInterval(take, 100);
       try { return { value: await act(), ...m }; } finally { clearInterval(timer); }
@@ -561,6 +574,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     };
     const shipped = "/run/clearseal-cage.sock";
     const launcherless = minus("launcher");
+    /** The host's inotify budget per user (fs.inotify.max_user_instances), and the processes of 56 instances that take it. */
+    const MAX_USER_INSTANCES = ((): number => { try { return Number(readFileSync("/proc/sys/fs/inotify/max_user_instances", "utf8")); } catch { return 128; } })();
+    const INOTIFY_PROCS = Math.min(16, Math.ceil(MAX_USER_INSTANCES / 56) + 1);
     /** The probe helper's JSON lines in a run's report, each parsed (a report that is not one gives none). */
     const lines = (report: unknown): Record<string, unknown>[] => {
       const ls = (report as { lines?: unknown } | null)?.lines;
@@ -583,7 +599,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // processes (the kernel's limit for one process is 32768 instructions in all), four runs at once.
       { route: "seccomp filters a run's processes stack on themselves, four runs", key: "filters", req: { op: "stack", n: 7, procs: 40, holdMs: 4000 }, idle: { n: 0 }, runs: 4, each: 40 },
       // Fix round R1, each capped. POSIX ACLs on directories of the run's /tmp: about 4,000, two ACLs each, as many
-      // named users and groups as the run may name (its user namespace maps few ids).
+      // named users and groups as the run may name (its user namespace maps few ids). Their cost, measured, is under the
+      // slab margin below (SLAB_NOISE_KB), so for these two the slab and free-memory checks prove nothing: what proves
+      // the block is that every process is refused at its first try with EPERM, and the ACLs taken without the launcher.
       { route: "POSIX ACLs on directories", key: "acls", req: { op: "acl", n: 4000, entries: 4000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
       { route: "POSIX ACLs on mapped memfds, each descriptor closed", key: "acls", req: { op: "memfdacl", n: 4000, entries: 4000, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 1 },
       // One million one-page ranges of a shared memfd, two policies alternating.
@@ -598,13 +616,31 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       { route: "names of anonymous mappings", key: "names", req: { op: "vmanames", n: 50_000, procs: 8, holdMs: 1500 }, idle: { n: 0 }, runs: 1, each: 8 },
       // Native-AIO events, as many as the host gives, held: a budget the whole host shares (fs.aio-max-nr).
       { route: "native-AIO events", key: "events", req: { op: "aio", holdMs: 4000 }, idle: {}, runs: 1, each: 1, outside: "aio" },
+      // Fix round R2: the host root user's per-user budgets, which the run's user namespace (made by systemd while it
+      // is root) charges at its parent level. inotify instances in as many processes as take the host's
+      // fs.inotify.max_user_instances with 56 each (each is a descriptor, and LimitNOFILE is 64); real-time signals
+      // queued, as many as the run may; message queues of the default size, as many as it may. Without the fix (the
+      // launcher, or the unit's limit line, deleted) host root's own call is refused during the hold; shipped, it is
+      // answered. Shipped, the signals stop at the unit's 64 and the queues at none.
+      { route: "inotify instances", key: "instances", req: { op: "inotify", n: 56, procs: INOTIFY_PROCS, holdMs: 4000 }, idle: { n: 0 }, runs: 1, each: INOTIFY_PROCS, outside: "inotify", via: "launcher", shipped: { most: 0, error: "EPERM" } },
+      { route: "queued real-time signals", key: "signals", req: { op: "sigpending", holdMs: 4000 }, idle: {}, runs: 1, each: 1, outside: "sigqueue", via: "sigpending-limit", shipped: { most: 64, error: "EAGAIN" } },
+      { route: "POSIX message queues", key: "queues", req: { op: "mqueue", holdMs: 4000 }, idle: {}, runs: 1, each: 1, outside: "mq", via: "msgqueue-limit", shipped: { most: 0, error: "EMFILE" } },
     ] as const;
     /** During each hold, the host's side of the budget the shape spends, as the runner's user: a 3000-instruction
      *  seccomp filter outside every run (the compiled-filter budget), or one native-AIO context (fs.aio-max-nr). */
-    const outside = (kind: string): string => spawnSync(PROBE, kind === "aio" ? ["aio-one"] : ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+    const outside = (kind: string): string => {
+      // Fix round R2's three are the host root user's own calls, made as root: the budget is root's, not the runner user's.
+      const root: Record<string, string[]> = { inotify: [PROBE, "inotify-one"], sigqueue: [PROBE, "sigqueue-one"], mq: [PROBE, "mq-one", `/clearseal-outside-${String(process.pid)}`] };
+      const r = root[kind];
+      if (r !== undefined) return spawnSync("/usr/bin/sudo", ["-n", ...r], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+      return spawnSync(PROBE, kind === "aio" ? ["aio-one"] : ["seccomp", "3000"], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+    };
+    /** What the host root user's call answers while a run holds the budget, and once it is free again. */
+    const ROOT_REFUSED: Record<string, string> = { inotify: '{"inotify":"EMFILE"}', sigqueue: '{"sigqueue":"EAGAIN"}', mq: '{"mq":"EMFILE"}' };
+    const ROOT_ANSWERED: Record<string, string> = { inotify: '{"inotify":"ok"}', sigqueue: '{"sigqueue":"ok"}', mq: '{"mq":"ok"}' };
 
     void it("each route to kernel memory or a host-wide budget: through the unit without the launcher each takes its cost, measured; through the shipped unit none is taken and the host's memory moves as an idle run's", { skip: PREPARED }, async (t) => {
-      t.diagnostic(`the runner's vm.max_map_count is ${readFileSync("/proc/sys/vm/max_map_count", "utf8").trim()}, fs.aio-max-nr ${readFileSync("/proc/sys/fs/aio-max-nr", "utf8").trim()}`);
+      t.diagnostic(`the runner's vm.max_map_count is ${readFileSync("/proc/sys/vm/max_map_count", "utf8").trim()}, fs.aio-max-nr ${readFileSync("/proc/sys/fs/aio-max-nr", "utf8").trim()}, fs.inotify.max_user_instances ${String(MAX_USER_INSTANCES)} (so ${String(INOTIFY_PROCS)} processes), this process's limits: ${readFileSync("/proc/self/limits", "utf8").split("\n").filter((l) => /pending signals|msgqueue|locked memory/.test(l)).join("; ").replace(/\s+/g, " ")}`);
       const missed: string[] = [];
       for (const shape of SHAPES) {
         const held: Record<string, string> = {};
@@ -615,16 +651,21 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           held[how] = outside("outside" in shape ? shape.outside : "seccomp");
           return all;
         };
-        const before = await kernelSampled([launcherless.prefix], () => runs("before", launcherless.socket, shape.req));
+        const without = minus("via" in shape ? shape.via : "launcher");
+        const before = await kernelSampled([without.prefix], () => runs("before", without.socket, shape.req));
         await sleep(1500);
         const idle = await kernelSampled(["clearseal-cage"], () => runs("idle", shipped, { ...shape.req, ...shape.idle }));
         await sleep(1500);
         const after = await kernelSampled(["clearseal-cage"], () => runs("after", shipped, shape.req));
         await sleep(1500);
-        for (const [how, r, key] of [["without the launcher", before, "before"], ["idle, through the shipped unit", idle, "idle"], ["through the shipped unit", after, "after"]] as const) {
+        for (const [how, r, key] of [["via" in shape && shape.via !== "launcher" ? `without ${shape.via}'s line` : "without the launcher", before, "before"], ["idle, through the shipped unit", idle, "idle"], ["through the shipped unit", after, "after"]] as const) {
           t.diagnostic(`${shape.route}, ${String(shape.runs)} run(s), ${how} (${JSON.stringify(shape.req)}): MemFree fell ${String(r.memFreeFall)} kB, SUnreclaim rose ${String(r.sunreclaimRise)} kB, VmallocUsed rose ${String(r.vmallocRise)} kB, the runs charged at most ${String(r.charged)} B; a filter outside them during the hold: ${String(held[key])}; they said ${JSON.stringify(r.value).slice(0, 600)}`);
         }
-        if ("outside" in shape) {
+        if ("outside" in shape && shape.outside !== "aio") {
+          // The host root user's budget: refused to root while the run without the fix holds it, answered shipped.
+          if (held["after"] !== ROOT_ANSWERED[shape.outside]) missed.push(`${shape.route}: through the shipped unit the host root user's own call was refused: ${String(held["after"])}`);
+          if (held["before"] !== ROOT_REFUSED[shape.outside]) missed.push(`${shape.route}: without the fix the host root user's own call was not refused (${String(held["before"])}), so the run did not take root's budget`);
+        } else if ("outside" in shape) {
           // The host's AIO budget: taken whole without the launcher, so a context outside the runs is refused then.
           if (!/"aio":"ok"/.test(held["after"] ?? "")) missed.push(`${shape.route}: through the shipped unit a context outside the runs was refused: ${String(held["after"])}`);
           if (!/"aio":"EAGAIN"/.test(held["before"] ?? "")) missed.push(`${shape.route}: without the launcher a context outside the runs was not refused (${String(held["before"])}), so the run did not take the budget`);
@@ -633,11 +674,75 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         const taken = (r: { value: unknown[] }): number => r.value.flatMap(lines).reduce((n, l) => n + (typeof l[shape.key] === "number" ? Number(l[shape.key]) : 0), 0);
         if (taken(before) === 0) missed.push(`${shape.route}: without the launcher nothing was taken, so none taken through the cage proves nothing`);
         const denied = after.value.flatMap(lines).filter((l) => shape.key in l);
-        if (denied.length !== shape.runs * shape.each || denied.some((l) => l[shape.key] !== 0 || l["error"] !== "EPERM")) missed.push(`${shape.route}: through the shipped unit not every process was refused at its first try with EPERM: ${JSON.stringify(denied).slice(0, 300)}`);
+        const want = "shipped" in shape ? shape.shipped : { most: 0, error: "EPERM" };
+        if (denied.length !== shape.runs * shape.each || denied.some((l) => Number(l[shape.key]) > want.most || l["error"] !== want.error)) missed.push(`${shape.route}: through the shipped unit not every process was refused with ${want.error} after at most ${String(want.most)}: ${JSON.stringify(denied).slice(0, 300)}`);
         if (after.sunreclaimRise > idle.sunreclaimRise + SLAB_NOISE_KB) missed.push(`${shape.route}: the host's unreclaimable slab rose ${String(after.sunreclaimRise)} kB, against an idle run's ${String(idle.sunreclaimRise)} kB`);
         if (after.memFreeFall > idle.memFreeFall + FREE_NOISE_KB) missed.push(`${shape.route}: the host's free memory fell ${String(after.memFreeFall)} kB, against an idle run's ${String(idle.memFreeFall)} kB`);
       }
       assert.deepEqual(missed, [], "the launcher closes each route, and each is measured open without it");
+    });
+
+    void it("fix round R2: the run's user namespace is owned by the host root user, as systemd makes it while it is root", { skip: PREPARED }, async (t) => {
+      await holdThenHangUp(shipped);
+      const pids = instancePids("clearseal-cage");
+      const owner = pids[0] === undefined ? "no run" : spawnSync("/usr/bin/sudo", ["-n", PROBE, "nsowner", `/proc/${String(pids[0])}/ns/user`], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+      t.diagnostic(`the run's user namespace (pid ${String(pids[0])}): ${owner}; the host's fs.inotify.max_user_instances: ${String(MAX_USER_INSTANCES)}`);
+      for (const p of pids) { try { process.kill(p, "SIGKILL"); } catch { /* gone */ } }
+      assert.equal(owner, '{"owner":0}', "NS_GET_OWNER_UID names host uid 0");
+    });
+
+    void it("fix round R2: each per-user counter the kernel keeps up the user-namespace chain is denied, bounded or out of the run's reach, measured", { skip: PREPARED }, async (t) => {
+      const counters = async (socket: string): Promise<Record<string, unknown>> => {
+        const r = await said(socket, { op: "counters" });
+        return lines(r)[0] ?? { said: JSON.stringify(r).slice(0, 300) };
+      };
+      const caged = await counters(shipped);
+      const unlimited = await counters(minus("memlock-limit").socket);
+      t.diagnostic(`shipped: ${JSON.stringify(caged)}`);
+      t.diagnostic(`without LimitMEMLOCK=0: ${JSON.stringify(unlimited)}`);
+      // Namespaces of each kind (RestrictNamespaces), fanotify (no system-call group of the unit's holds it), inotify
+      // (the launcher): EPERM. Message queues: none (LimitMSGQUEUE=0, EMFILE). Locked memory, by SysV shared memory's
+      // SHM_LOCK (the one way to the counter) and by mlock: EPERM (LimitMEMLOCK=0). Signals and timers: at most 64.
+      assert.deepEqual(Object.fromEntries(Object.entries(caged).filter(([k]) => k !== "signals" && k !== "timers")), { userns: "EPERM", pidns: "EPERM", utsns: "EPERM", ipcns: "EPERM", netns: "EPERM", mntns: "EPERM", cgroupns: "EPERM", timens: "EPERM", fanotify_init: "EPERM", inotify_init1: "EPERM", mq_open: "EMFILE", shm_lock: "EPERM", mlock: "EPERM" });
+      for (const k of ["signals", "timers"]) assert.ok(Number(caged[k]) > 0 && Number(caged[k]) <= 64, `${k}: ${String(caged[k])}, between 1 and LimitSIGPENDING's 64`);
+      // The locked-memory line's own row: without it the same run locks shared memory and pages.
+      assert.deepEqual([unlimited["shm_lock"], unlimited["mlock"]], ["ok", "ok"], "without LimitMEMLOCK=0 a run locks memory, counted up the chain");
+    });
+
+    /** Fix round R2: kernel memory a run holds beyond its charge through calls it may still make (mapping splits, the
+     *  residual) and through the calls R2 denies (listen, F_SETOWN). Uncharged is the host's SUnreclaim rise less the
+     *  unreclaimable slab charged to the runs; the ratio is that against everything the runs were charged. */
+    const RESIDUAL_RATIO = 0.5;
+    const RESIDUAL = [
+      // Sixteen processes, each one mapping split into 50,000 by unmapping every second page: the mapping tree's nodes.
+      { route: "mapping splits", key: "splits", req: { op: "splits", n: 50_000, procs: 16, holdMs: 3000 }, denied: false },
+      // Thirty AF_UNIX listeners, each filled to its backlog by clients that then close.
+      { route: "connections queued on listeners, clients closed", key: "queued", req: { op: "unixq", n: 30, procs: 1, holdMs: 3000 }, denied: true },
+      // Eight processes of 50,000 opens of one file each, mapped, given an owner, closed.
+      { route: "owners of mapped, closed opens", key: "owners", req: { op: "owners", n: 50_000, procs: 8, holdMs: 3000 }, denied: true },
+    ] as const;
+
+    void it("fix round R2: kernel memory a run holds beyond its charge, through calls it may make, is at most a stated ratio of its charge; through listen and F_SETOWN, which the launcher denies, it is more", { skip: PREPARED }, async (t) => {
+      const missed: string[] = [];
+      const uncharged = (r: { sunreclaimRise: number; slabCharged: number }): number => Math.max(0, r.sunreclaimRise * 1024 - r.slabCharged);
+      for (const shape of RESIDUAL) {
+        const before = shape.denied ? await kernelSampled([launcherless.prefix], () => said(launcherless.socket, shape.req)) : undefined;
+        if (before !== undefined) await sleep(1500);
+        const after = await kernelSampled(["clearseal-cage"], () => said(shipped, shape.req));
+        await sleep(1500);
+        for (const [how, r] of [["without the launcher", before], ["through the shipped unit", after]] as const) {
+          if (r === undefined) continue;
+          t.diagnostic(`${shape.route}, ${how} (${JSON.stringify(shape.req)}): SUnreclaim rose ${String(r.sunreclaimRise)} kB, the run's unreclaimable slab charged ${String(r.slabCharged)} B, the run charged at most ${String(r.charged)} B: uncharged ${String(uncharged(r))} B, ${(uncharged(r) / Math.max(1, r.charged)).toFixed(3)} of its charge; it said ${JSON.stringify(r.value).slice(0, 500)}`);
+        }
+        const ratio = uncharged(after) / Math.max(1, after.charged);
+        if (ratio > RESIDUAL_RATIO) missed.push(`${shape.route}: through the shipped unit the run held ${String(uncharged(after))} B uncharged, ${ratio.toFixed(3)} of its ${String(after.charged)} B charge, over ${String(RESIDUAL_RATIO)}`);
+        const got = lines(after.value).filter((l) => shape.key in l);
+        if (shape.key === "splits" && got.reduce((n, l) => n + Number(l["splits"]), 0) < 16 * 50_000 * 0.9) missed.push(`mapping splits: the shipped run made too few to measure: ${JSON.stringify(got).slice(0, 300)}`);
+        if (shape.key === "queued" && got.some((l) => l["queued"] !== 0 || l["error"] !== "EPERM")) missed.push(`queued connections: through the shipped unit listen was not refused with EPERM: ${JSON.stringify(got).slice(0, 300)}`);
+        if (shape.key === "owners" && got.some((l) => l["owners"] !== 0 || l["refused"] !== "EPERM")) missed.push(`owners: through the shipped unit F_SETOWN was not refused with EPERM: ${JSON.stringify(got).slice(0, 300)}`);
+        if (before !== undefined && uncharged(before) <= uncharged(after) + SLAB_NOISE_KB * 1024) missed.push(`${shape.route}: without the launcher the run held ${String(uncharged(before))} B uncharged, not more than shipped (${String(uncharged(after))} B), so the deny proves nothing`);
+      }
+      assert.deepEqual(missed, [], "what a run holds beyond its charge is at most the stated ratio, and the denied routes held more");
     });
 
     void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {
@@ -807,7 +912,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       await sleep(Math.max(0, t0 + 3000 - performance.now()));
       const held = instancePids("clearseal-cage");
       assert.ok(held.length >= 2, `the run and its grandchild outlive the hang-up: ${JSON.stringify(held)}`);
-      assert.deepEqual(limitsOf(held[0] ?? -1), { "memory.max": String(256 * 1024 * 1024), "memory.swap.max": "0", "pids.max": "64", "cpu.max": "50000 100000", "cpu.weight": "20", nofile: "64" }, "the run's cgroup and descriptor limit are the unit's");
+      assert.deepEqual(limitsOf(held[0] ?? -1), { "memory.max": String(256 * 1024 * 1024), "memory.swap.max": "0", "pids.max": "64", "cpu.max": "50000 100000", "cpu.weight": "20", nofile: "64", sigpending: "64", msgqueue: "0", memlock: "0" }, "the run's cgroup and resource limits are the unit's");
       let gone = Number.NaN;
       const seen = new Set(held);
       while (performance.now() - t0 < (RUNTIME_MAX_SEC + 10) * 1000) {

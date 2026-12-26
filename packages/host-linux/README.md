@@ -181,13 +181,17 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - the host is not x86-64, its service manager is older than systemd 259, it lacks the memory, pids or cpu
     controller, it does not account swap, its `kernel.core_pattern` hands core dumps to a program or a socket, it has
     huge pages to give (any size's `nr_hugepages` or `nr_overcommit_hugepages` not 0), it has a static account or group named
-    `clearseal-cage`, or it has the TIPC protocol module loaded;
+    `clearseal-cage`, it has the TIPC protocol module loaded, or it counts memory strictly (`vm.overcommit_memory` 2,
+    CAGE-22: there a run's untouched shared mappings spend the host's commit budget while the run is charged almost
+    nothing, so other processes' allocations fail; an install for `-3001` needs 0 or 1);
   - the CI job's set-uid copy of the probe helper is on the host (the probe helper itself is a CI measuring tool:
     the real test checks it, the client does not, and it never ships);
   - the installed units or the program are not the shipped files, a drop-in changes them, the service manager has
     not loaded them as they are on disk, or the interpreter is not the installed one;
-  - the launcher is absent, or its digest is not the one its install recorded beside it (CAGE-20). This catches a
-    stale or mismatched install; it is not proof of where the binary came from, since root writes both;
+  - the launcher is absent, or its digest is not the one its install recorded beside it, or the digest of the
+    `launcher.c` it was built from, which the install also records (`launcher.c.sha256`), is not the shipped
+    source's (CAGE-20). This catches a stale or mismatched install, a launcher built from an older source included,
+    which gives the same read-back; it is not proof of where the binary came from, since root writes all three;
   - a path the kernel walks to any of them (each directory and link, followed) is not root's alone, or the run's root
     is not empty root-owned directories;
   - any of these checks meets an error of its own (the refusal names its code only);
@@ -225,7 +229,7 @@ test fixture: no served tool runs a program, none is in a manifest, and `arbitra
   - Concurrent runs share one dynamic uid: without `User=`, systemd names the dynamic user for the unit. Their
     namespaces still separate them, but per-uid kernel quotas are shared. A uid of its own per run is `-3005`'s design.
   - **The launcher.** systemd filters a system call by its number only. The launcher, the unit's `ExecStart`, requires
-    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (61 instructions, no library), and runs the program
+    `NoNewPrivs`, installs one fixed classic-BPF seccomp filter (70 instructions, no library), and runs the program
     with an empty environment. It refuses and runs nothing otherwise. The filter kills any call that is not native
     x86-64 (i386 and x32). It returns an error for the calls below and leaves every other call to systemd's own
     filter, so it never widens what that filter denies. It reads each argument's low 32 bits, as the kernel does, so

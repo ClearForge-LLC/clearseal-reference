@@ -35,9 +35,13 @@
 //   minus ones, are not checked: the job keeps them installed while every test runs);
 // - CAGE-19 judgeTipc: the host has no TIPC protocol module loaded (a run's socketpair(2) would get TIPC sockets);
 // - CAGE-20 judgeLauncher (CSR-WO-3005a): the installed launcher's SHA-256 is the digest its install recorded beside it;
+//   and judgeLauncherSource (fix round R2): the digest of the launcher.c it was built from, which its install also
+//   recorded, is the shipped launcher.c's (a launcher built from an older source gives the same read-back);
 // - CAGE-21 judgeFilters and judgeLock (CSR-WO-3005a): the run's read-back shows the launcher's filter, one more than
 //   systemd makes (a lower bound), and its own lock attempt answered with the launcher's EPERM, whatever systemd's count.
-//   Both are the run's own word: they catch an install that lost the launcher, not a hostile program.
+//   Both are the run's own word: they catch an install that lost the launcher, not a hostile program;
+// - CAGE-22 judgeOvercommit (fix round R2): the host does not count memory strictly (vm.overcommit_memory is not 2),
+//   where a run's untouched shared mappings would spend the host's commit budget while it is charged almost nothing.
 // Every refusal is a CageRefusal naming what is missing or wrong, never longer than REFUSAL_MAX; text read from the host
 // is quoted and cut short, and a read-back field that does not match its pattern is never echoed.
 
@@ -67,6 +71,9 @@ export const TIMEOUT_MS = 15_000;
 /** CSR-WO-3005a: the unit's ExecStart, in front of the interpreter, and the digest its install recorded beside it. */
 export const LAUNCHER = "/usr/local/libexec/clearseal-cage/launcher";
 export const LAUNCHER_DIGEST = `${LAUNCHER}.sha256`;
+/** Fix round R2: the digest of the source the installed launcher was built from, recorded by its install, and the source shipped. */
+export const LAUNCHER_SOURCE_DIGEST = `${LAUNCHER}.c.sha256`;
+export const LAUNCHER_SOURCE = fileURLToPath(new URL("../../cage/launcher.c", import.meta.url));
 /** How many seccomp filters systemd 259 gives a run of the shipped unit without the launcher: 31, measured on CI's
  *  runner (systemd 259.9, the launcher-deleted row). A run under the launcher has one more. Another systemd release
  *  may make more or fewer, and the cage job measures it again. */
@@ -472,19 +479,21 @@ function checkHost(): void {
     const s = show(u.name.replace("@.service", "@preflight.service"));
     return { name: u.name, installedText: readOr(u.installed), shippedText: readFileSync(u.shipped, "utf8"), fragmentPath: s["FragmentPath"] ?? "", dropInPaths: s["DropInPaths"] ?? "", loadState: s["LoadState"] ?? "", needDaemonReload: s["NeedDaemonReload"] ?? "" };
   });
-  const files = ["/usr/local/libexec/clearseal-cage", LAUNCHER, LAUNCHER_DIGEST, "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
+  const files = ["/usr/local/libexec/clearseal-cage", LAUNCHER, LAUNCHER_DIGEST, LAUNCHER_SOURCE_DIGEST, "/usr/local/libexec/clearseal-cage/node", PROGRAM.installed].map((path): InstalledFile => {
     const st = lstatOr(path);
     return st === "absent" ? { path, isLink: true, uid: -1, mode: 0o777 } : { path, isLink: st.isSymbolicLink(), uid: st.uid, mode: st.mode };
   });
   problems.push(...judgeUnits(facts, (name) => `/etc/systemd/system/${name}`, user, readOr(SOCKET_DROP_IN), files));
   const NODE = "/usr/local/libexec/clearseal-cage/node";
-  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, LAUNCHER, LAUNCHER_DIGEST, NODE, PROGRAM.installed, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
+  const walked = ["/run", ...UNITS.map((u) => u.installed), SOCKET_DROP_IN, LAUNCHER, LAUNCHER_DIGEST, LAUNCHER_SOURCE_DIGEST, NODE, PROGRAM.installed, ROOT_SKELETON, "/usr/bin/systemctl"].flatMap((p) => visited(p));
   problems.push(...judgeTrust([...new Map(walked.map((f) => [f.path, f])).values()]));
   // An absent root is refused by the walk above.
   problems.push(...judgeSkeleton(skeleton(ROOT_SKELETON)));
   const digest = (p: string): string => { try { return createHash("sha256").update(readFileSync(p)).digest("hex"); } catch { return ""; } };
   problems.push(...judgeInterpreter(digest(NODE), digest("/proc/self/exe")));
   problems.push(...judgeLauncher(digest(LAUNCHER), readOr(LAUNCHER_DIGEST)));
+  problems.push(...judgeLauncherSource(readOr(LAUNCHER_SOURCE_DIGEST), digest(LAUNCHER_SOURCE)));
+  problems.push(...judgeOvercommit(readOr("/proc/sys/vm/overcommit_memory")));
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
   problems.push(...judgeCiOnly([SETUID].filter((p) => lstatOr(p) !== "absent")));
@@ -516,4 +525,19 @@ export function judgeLock(lock: unknown): string[] {
 /** Every judge of a run's read-back, as runCaged applies them: CAGE-6, then CAGE-21's two parts. */
 export function judgeRun(readBack: ReadBack, nodeUid: number): string[] {
   return [...judgeReadBack(readBack, nodeUid), ...judgeFilters(readBack.seccompFilters), ...judgeLock(readBack.lock)];
+}
+
+/** CAGE-20, fix round R2: the source digest the launcher's install recorded (one lower-case hex digest and an optional
+ *  line end) is the shipped launcher.c's SHA-256 (empty when it cannot be read). */
+export function judgeLauncherSource(recorded: string, shipped: string): string[] {
+  const want = /^([0-9a-f]{64})\n?$/.exec(recorded)?.[1];
+  return shipped !== "" && want !== undefined && shipped === want ? [] : [`the installed launcher was not built from the shipped launcher.c: the source digest its install recorded in ${LAUNCHER_SOURCE_DIGEST} is absent or another source's`];
+}
+
+/** CAGE-22: vm.overcommit_memory, as /proc/sys/vm reads (readOr's "absent" when it cannot be read), is 0 or 1. Under 2
+ *  the kernel counts a shared mapping against the host's commit limit when it is made, untouched or not, and the run's
+ *  memory limit is charged only what it touches. */
+export function judgeOvercommit(value: string): string[] {
+  const v = value.trim();
+  return v === "0" || v === "1" ? [] : [v === "2" ? "the host counts memory strictly (vm.overcommit_memory is 2): a run's untouched shared mappings would spend the host's commit budget" : "the host's vm.overcommit_memory could not be read"];
 }

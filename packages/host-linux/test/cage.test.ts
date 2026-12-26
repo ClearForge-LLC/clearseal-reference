@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -102,6 +102,9 @@ const PINNED: Record<string, string[]> = {
     "[Service] MemorySwapMax=0",
     "[Service] TasksMax=64",
     "[Service] LimitNOFILE=64",
+    "[Service] LimitSIGPENDING=64",
+    "[Service] LimitMSGQUEUE=0",
+    "[Service] LimitMEMLOCK=0",
     "[Service] RuntimeMaxSec=10",
     "[Service] KillSignal=SIGKILL",
   ],
@@ -356,6 +359,24 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     for (const [installed, recorded] of [[sha("another launcher"), `${built}\n`], ["", `${built}\n`], ["", ""], [built, ""], [built, "absent"], [built, `${built}\n\n`], [built, ` ${built}`], [built, built.toUpperCase()], [built, `${built}  launcher\n`], [built.slice(0, 63), `${built.slice(0, 63)}\n`]] as const) {
       assert.match(judgeLauncher(installed, recorded).join(), new RegExp(`the installed launcher ${LAUNCHER.replace(/[/.]/g, "\\$&")} is absent, or its digest is not the one its install recorded`), JSON.stringify([installed.slice(0, 8), recorded.slice(0, 80)]));
     }
+  });
+
+  void it("CAGE-20, fix round R2: a launcher built from a source other than the shipped launcher.c, by the digest its install recorded, is refused", () => {
+    const shipped = createHash("sha256").update(readFileSync(LAUNCHER_SOURCE)).digest("hex");
+    assert.deepEqual(judgeLauncherSource(`${shipped}\n`, shipped), [], "the shipped source's digest, with its line end");
+    assert.deepEqual(judgeLauncherSource(shipped, shipped), [], "and without one");
+    // An older source: the same launcher.c with one line of its filter's text changed.
+    const stale = createHash("sha256").update(readFileSync(LAUNCHER_SOURCE, "utf8").replace("IF_EQ(__NR_listen, 0, 1)", "IF_EQ(__NR_io_setup, 0, 1)")).digest("hex");
+    assert.notEqual(stale, shipped);
+    for (const [recorded, source] of [[`${stale}\n`, shipped], ["absent", shipped], ["", shipped], [`${shipped}\n`, ""], [shipped.toUpperCase(), shipped], [`${shipped}  launcher.c\n`, shipped], [`${shipped}\n\n`, shipped]] as const) {
+      assert.match(judgeLauncherSource(recorded, source).join(), new RegExp(`the installed launcher was not built from the shipped launcher\\.c: the source digest its install recorded in ${LAUNCHER_SOURCE_DIGEST.replace(/[/.]/g, "\\$&")} is absent or another source's`), JSON.stringify([recorded.slice(0, 8), source.slice(0, 8)]));
+    }
+  });
+
+  void it("CAGE-22, fix round R2: a host that counts memory strictly (vm.overcommit_memory 2), or whose setting cannot be read, is refused by name", () => {
+    for (const v of ["0", "0\n", "1", "1\n"]) assert.deepEqual(judgeOvercommit(v), [], JSON.stringify(v));
+    for (const v of ["2", "2\n"]) assert.match(judgeOvercommit(v).join(), /the host counts memory strictly \(vm\.overcommit_memory is 2\)/, JSON.stringify(v));
+    for (const v of ["absent", "", "3", "02", "1 2"]) assert.match(judgeOvercommit(v).join(), /the host's vm\.overcommit_memory could not be read/, JSON.stringify(v));
   });
 
   void it("CAGE-21: a run that shows fewer seccomp filters than systemd's and the launcher's, or no well-formed count, is refused without echoing it", () => {

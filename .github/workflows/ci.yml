@@ -181,13 +181,17 @@ jobs:
           # The groups @system-service holds that hold prctl and seccomp (the listing above does not expand them).
           for g in @default @sandbox @process; do printf '%s:' "$g"; systemd-analyze syscall-filter "$g" | grep -E '^\s+(@sandbox|prctl|seccomp)$' | tr -d ' ' | tr '\n' ' '; echo; done
       - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/probe" packages/host-linux/test/cage/probe.c
-      - run: gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" packages/host-linux/cage/launcher.c
+      # The source's digest is taken with the build, so the install records what the launcher was built from (CAGE-20).
+      - run: |
+          gcc -O2 -Wall -Wextra -Werror -o "$RUNNER_TEMP/launcher" packages/host-linux/cage/launcher.c
+          sha256sum packages/host-linux/cage/launcher.c | cut -d ' ' -f 1 > "$RUNNER_TEMP/launcher.c.sha256"
       - run: |
           set -eu
           sudo -n install -d -m 0755 -o root -g root /usr/local/libexec/clearseal-cage /etc/systemd/system/clearseal-cage.socket.d
           sudo -n install -m 0755 -o root -g root "$(command -v node)" /usr/local/libexec/clearseal-cage/node
           sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/launcher" /usr/local/libexec/clearseal-cage/launcher
           sha256sum "$RUNNER_TEMP/launcher" | cut -d ' ' -f 1 | sudo -n install -m 0644 -o root -g root /dev/stdin /usr/local/libexec/clearseal-cage/launcher.sha256
+          sudo -n install -m 0644 -o root -g root "$RUNNER_TEMP/launcher.c.sha256" /usr/local/libexec/clearseal-cage/launcher.c.sha256
           sudo -n install -m 0644 -o root -g root packages/host-linux/test/cage/program.ts /usr/local/libexec/clearseal-cage/program.ts
           sudo -n install -m 0755 -o root -g root "$RUNNER_TEMP/probe" /usr/local/libexec/clearseal-cage/probe
           sudo -n install -m 0755 -o root -g root packages/host-linux/test/cage/corecount.sh /usr/local/libexec/clearseal-cage-corecount
@@ -232,7 +236,7 @@ jobs:
           ls -l /run/clearseal-cage.sock /run/clearseal-cage-open.sock
           systemctl show --property=ActiveState,SubState,Listen,Accept clearseal-cage.socket
           namei -l /usr/local/libexec/clearseal-cage/launcher
-          cat /usr/local/libexec/clearseal-cage/launcher.sha256
+          cat /usr/local/libexec/clearseal-cage/launcher.sha256 /usr/local/libexec/clearseal-cage/launcher.c.sha256
       # A canary and a Node option in the service manager's environment: the cage's run must see neither, the open one both.
       - run: sudo -n systemctl set-environment CLEARSEAL_CAGE_CANARY=planted NODE_OPTIONS=--no-warnings
       - run: env CLEARSEAL_CAGE=1 CLEARSEAL_MUST_RUN=packages/host-linux/test/cage-real.test.ts node scripts/test.mjs packages/host-linux/test/cage-real.test.ts

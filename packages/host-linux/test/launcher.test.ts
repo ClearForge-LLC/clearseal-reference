@@ -8,12 +8,13 @@
 //
 // No call here may reach the kernel's module loader on a developer's or a build host. Every socket and pair of a
 // family other than AF_UNIX, and the bridging and VLAN ioctls, caged and uncaged halves alike, run only where
-// CLEARSEAL_MODULE_CALLS=1: ci.yml's Linux test job, on a disposable runner, where this file's tests must all run.
+// CLEARSEAL_MODULE_CALLS=1 and GITHUB_ACTIONS=true (both, so one exported variable on a developer's host is not
+// enough): ci.yml's Linux test job, on a disposable runner, where this file's tests must all run.
 // Elsewhere the probe's `routes-local` leaves them out, and their test is a declared skip.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -24,15 +25,15 @@ import { ROUTES } from "./cage/program.ts";
 
 const SKIP = process.platform === "linux" && process.arch === "x64" ? false : "not run: the cage's launcher is for Linux on x86-64 only";
 /** The tests whose calls can ask the kernel for a module: CI's runners only. */
-const ON_CI = SKIP !== false ? SKIP : process.env["CLEARSEAL_MODULE_CALLS"] === "1" ? false : "not run: these calls can make the kernel load a module, so they run on CI's runners only";
+const ON_CI = SKIP !== false ? SKIP : process.env["CLEARSEAL_MODULE_CALLS"] === "1" && process.env["GITHUB_ACTIONS"] === "true" ? false : "not run: these calls can make the kernel load a module, so they run on CI's runners only";
 const CAGE = join(import.meta.dirname, "..", "cage");
 const TEST_CAGE = join(import.meta.dirname, "cage");
 /** The probe's `routes` keys that must be answered the same with the launcher in front as without it. */
-const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndbuf", "attach_other_level", "pair_unix", "prctl_other", "getlease", "getdeleg", "getxattr", "listxattr", "madvise", "get_mempolicy", "fionread"];
+const NEIGHBOURS = ["getfl", "setfd", "getlk", "ofd_getlk", "socket_unix", "sndbuf", "attach_other_level", "pair_unix", "prctl_other", "getlease", "getdeleg", "getxattr", "listxattr", "madvise", "get_mempolicy", "fionread", "getown", "getsig", "fiogetown"];
 /** Neighbours whose own answer is the kernel's refusal, the same both ways: an option at another level; a name unset. */
 const REFUSED_NEIGHBOURS = ["attach_other_level", "getxattr"];
 /** Keys that are no route and no neighbour: what the probe reports about itself. */
-const OTHER = ["reuseport_on", "x32", "i386", "seccomp_filters", "env"];
+const OTHER = ["reuseport_on", "x32", "i386", "x32_boundary", "seccomp_filters", "env"];
 /** The keys of `routes` that `routes-local` leaves out: its calls of families other than AF_UNIX. */
 const FAMILY_ROUTES = ["pair_inet", "pair_inet_high"];
 /** The probe's socket(2) keys: denied by the launcher, as the unit's address-family filter denies them too. */
@@ -96,12 +97,13 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     assert.deepEqual(only, CAGED_ONLY);
   });
 
-  void it("the x32 and i386 entry points kill the process under the launcher, and not without it", { skip: SKIP }, (t) => {
+  void it("the x32 and i386 entry points, the lowest x32 number included, kill the process under the launcher, and not without it", { skip: SKIP }, (t) => {
     const open = routes([probe, "routes-local"]);
     const caged = routes([probe, "nnp", launcher, probe, "routes-local"]);
     t.diagnostic(`without the launcher: x32 ${String(open["x32"])}, i386 ${String(open["i386"])}`);
-    assert.deepEqual([caged["x32"], caged["i386"]], ["signal SYS", "signal SYS"]);
-    assert.ok(open["x32"] !== "signal SYS" && open["i386"] !== "signal SYS", "without the launcher neither entry point is killed by a filter");
+    // x32_boundary is the lowest x32 number itself, read(2)'s, which a filter comparing past it would let through.
+    assert.deepEqual([caged["x32"], caged["i386"], caged["x32_boundary"]], ["signal SYS", "signal SYS", "signal SYS"]);
+    assert.ok(open["x32"] !== "signal SYS" && open["i386"] !== "signal SYS" && open["x32_boundary"] !== "signal SYS", "without the launcher no entry point is killed by a filter");
     // The kill is the whole process's: called by a second thread, the call ends the process, not that thread alone.
     const threads = [routes([probe, "threads"]), routes([probe, "nnp", launcher, probe, "threads"])];
     t.diagnostic(`two threads, without and with the launcher: ${JSON.stringify(threads)}`);
@@ -134,6 +136,19 @@ void describe("CSR-WO-3005a: the cage's launcher, an argument-checking filter in
     // And the same program with NoNewPrivs does run: the refusal above is the launcher's.
     assert.equal(run([probe, "nnp", launcher, "/usr/bin/touch", marker]).status, 0);
     assert.equal(readFileSync(marker, "utf8"), "");
+  });
+
+  void it("the launcher builds with a C library whose kernel headers do not name setxattrat, and its filter is the same", { skip: SKIP }, () => {
+    // The kernel headers included first, the number taken away, then the launcher: its own fallback must name it.
+    const dump = (pre: string): string => {
+      const src = join(dir, "old-headers.c");
+      writeFileSync(src, `${pre}#define main launcher_main\n#include ${JSON.stringify(join(CAGE, "launcher.c"))}\n#undef main\nint main(void) { for (size_t i = 0; i < sizeof FILTER / sizeof FILTER[0]; i++) printf("%u %u %u %u\\n", FILTER[i].code, FILTER[i].jt, FILTER[i].jf, FILTER[i].k); return 0; }\n`);
+      execFileSync("cc", ["-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-o", join(dir, "old-headers"), src], { encoding: "utf8", timeout: 60_000 });
+      return execFileSync(join(dir, "old-headers"), { encoding: "utf8" });
+    };
+    const old = dump("#include <sys/syscall.h>\n#undef __NR_setxattrat\n#undef SYS_setxattrat\n#ifdef __NR_setxattrat\n#error still named\n#endif\n");
+    assert.equal(old, dump(""), "the filter built without the header's number is the filter built with it");
+    assert.equal(old.trim().split("\n").length, 70);
   });
 
   void it("Node starts under the launcher, runs the cage's program and reads back the launcher's filter and its refusal of a lock", { skip: SKIP }, () => {
