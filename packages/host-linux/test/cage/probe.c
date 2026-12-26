@@ -113,6 +113,7 @@
 #include <netinet/in.h>
 #include <sys/file.h>
 #include <sys/mman.h>
+#include <poll.h>
 #include <sys/prctl.h>
 #include <sys/ptrace.h>
 #include <sys/resource.h>
@@ -1441,9 +1442,8 @@ static void sf_dgram_phase(int len, long n) {
   fflush(stdout);
 }
 
-// tmpfs files (an inode and a dentry each), every Nth kept, the rest unlinked; then mapping splits (a vm_area_struct
-// each), every Nth mapping kept, the rest unmapped.
-static void sf_file_phase(long n_files, long n_vmas) {
+// tmpfs files (an inode and a dentry each), every Nth kept, the rest unlinked.
+static void sf_files(long n_files) {
   char path[400];
   long made = 0, kept = 0;
   const char *why = NULL;
@@ -1466,9 +1466,12 @@ static void sf_file_phase(long n_files, long n_vmas) {
   if (why && strcmp(why, "budget")) sf_stop = why;
   printf("{\"kind\":\"files\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", n_files, made, kept, why ? why : "none");
   fflush(stdout);
-  if (sf_stop) return;
-  // Mappings: one region, every second page unmapped (a mapping per page left), then all but every Nth unmapped.
+}
+// Mapping splits (a vm_area_struct each): one region, every second page unmapped (a mapping per page left), then all
+// but every Nth unmapped. proc names the line when children split (fix round R5), -1 for the run's own process.
+static void sf_vmas(long n_vmas, int proc) {
   long pages = 1000000;
+  const char *why;
   char *r = mmap(NULL, (size_t)pages * 4096, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
   long split = 0, keptv = 0;
   why = r == MAP_FAILED ? err(errno) : NULL;
@@ -1482,22 +1485,71 @@ static void sf_file_phase(long n_files, long n_vmas) {
     munmap(r + 2 * i * 4096, 4096);
   }
   if (why && strcmp(why, "budget")) sf_stop = why;
-  printf("{\"kind\":\"vmas\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", n_vmas, split, keptv, why ? why : "none");
+  if (proc < 0) printf("{\"kind\":\"vmas\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", n_vmas, split, keptv, why ? why : "none");
+  else printf("{\"kind\":\"vmas\",\"proc\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", proc, n_vmas, split, keptv, why ? why : "none");
   fflush(stdout);
+}
+static void sf_file_phase(long n_files, long n_vmas) {
+  sf_files(n_files);
+  if (!sf_stop) sf_vmas(n_vmas, -1);
+}
+// Fix round R5: mapping splits spread over k forked children, each with its own vm.max_map_count. They fork before any
+// splits, each splits and keeps every Nth, prints its line and holds its mappings to the run's deadline and hold_ms
+// after; the run goes on once each has split (or at the deadline). Their exits are waited for at the run's end.
+static pid_t sf_kids[16];
+static int sf_nkids;
+static void sf_vmas_kids(long n_vmas, int k, long hold_ms) {
+  int done[2];
+  if (k < 1 || k > 16 || pipe(done) != 0) return;
+  fflush(stdout);
+  for (int i = 0; i < k; i++) {
+    pid_t c = fork();
+    if (c == 0) {
+      close(done[0]);
+      sf_vmas(n_vmas, i);
+      if (write(done[1], "x", 1) != 1) {}
+      long left = sf_deadline + hold_ms - sf_now_ms();
+      if (left > 0) sleep_ms(left);
+      _exit(0);
+    }
+    if (c < 0) break;
+    sf_kids[sf_nkids++] = c;
+  }
+  close(done[1]);
+  char b;
+  for (int got = 0; got < sf_nkids;) {
+    struct pollfd pf = {.fd = done[0], .events = POLLIN};
+    long left = sf_deadline - sf_now_ms();
+    if (left <= 0 || poll(&pf, 1, (int)left) <= 0 || read(done[0], &b, 1) != 1) break;
+    got++;
+  }
+  close(done[0]);
 }
 
 // slabfrag <kind> <run_ms> <hold_ms> <size:N> ... [N N]: kind msg (sizes are payloads), dgram (sizes are datagram
-// lengths), files (the two plain N: files, then mappings) or all (dgram's sizes, then files'). One process, on CPU 0.
+// lengths), files (the two plain N: files, then mappings) or all (dgram's sizes, then files'); or ordered (fix round
+// R5), whose phases run in the order given: <len>:<N> datagrams, f<N> files, v<N>x<K> mapping splits in K children. A
+// phase of the ordered kind that would start at the budget or the deadline is not started and prints no line. One CPU,
+// the one it starts on.
 static int slabfrag(int argc, char **argv) {
   const char *kind = argv[2];
   sf_begin(strtol(argv[3], NULL, 10));
   long hold = strtol(argv[4], NULL, 10);
   static int keepers[32000];
   int nk = 0, kept_in = 0;
-  int dgram = !strcmp(kind, "dgram") || !strcmp(kind, "all"), files = !strcmp(kind, "files") || !strcmp(kind, "all");
+  int ordered = !strcmp(kind, "ordered");
+  int dgram = !strcmp(kind, "dgram") || !strcmp(kind, "all") || ordered, files = !strcmp(kind, "files") || !strcmp(kind, "all") || ordered;
   long plain[2] = {0, 0};
   int np = 0;
   for (int i = 5; i < argc && !sf_stop; i++) {
+    if (ordered && sf_check() != NULL) break;
+    if (ordered && argv[i][0] == 'f') { sf_files(strtol(argv[i] + 1, NULL, 10)); continue; }
+    if (ordered && argv[i][0] == 'v') {
+      char *x = NULL;
+      long n = strtol(argv[i] + 1, &x, 10);
+      if (x && *x == 'x') sf_vmas_kids(n, atoi(x + 1), hold);
+      continue;
+    }
     int size = atoi(argv[i]);
     const char *c = strchr(argv[i], ':');
     if (!c) { if (np < 2) plain[np++] = size; continue; }
@@ -1505,10 +1557,11 @@ static int slabfrag(int argc, char **argv) {
     if (!strcmp(kind, "msg") && size > 0 && size <= 4048) sf_msg_phase(size, n, keepers, &nk, &kept_in);
     else if (dgram && size > 0 && size <= 65536) sf_dgram_phase(size, n);
   }
-  if (files && !sf_stop) sf_file_phase(plain[0], plain[1]);
+  if (files && !ordered && !sf_stop) sf_file_phase(plain[0], plain[1]);
   printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld}\n", kind, sf_stop ? sf_stop : "none", sf_cg_num("memory.current"));
   fflush(stdout);
   sleep_ms(hold);
+  for (int i = 0; i < sf_nkids; i++) waitpid(sf_kids[i], NULL, 0);
   if (files) {
     // The kept files go too (the cage's /tmp is the run's own; this is for a run outside it).
     char path[400];
@@ -1612,8 +1665,21 @@ static void pin_body(int k, long mb, long procs, long ms) {
 // ruleset, whose rules would pin inodes the same way without a mapping (the launcher denies it).
 static char **mi_paths;
 static long mi_n, mi_cap;
+// Fix round R5: a paced walk visits its k-th entry no sooner than k × mi_pace_us after it starts, and stops at
+// mi_max regular files (0: no limit), so its inodes are allocated among the host's.
+static long mi_pace_us, mi_max, mi_seen, mi_start_us;
+static long mi_now_us(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec * 1000000L + t.tv_nsec / 1000L;
+}
 static int mi_walk(const char *path, const struct stat *st, int type, struct FTW *f) {
   (void)f;
+  if (mi_pace_us > 0) {
+    long ahead = mi_start_us + ++mi_seen * mi_pace_us - mi_now_us();
+    if (ahead > 0) { struct timespec t = {ahead / 1000000L, (ahead % 1000000L) * 1000L}; nanosleep(&t, NULL); }
+  }
+  if (mi_max > 0 && mi_n >= mi_max) return 1;
   if (type == FTW_F && S_ISREG(st->st_mode) && st->st_size > 0) {
     if (mi_n == mi_cap) {
       long cap = mi_cap ? 2 * mi_cap : 65536;
@@ -1659,14 +1725,19 @@ static void mi_body(int k, long procs, long unused, long ms) {
   long left = sf_deadline + ms - sf_now_ms();
   if (left > 0) sleep_ms(left);
 }
-static int mmapin(long procs, long run_ms, long hold_ms) {
+// mmapin <procs> <run_ms> <hold_ms> [<pace_us> <max_files> <root>]: walks root (/usr unless given), paced if pace_us,
+// then maps as above. A paced walk stays on the CPU it starts on, so its inodes share that CPU's slab pages with a
+// host walk pinned there (fix round R5).
+static int mmapin(long procs, long run_ms, long hold_ms, long pace_us, long max_files, const char *root) {
   // sf_begin's one CPU is for the slab forms (one CPU's caches); here the processes may share the walk's work.
   cpu_set_t all;
   int had = sched_getaffinity(0, sizeof all, &all) == 0;
   sf_begin(run_ms);
+  mi_pace_us = pace_us, mi_max = max_files, mi_start_us = mi_now_us();
+  if (had && pace_us <= 0) sched_setaffinity(0, sizeof all, &all);
+  int done = nftw(root, mi_walk, 32, FTW_PHYS) == 0, cpu = sched_getcpu();
   if (had) sched_setaffinity(0, sizeof all, &all);
-  int done = nftw("/usr", mi_walk, 32, FTW_PHYS) == 0;
-  printf("{\"walked\":%ld,\"complete\":%s,\"walk_ms\":%ld}\n", mi_n, done ? "true" : "false", sf_now_ms() - (sf_deadline - run_ms));
+  printf("{\"walked\":%ld,\"seen\":%ld,\"complete\":%s,\"walk_ms\":%ld,\"cpu\":%d}\n", mi_n, mi_seen, done ? "true" : "false", sf_now_ms() - (sf_deadline - run_ms), cpu);
   if (procs <= 0) {
     // Walk only: the host's side returns at once (hold 0); an idle run holds as a pinning run does.
     fflush(stdout);
@@ -1677,9 +1748,10 @@ static int mmapin(long procs, long run_ms, long hold_ms) {
   return in_procs((int)procs, mi_body, procs, 0, hold_ms);
 }
 
-// The ops that spend a host budget (memory, slab, page cache, inodes, a per-user count) run only where they are meant
-// to: on CI (CI and GITHUB_ACTIONS both "true": the cage job's own calls on the host), or in a cage unit, the root of
-// its own cgroup namespace with a memory limit there. Never on a developer's or build host, capped or not.
+// The ops that spend a host budget (memory, slab, page cache, inodes, a per-user count) run only where CI and
+// GITHUB_ACTIONS are both "true" (the cage job's own calls on the host), or at the root of a cgroup namespace with a
+// memory limit there: a cage unit, but also any memory-limited container, which this cannot tell from one. The CI gate
+// is the rule; these shapes are run nowhere else (fix round R5 rewords what was said here).
 static int spends_host(const char *op) {
   static const char *const ops[] = {"fill", "hugetlb", "pty", "locks", "filters", "ofdlocks", "sockbuf", "seccomp",
     "stack", "policy", "leases", "delegs", "vmanames", "aio", "inotify", "ordinary", "sigpending", "mqueue",
@@ -1769,7 +1841,8 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "nsowner") && argc == 3) return nsowner(argv[2]);
   if (!strcmp(op, "slabfrag") && argc >= 5) return slabfrag(argc, argv);
   if (!strcmp(op, "preread") && argc == 3) return preread(strtol(argv[2], NULL, 10));
-  if (!strcmp(op, "mmapin") && argc == 5) return mmapin(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "mmapin") && argc == 5) return mmapin(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10), 0, 0, "/usr");
+  if (!strcmp(op, "mmapin") && argc == 8 && argv[7][0] == '/') return mmapin(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10), strtol(argv[5], NULL, 10), strtol(argv[6], NULL, 10), argv[7]);
   if (!strcmp(op, "pin") && argc == 5) return in_procs(atoi(argv[3]), pin_body, strtol(argv[2], NULL, 10), atoi(argv[3]), strtol(argv[4], NULL, 10));
   if (!strcmp(op, "splits") && argc == 5) return in_procs(atoi(argv[3]), splits_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "unixq") && argc == 5) return in_procs(atoi(argv[3]), unixq_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));

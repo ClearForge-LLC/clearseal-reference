@@ -291,6 +291,19 @@ export const DECLARED_SKIPS = Object.freeze({
       "a FIFO is refused without blocking",
     ),
   ),
+  "packages/host-linux/test/cage.test.ts": groups(
+    group(
+      offLinux,
+      "fix round R5: a link is followed to its end however many hops, and a mount point another file system covers is not read for its count",
+    ),
+  ),
+  // CSR-WO-3005a R5: a directory's mode keeps its entries from being removed only off Windows, and not for root.
+  "packages/core/test/tooling/runner.test.ts": groups(
+    group(
+      () => process.platform === "win32" || process.getuid?.() === 0,
+      "a directory the run cannot remove is reported after the tests' failures, never in place of them",
+    ),
+  ),
 });
 
 /** Whether a skip of `name` in `file` (a path from the repository root, with forward slashes) is declared, and its

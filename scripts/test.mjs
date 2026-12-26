@@ -79,7 +79,7 @@ const removeRunDir = () => rmSync(RUN_DIR, { recursive: true, force: true });
 // A killed run cannot check or remove anything; a signal it can catch still removes the directory.
 for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
   process.on(signal, () => {
-    removeRunDir();
+    try { removeRunDir(); } catch { /* the exit says the run was stopped */ }
     process.exit(signal === "SIGINT" ? 130 : 143);
   });
 }
@@ -215,11 +215,29 @@ if (held.length > 0) {
 // Nothing a test made may be left in the run's directory. Entries are named by what the runner reads before it removes them.
 // Passed over by name: npm's own compile cache, which every npm a test starts makes in the temporary directory it is given
 // (packages/core/src/release/bundle-tool.ts starts npm with the caller's environment). It is npm's, not a test's, and
-// goes with the directory below.
+// goes with the directory below. What this cannot see: a path a test spells itself (a fixed /tmp name, or one under
+// another root), Node's own compile cache where NODE_COMPILE_CACHE points elsewhere, and a detached process that writes
+// after the run's end. A directory that cannot be read or removed is one more problem, after the tests' own (R5).
 const NPM_OWN = ["node-compile-cache"];
-const left = readdirSync(RUN_DIR).filter((name) => !NPM_OWN.includes(name)).sort();
-removeRunDir();
+const errCode = (/** @type {unknown} */ e) => {
+  const code = /** @type {{ code?: unknown } | undefined} */ (e)?.code;
+  return typeof code === "string" ? code : "an error";
+};
+/** @type {string[]} */
+let left = [];
+try {
+  left = readdirSync(RUN_DIR).filter((name) => !NPM_OWN.includes(name)).sort();
+} catch (e) {
+  problems.push(`the run's temporary directory ${RUN_DIR} could not be read (${errCode(e)})`);
+}
+let removal = "";
+try {
+  removeRunDir();
+} catch (e) {
+  removal = `the run's temporary directory ${RUN_DIR} could not be removed (${errCode(e)})`;
+}
 if (left.length > 0) problems.push(`${left.length} entr${left.length === 1 ? "y" : "ies"} left in the run's temporary directory by the tests: ${left.slice(0, 50).join(", ")}${left.length > 50 ? ", ..." : ""}`);
+if (removal !== "") problems.push(removal);
 
 const skippedLines = [...declared].flatMap(([file, names]) => names.map((n) => `test: skipped as declared — ${repoPath(file)} :: ${n}`));
 console.log(`test: ${files.length} file(s), ${passed} test(s) passed${skippedLines.length > 0 ? `, ${skippedLines.length} skipped as declared` : ""}`);

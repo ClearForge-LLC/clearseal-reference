@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -345,6 +345,18 @@ void describe("CSR-WO-3005a R4: a run leaves nothing in the system's temporary d
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /test: FAIL — 1 entry left in the run's temporary directory by the tests: clearseal-left-behind-\w+\n/);
     assert.deepEqual(readdirSync(parent), [], "the run removed its directory, and what the test left with it");
+  });
+
+  void it("a directory the run cannot remove is reported after the tests' failures, never in place of them", { skip: process.platform === "win32" || process.getuid?.() === 0 ? "a directory's mode keeps its entries only off Windows, and not for root" : false }, () => {
+    // CSR-WO-3005a R5: the removal's failure is one more problem, after the test's own; the run still names the entry.
+    const parent = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-runner-parent-")));
+    try {
+      const r = runner("packages/core/test/fixtures/runner-unremovable.ts", { env: { TMPDIR: parent, TEMP: parent, TMP: parent } });
+      assert.equal(r.status, 1, r.out);
+      assert.match(r.out, /test: FAIL — a test failed: [^\n]*runner-unremovable\.ts[^\n]*:: fails on purpose\ntest: FAIL — 1 of 2 passed [^\n]*\ntest: FAIL — 1 entry left in the run's temporary directory by the tests: clearseal-unremovable-\w+\ntest: FAIL — the run's temporary directory [^\n]+ could not be removed \(EACCES\)\n/, r.out);
+    } finally {
+      for (const run of readdirSync(parent)) for (const left of readdirSync(join(parent, run))) chmodSync(join(parent, run, left), 0o700);
+    }
   });
 
   void it("a run whose tests clean up passes, and leaves nothing", () => {

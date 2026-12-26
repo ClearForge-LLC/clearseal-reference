@@ -22,7 +22,7 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, INODE_PIN, judgeFill, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, INODE_PIN, hostInodes, judgeHostMemory, pinTerm, judgeFill, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
@@ -867,14 +867,18 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         { kind: "dgram", spec: dgram, via: ship },
         { kind: "files", spec: files, via: ship },
         { kind: "all", spec: [...dgram, ...files], via: ship },
+        // Fix round R5 (R5-1): the worst order shown. Small datagrams first, kept 1 in 28 or 16, while the budget is
+        // whole; then tmpfs files; then mapping splits in 10 children, each its own vm.max_map_count; then the large
+        // datagrams, 1 in 8 and 1 in 4. It fills for 8 s of RuntimeMaxSec's 10.
+        { kind: "ordered", spec: ["100:28", "704:16", "1728:16", `f${String(perSlab(o, ["shmem_inode_cache"]))}`, `v${String(perSlab(o, ["vm_area_struct"]))}x10`, "3776:8", "7872:4"], via: ship },
       ] as const;
-      t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB, net.core.wmem_max ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}, wmem_default ${readFileSync("/proc/sys/net/core/wmem_default", "utf8").trim()}, net.unix.max_dgram_qlen ${readFileSync("/proc/sys/net/unix/max_dgram_qlen", "utf8").trim()}`);
+      t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB, net.core.wmem_max ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}, wmem_default ${readFileSync("/proc/sys/net/core/wmem_default", "utf8").trim()}`);
       let least = Number.POSITIVE_INFINITY;
       const missed: string[] = [];
       for (const k of kinds) {
         for (const count of [1, 4]) {
-          // RuntimeMaxSec=10: 7 s to fill, 1.5 s held, and the start inside the rest.
-          const req = { op: "slabfrag", kind: k.kind, runMs: 7000, holdMs: 1500, spec: [...k.spec] };
+          // RuntimeMaxSec=10: 7 s to fill, 1.5 s held, and the start inside the rest; the ordered form 8 s and 0.3 s.
+          const req = { op: "slabfrag", kind: k.kind, runMs: k.kind === "ordered" ? 8000 : 7000, holdMs: k.kind === "ordered" ? 300 : 1500, spec: [...k.spec] };
           const sun0 = meminfo("SUnreclaim");
           const w = await watched(() => kernelSampled([k.via.prefix], () => Promise.all(Array.from({ length: count }, () => said(k.via.socket, req)))));
           const r = w.value;
@@ -885,7 +889,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}${"kept" in l ? `/kept ${String(l["kept"])}` : ""}${"sndbuf" in l ? `/sndbuf ${String(l["sndbuf"])}` : ""}`));
           const worst = Math.max(r.uncharged, r.unchargedSlab);
           // Fix round R4: the verdict is judgeFill's (client.ts), whose hermetic cases show a run that filled nothing red.
-          missed.push(...judgeFill({ name, kind: k.kind, count, out: r.value.flatMap((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined }));
+          missed.push(...judgeFill({ name, kind: k.kind, count, runs: r.value.map((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined }));
           t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
           await sleep(1000);
         }
@@ -999,6 +1003,90 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       assert.ok(pinnedSlab >= mapped * 512, `the drop left at least 512 B an inode mapped more slab than idle (${String(pinnedSlab)} B)`);
       assert.ok(pinnedSlab <= mapped * INODE_PIN, `held ${String(pinnedSlab)} B, at most INODE_PIN (${String(INODE_PIN)} B) an inode mapped: ${(pinnedSlab / mapped).toFixed(0)} B`);
       assert.ok(pinnedSlab <= inUse * INODE_PIN, `held ${String(pinnedSlab)} B, within CAGE-24's term for the inodes in use on /usr's file system (${String(inUse * INODE_PIN)} B)`);
+    });
+
+    void it("fix round R5: host inodes a run pins by mapping when its walk is paced among the host's walk of another ext4 file system, through the shipped unit: the slab a drop leaves, against an idle run's with the same host walk, is within CAGE-24's inode and dentry terms counted with that file system mounted", { skip: PREPARED }, async (t) => {
+      // A loop ext4 with WALKERS × 80,000 empty files; on each CPU a host walker paced through its share while the run,
+      // on one of them, walks /usr paced to 20,000 files: /usr's inodes and dentries are allocated cold, among the
+      // walker's, in that CPU's slab pages. The drop frees the walker's; a page the run's mapping keeps stays.
+      const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800, PROCS = 8, FILES = 20_000, RUN_PACE_US = 160, PER_WALKER = 80_000, WALKER_PACE_US = 45;
+      const WALKERS = Math.min(4, Number(spawnSync("/usr/bin/nproc", { encoding: "utf8" }).stdout.trim()) || 1);
+      const base = mkdtempSync(join(process.env["RUNNER_TEMP"] ?? "/var/tmp", "clearseal-loop-"));
+      const img = join(base, "img"), mnt = join(base, "mnt");
+      mkdirSync(mnt);
+      let mounted = false;
+      try {
+        execFileSync("/usr/bin/truncate", ["-s", "2G", img]);
+        execFileSync("/usr/sbin/mkfs.ext4", ["-q", "-F", "-N", String(WALKERS * PER_WALKER + 10_000), img]);
+        asRoot(["/usr/bin/mount", "-o", "loop,noatime", img, mnt]);
+        mounted = true;
+        asRoot(["/usr/bin/chown", `${String(process.getuid?.() ?? 0)}:${String(process.getgid?.() ?? 0)}`, mnt]);
+        for (let w = 0; w < WALKERS; w++) {
+          for (let d = 0; d < PER_WALKER / 1000; d++) {
+            const dir = join(mnt, String(w), String(d));
+            mkdirSync(dir, { recursive: true });
+            for (let f = 0; f < 1000; f++) closeSync(openSync(join(dir, String(f)), "w"));
+          }
+        }
+        const inodes = hostInodes();
+        const term = pinTerm(inodes.usr, inodes.ext4);
+        const parse = (text: string): Record<string, unknown>[] => text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>);
+        const measure = async (procs: number): Promise<{ slab: number; own: number; pids: number; dropAt: number; least: number; host: Record<string, unknown>[]; out: Record<string, unknown>[]; fired: boolean }> => {
+          // Cold: the drop empties both caches, so the run's walk and the walkers' allocate as they go.
+          asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
+          const walkers = Array.from({ length: WALKERS }, (_, w) => new Promise<string>((done) => {
+            const c = spawn("/usr/bin/taskset", ["-c", String(w), PROBE, "mmapin", "0", "60000", "0", String(WALKER_PACE_US), "0", join(mnt, String(w))], { stdio: ["ignore", "pipe", "ignore"] });
+            let out = "";
+            c.stdout.on("data", (b: Buffer) => { out += b.toString(); });
+            c.on("close", () => { done(out); });
+          }));
+          let slab = -1, own = -1, pids = 0, dropAt = 0;
+          const w = await watched(() => kernelSampled(["clearseal-cage"], async () => {
+            const p = said(shipped, { op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS, paceUs: RUN_PACE_US, maxFiles: FILES });
+            await sleep(DROP_AT);
+            dropAt = Date.now();
+            asRoot(["/usr/sbin/sysctl", "-w", "vm.drop_caches=2"]);
+            await sleep(300);
+            slab = (meminfo("SReclaimable") + meminfo("SUnreclaim")) * 1024;
+            own = 0;
+            pids = instancePids("clearseal-cage").length;
+            for (const pid of instancePids("clearseal-cage")) {
+              try { own = Math.max(own, Number(/^slab (\d+)$/m.exec(readFileSync(`${cgroupOf(pid)}/memory.stat`, "utf8"))?.[1] ?? 0)); } catch { /* gone */ }
+            }
+            return p;
+          }));
+          const host = (await Promise.all(walkers)).flatMap(parse);
+          return { slab, own, pids, dropAt, least: w.value.availMin, host, out: lines(w.value.value), fired: w.fired };
+        };
+        const idle = await measure(0);
+        await sleep(1500);
+        const pin = await measure(PROCS);
+        const pinnedSlab = pin.slab - pin.own - (idle.slab - idle.own);
+        const procLines = pin.out.filter((l) => "mapped" in l);
+        const mapped = procLines.reduce((n, l) => n + (typeof l["mapped"] === "number" ? l["mapped"] : 0), 0);
+        const walkOf = (m: { out: Record<string, unknown>[] }): Record<string, unknown> => m.out.find((l) => "walked" in l) ?? {};
+        t.diagnostic(`paced inode pin: the loop ext4 holds ${String(WALKERS * PER_WALKER)} files; the ext4 file systems ${JSON.stringify(inodes.ext4)}, /usr's ${JSON.stringify(inodes.usr)}; CAGE-24's inode and dentry terms ${typeof term === "number" ? `${String(term)} B (${String(Math.ceil(term / 2 ** 20))} MiB)` : term}; the host's need with them: ${judgeHostMemory("MemTotal: 0 kB\n", readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), inodes.usr, inodes.ext4).join()}; the walkers ${JSON.stringify(pin.host)}; the idle run walked ${JSON.stringify(walkOf(idle))}, the pinning run ${JSON.stringify(walkOf(pin))} and mapped ${String(mapped)} in ${String(procLines.length)} processes; slab after the drop ${String(idle.slab)} B idle (its own ${String(idle.own)} B), ${String(pin.slab)} B pinning (its own ${String(pin.own)} B); held beyond the charge ${String(pinnedSlab)} B, ${mapped > 0 ? (pinnedSlab / mapped).toFixed(0) : "-"} B an inode mapped; MemAvailable least ${String(Math.min(idle.least, pin.least))} kB`);
+        assert.ok(Math.min(idle.least, pin.least) >= KEEP_KB, "the runner kept at least 2 GiB available throughout");
+        assert.deepEqual([idle.fired, pin.fired], [false, false], "the watchdog never fired");
+        assert.equal(typeof term, "number", `CAGE-24 counts the host's inodes with the loop mounted: ${String(term)}`);
+        // Not vacuous: read during the hold, each process mapped before the drop, a walker shared the run's CPU, and
+        // the run walked and mapped its share cold.
+        assert.ok(idle.slab > 0 && pin.slab > 0 && idle.pids > 0 && pin.pids > PROCS && pin.own > 0, `both measures were read during the hold (${String(idle.pids)} and ${String(pin.pids)} processes, the pinning run's own slab ${String(pin.own)} B)`);
+        assert.equal(procLines.length, PROCS, `every pinning process reported: ${JSON.stringify(pin.out).slice(0, 400)}`);
+        assert.ok(procLines.every((l) => typeof l["mapped_at"] === "number" && l["mapped_at"] < pin.dropAt), `every pinning process had mapped before the drop: ${JSON.stringify(procLines.map((l) => Number(l["mapped_at"]) - pin.dropAt))} ms from it`);
+        assert.ok(procLines.every((l) => l["error"] === "none"), "no mapping failed but for a file that cannot be mapped");
+        assert.deepEqual(procLines.map((l) => l["landlock"]).sort(), ["EPERM", ...Array<string>(PROCS - 1).fill("not tried")].sort(), "Landlock is refused through the shipped unit");
+        const walkers = pin.host.filter((l) => "walked" in l);
+        assert.equal(walkers.length, WALKERS, `every walker walked: ${JSON.stringify(pin.host)}`);
+        assert.ok(walkers.some((l) => l["cpu"] === walkOf(pin)["cpu"]), `a walker shared the run's CPU: ${JSON.stringify(walkOf(pin))}, ${JSON.stringify(walkers)}`);
+        assert.ok(mapped >= FILES / 2, `the run mapped at least ${String(FILES / 2)} inodes (${String(mapped)})`);
+        assert.ok(pinnedSlab >= mapped * 512, `the drop left at least 512 B an inode mapped more slab than idle (${String(pinnedSlab)} B)`);
+        // The bound: within CAGE-24's terms as the host counts them with the loop mounted. Over it, the term is short.
+        assert.ok(typeof term === "number" && pinnedSlab <= term, `held ${String(pinnedSlab)} B, within CAGE-24's inode and dentry terms (${String(term)} B)`);
+      } finally {
+        if (mounted) asRoot(["/usr/bin/umount", mnt]);
+        rmSync(base, { recursive: true, force: true });
+      }
     });
 
     void it("data a run queues unread in its Unix socket buffers, measured on the host", { skip: PREPARED }, async (t) => {

@@ -110,9 +110,9 @@ export type Request =
   | { op: "ordinary"; hostNs: Record<Namespace, string>; procs: number; holdMs: number }
   | { op: "mqueue"; hostNs: Record<Namespace, string>; holdMs: number }
   | { op: "counters"; hostNs: Record<Namespace, string> }
-  | { op: "slabfrag"; hostNs: Record<Namespace, string>; kind: "msg" | "dgram" | "files" | "all"; runMs: number; holdMs: number; spec: string[] }
+  | { op: "slabfrag"; hostNs: Record<Namespace, string>; kind: "msg" | "dgram" | "files" | "all" | "ordered"; runMs: number; holdMs: number; spec: string[] }
   | { op: "pin"; hostNs: Record<Namespace, string>; mb: number; procs: number; holdMs: number }
-  | { op: "mmapin"; hostNs: Record<Namespace, string>; procs: number; runMs: number; holdMs: number }
+  | { op: "mmapin"; hostNs: Record<Namespace, string>; procs: number; runMs: number; holdMs: number; paceUs?: number; maxFiles?: number }
   | { op: "ioctl"; hostNs: Record<Namespace, string>; cmds: string[] }
   | { op: "pair"; hostNs: Record<Namespace, string>; families: string[] };
 
@@ -488,15 +488,17 @@ async function main(): Promise<void> {
       : req.op === "aio" || req.op === "sigpending" || req.op === "mqueue" ? [req.op, String(req.holdMs)]
       : req.op === "counters" ? ["counters"]
       : req.op === "ordinary" ? ["ordinary", String(req.procs), String(req.holdMs)]
-      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(req.runMs), String(req.holdMs), ...req.spec.filter((x) => /^\d{1,5}(:\d{1,4})?$/.test(x))]
+      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(req.runMs), String(req.holdMs), ...req.spec.filter((x) => /^(\d{1,5}(:\d{1,4})?|f\d{1,4}|v\d{1,4}x\d{1,2})$/.test(x))]
       : req.op === "pin" ? ["pin", String(req.mb), String(req.procs), String(req.holdMs)]
-      : req.op === "mmapin" ? ["mmapin", String(req.procs), String(req.runMs), String(req.holdMs)]
+      : req.op === "mmapin" ? ["mmapin", String(req.procs), String(req.runMs), String(req.holdMs), ...(req.paceUs === undefined ? [] : [String(req.paceUs), String(req.maxFiles ?? 0), "/usr"])]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
       : req.op === "ofdlocks" ? ["ofdlocks", String(req.files), String(req.k), String(req.holdMs)]
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]
       : req.op === "stack" ? ["stack", String(req.n), String(req.procs), String(req.holdMs)]
       : ["filters", String(req.n), String(req.procs), String(req.holdMs), ...(req.absLen === undefined ? [] : [String(req.absLen)])];
-    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: 9000, maxBuffer: 1 << 20 });
+    // RuntimeMaxSec=10: the probe has 9 s, the slab fill 9.5 s (fix round R5: its ordered form fills for 8 s, then
+    // waits for its children); the frame is written inside the unit's limit either way.
+    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: req.op === "slabfrag" ? 9500 : 9000, maxBuffer: 1 << 20 });
     const report = { lines: x.stdout.trim().split("\n").slice(-80), status: x.status, signal: x.signal };
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
     return;

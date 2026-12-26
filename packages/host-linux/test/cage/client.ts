@@ -55,8 +55,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, readlinkSync, statfsSync, type Stats } from "node:fs";
-import { posix } from "node:path";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statfsSync, statSync, type Stats } from "node:fs";
 import { connect } from "node:net";
 import { userInfo } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -91,18 +90,25 @@ export const LAUNCHER_SOURCE = fileURLToPath(new URL("../../cage/launcher.c", im
  *  pending-signal limit must leave. */
 export const SIGNALS_PER_RUN = 28 * 64 + 2 * 64 + 64;
 export const SIGNAL_MARGIN = 2;
-/** Fix round R3, CAGE-24: the most kernel memory one run holds that is not charged to it, in bytes. A run that fills a
- *  slab cache and frees all but one object in each page is refunded the rest while the pages stay. The worst of the
- *  forms the launcher leaves, measured on CI's runner (the README's table), rounded up; the cage job asserts no run
- *  exceeds it. HOST_MARGIN is what the host keeps beside MaxConnections runs of MemoryMax and that. Both are the
- *  operator's to confirm. */
-export const UNCHARGED_PER_RUN = 768 * 2 ** 20;
+/** Fix rounds R3 and R5, CAGE-24: the most kernel memory one run was shown to hold that is not charged to it, in bytes,
+ *  with headroom. A run that fills a slab cache and frees all but one object in each page is refunded the rest while
+ *  the pages stay. A measured floor, not a ceiling: the worst order shown (fix round R5, the slab shape's ordered form)
+ *  and the figure measured elsewhere (1,096 MB in one run), rounded up; a later, better-ordered fill may pass it. The
+ *  cage job asserts no run of its forms exceeds it. HOST_MARGIN is what the host keeps beside MaxConnections runs of
+ *  MemoryMax and that. Both are the operator's to confirm. */
+export const UNCHARGED_PER_RUN = 1536 * 2 ** 20;
 export const HOST_MARGIN = 2 * 2 ** 30;
-/** Fix round R4, CAGE-24: what one inode and its dentry hold when a run keeps them by a mapping, in bytes. They were
- *  cached already and are charged elsewhere; the run pays only for the mapping. The same inode pins once, whatever
- *  runs map it, so CAGE-24 counts it once for the host, for every inode in use on the file system holding /usr (what a
- *  run can see), not per run. Measured on CI's runner (the README), rounded up; the cage job asserts it holds. */
+/** Fix rounds R4 and R5, CAGE-24: what one ext4 inode holds when a run keeps it by a mapping, in bytes (about 1.4 KB
+ *  measured, rounded up). The inode was cached already and is charged elsewhere; the run pays only for the mapping. Every
+ *  ext4 file system shares one inode cache, so a pinned inode can keep a page whose other inodes are another file
+ *  system's (fix round R5): CAGE-24 counts every inode in use on every mounted ext4 file system, once for the host. */
 export const INODE_PIN = 2048;
+/** Fix round R5, CAGE-24: what one pinned dentry may hold, in bytes: its whole page, when reclaim frees the dentries
+ *  beside it, which may be any file system's. Counted for each inode in use on the file system holding /usr, the most a
+ *  run can see and pin. */
+export const DENTRY_PIN = 4096;
+/** The file system types that share ext4's inode cache, by their mount table names (ext2 and ext3 are ext4's driver). */
+export const EXT4_TYPES: readonly string[] = ["ext4", "ext3", "ext2"];
 /** Fix round R4, CAGE-24: the host's net.core.wmem_max that UNCHARGED_PER_RUN was measured with. A run's socket
  *  buffers grow with it, and with them what it may hold uncharged. */
 export const WMEM_MAX_MEASURED = 4 * 2 ** 20;
@@ -531,8 +537,10 @@ function checkHost(): void {
   problems.push(...judgeLauncherSource(readOr(LAUNCHER_SOURCE_DIGEST), digest(LAUNCHER_SOURCE)));
   problems.push(...judgeOvercommit(readOr("/proc/sys/vm/overcommit_memory")));
   problems.push(...judgeSignalBudget(readOr("/proc/1/limits"), readFileSync(UNITS[0]?.shipped ?? "", "utf8")));
-  problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), usrInodes()));
-  problems.push(...judgeUsrLayout(readOr("/proc/self/mountinfo"), usrLinks()));
+  const mountinfo = readOr("/proc/self/mountinfo");
+  const inodes = hostInodes(mountinfo);
+  problems.push(...judgeHostMemory(readOr("/proc/meminfo"), readFileSync(UNITS[0]?.shipped ?? "", "utf8"), readFileSync(UNITS[1]?.shipped ?? "", "utf8"), inodes.usr, inodes.ext4));
+  problems.push(...judgeUsrLayout(mountinfo, usrPath(), Object.fromEntries(USR_LINKS.map((l) => [l, linkEnd(l)]))));
   problems.push(...judgeSocketBuffers(readOr("/proc/sys/net/core/wmem_max"), readOr("/proc/sys/net/core/wmem_default")));
   problems.push(...judgeHugePages(hugePageSizes()));
   problems.push(...judgeAccount(account("passwd", DYNAMIC_USER), account("group", DYNAMIC_USER)));
@@ -614,51 +622,121 @@ function usrInodes(): UsrInodes {
     return "unreadable";
   }
 }
-/** Each of USR_LINKS: its link's target, "absent", or "not a link". */
-function usrLinks(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const l of USR_LINKS) {
-    try {
-      out[l] = lstatSync(l).isSymbolicLink() ? readlinkSync(l) : "not a link";
-    } catch {
-      out[l] = "absent";
-    }
+/** A device as the mount table names it, major:minor, from a stat's st_dev (glibc's encoding). */
+export function devName(dev: bigint): string {
+  const major = ((dev >> 8n) & 0xfffn) | ((dev >> 32n) & 0xfffff000n);
+  const minor = (dev & 0xffn) | ((dev >> 12n) & 0xffffff00n);
+  return `${String(major)}:${String(minor)}`;
+}
+/** Each mount's device, point and type in a mount table's text (proc's mountinfo: the reading process's own mount
+ *  namespace, the node's here), or undefined if a line does not parse. */
+export function mountsOf(mountinfo: string): { dev: string; point: string; type: string }[] | undefined {
+  const unescape = (m: string): string => m.replace(/\\([0-7]{3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)));
+  const out: { dev: string; point: string; type: string }[] = [];
+  for (const line of mountinfo.split("\n").filter((l) => l.trim() !== "")) {
+    const f = line.split(" ");
+    const sep = f.indexOf("-");
+    const [dev, point, type] = [f[2], f[4], sep > 5 ? f[sep + 1] : undefined];
+    if (dev === undefined || !/^\d+:\d+$/.test(dev) || point === undefined || !point.startsWith("/") || type === undefined) return undefined;
+    out.push({ dev, point: unescape(point), type });
   }
-  return out;
+  return out.length > 0 ? out : undefined;
+}
+/** An ext4 file system's inode counts, by device, read through a mount point whose own st_dev is that device (a point
+ *  another mount covers would read the other's), or "unreadable". */
+export type Ext4Count = { dev: string; files: number; free: number } | { dev: string; unreadable: true };
+/** The host's inode counts CAGE-24 reads: /usr's file system's, and each mounted ext4 file system's. */
+export function hostInodes(mountinfo = readOr("/proc/self/mountinfo")): { usr: UsrInodes; ext4: Ext4Count[] } {
+  return { usr: usrInodes(), ext4: ext4Counts(mountinfo) };
+}
+function ext4Counts(mountinfo: string): Ext4Count[] {
+  const byDev = new Map<string, string[]>();
+  for (const m of mountsOf(mountinfo) ?? []) if (EXT4_TYPES.includes(m.type)) byDev.set(m.dev, [...(byDev.get(m.dev) ?? []), m.point]);
+  return [...byDev].map(([dev, points]): Ext4Count => {
+    for (const p of points) {
+      try {
+        if (devName(statSync(p, { bigint: true }).dev) !== dev) continue;
+        const s = statfsSync(p);
+        return { dev, files: s.files, free: s.ffree };
+      } catch { /* the next point */ }
+    }
+    return { dev, unreadable: true };
+  });
 }
 
-/** CAGE-24's inode term counts one file system (fix round R4): the host's mount table (its /proc/self/mountinfo,
- *  readOr's "absent" when it cannot be read) has no mount below /usr but under /usr/local, which the unit hides, and
- *  each of USR_LINKS is absent or a link into /usr, so a run sees no inode the term leaves out. */
-export function judgeUsrLayout(mountinfo: string, links: Record<string, string>): string[] {
-  const points = mountinfo.split("\n").filter((l) => l.trim() !== "").map((l) => l.split(" ")[4]);
-  if (points.length === 0 || points.some((m) => m === undefined || !m.startsWith("/"))) return ["the host's mount table could not be read"];
-  const unescape = (m: string): string => m.replace(/\\([0-7]{3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)));
-  const below = points.map((m) => unescape(m ?? "")).filter((m) => m.startsWith("/usr/") && m !== "/usr/local" && !m.startsWith("/usr/local/"));
+/** Where a path ends: "absent", "not a link", "unresolved", or its real path and device (fix round R5, R5-3: a link is
+ *  followed to its end, however many hops). */
+export type LinkEnd = "absent" | "not a link" | "unresolved" | { real: string; dev: string };
+export function linkEnd(path: string): LinkEnd {
+  let st: Stats;
+  try { st = lstatSync(path); } catch { return "absent"; }
+  if (!st.isSymbolicLink()) return "not a link";
+  try {
+    const real = realpathSync.native(path);
+    return { real, dev: devName(statSync(real, { bigint: true }).dev) };
+  } catch {
+    return "unresolved";
+  }
+}
+/** /usr itself: a directory (not a link), its real path and device, or "unreadable". */
+export type UsrPath = { dir: boolean; real: string; dev: string } | "unreadable";
+function usrPath(): UsrPath {
+  try {
+    const dir = lstatSync("/usr").isDirectory();
+    const real = realpathSync.native("/usr");
+    return { dir, real, dev: devName(statSync(real, { bigint: true }).dev) };
+  } catch {
+    return "unreadable";
+  }
+}
+
+/** CAGE-24's inode terms count what a run sees (fix rounds R4 and R5): in the node's own mount namespace (its
+ *  mountinfo, readOr's "absent" when it cannot be read; statfs reads the same), /usr is a directory, not a link, no file
+ *  system is mounted below it but under /usr/local, which the unit hides, and each of USR_LINKS is absent or ends,
+ *  however many links on, inside /usr on /usr's own device. */
+export function judgeUsrLayout(mountinfo: string, usr: UsrPath, links: Record<string, LinkEnd>): string[] {
+  const mounts = mountsOf(mountinfo);
+  if (mounts === undefined) return ["the host's mount table could not be read"];
+  if (usr === "unreadable" || !usr.dir) return ["/usr is not a directory (it is a link, or cannot be read): a run sees what CAGE-24's inode terms do not count"];
+  const below = mounts.map((m) => m.point).filter((m) => m.startsWith("/usr/") && m !== "/usr/local" && !m.startsWith("/usr/local/"));
   const problems = below.length === 0 ? [] : [`a file system is mounted below /usr (${below.slice(0, 3).join(", ")}): a run sees inodes CAGE-24's inode term does not count`];
   for (const l of USR_LINKS) {
     const t = links[l];
-    const into = t !== undefined && t !== "absent" && t !== "not a link" && posix.resolve("/", t).startsWith("/usr/");
-    if (t !== "absent" && !into) problems.push(`${l} is ${t === "not a link" ? "not a link" : `a link to ${String(t)}`}, not a link into /usr: a run sees inodes CAGE-24's inode term does not count`);
+    if (t === "absent") continue;
+    const into = typeof t === "object" && t.real.startsWith(`${usr.real}/`) && t.dev === usr.dev;
+    if (!into) problems.push(`${l} is ${t === undefined || t === "unresolved" ? "a link that does not resolve" : t === "not a link" ? "not a link" : `a link to ${t.real} on ${t.dev}`}, not a link into /usr on its device: a run sees inodes CAGE-24's inode term does not count`);
   }
   return problems;
 }
 
 /** CAGE-24: the host's MemTotal (its /proc/meminfo, readOr's "absent" when it cannot be read) is at least the shipped
- *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN, the inodes in use on the file
- *  system holding /usr at INODE_PIN each, once (fix round R4), and HOST_MARGIN beside them. A file system that reports
- *  no inode count (as btrfs does), none in use, or a type INODE_PIN was not measured on is refused, as is a unit with
- *  no MaxConnections or MemoryMax line, or two. */
-export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string, usr: UsrInodes): string[] {
+ *  socket's MaxConnections runs, each the service's MemoryMax plus UNCHARGED_PER_RUN; the inodes in use on every mounted
+ *  ext4 file system at INODE_PIN each and those on the file system holding /usr at DENTRY_PIN each, once for the host
+ *  (fix rounds R4 and R5); and HOST_MARGIN beside them. /usr's file system reporting no inode count (as btrfs does), none
+ *  in use, or a type INODE_PIN was not measured on is refused, as is an ext4 file system whose count cannot be read,
+ *  and a unit with no MaxConnections or MemoryMax line, or two. */
+export function judgeHostMemory(meminfo: string, socketUnit: string, serviceUnit: string, usr: UsrInodes, ext4: readonly Ext4Count[]): string[] {
   const units: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30 };
   const runs = maxConnections(socketUnit);
   const max = onlySetting(serviceUnit, "MemoryMax", /^(\d+)([KMG])$/);
   const total = Number(/^MemTotal:\s+(\d+) kB$/m.exec(meminfo)?.[1] ?? Number.NaN) * 1024;
   if (!Number.isInteger(runs) || max === undefined || !Number.isFinite(total)) return ["the host's MemTotal, or the units' one MaxConnections (at least 1) or MemoryMax line, could not be read"];
-  const pinned = usr !== "unreadable" && INODE_PIN_TYPES.includes(usr.type) && Number.isSafeInteger(usr.files) && Number.isSafeInteger(usr.free) && usr.free >= 0 && usr.free < usr.files ? (usr.files - usr.free) * INODE_PIN : Number.NaN;
-  if (!Number.isFinite(pinned)) return [`the inode count of the file system holding /usr could not be read (statfs failed, it reports none in use or none at all, as btrfs does, or its type${usr === "unreadable" ? "" : ` 0x${usr.type.toString(16)}`} is not one INODE_PIN was measured on)`];
+  const pinned = pinTerm(usr, ext4);
+  if (typeof pinned === "string") return [pinned];
   const need = runs * (Number(max[1]) * (units[max[2] ?? "M"] ?? 2 ** 20) + UNCHARGED_PER_RUN) + pinned + HOST_MARGIN;
-  return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(Math.ceil(need / 2 ** 20))} MiB that ${String(runs)} runs at once may hold, charged and not, with the inodes they may pin (${String(Math.ceil(pinned / 2 ** 20))} MiB) and ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
+  return total >= need ? [] : [`the host's memory (MemTotal ${String(Math.floor(total / 2 ** 20))} MiB) is under the ${String(Math.ceil(need / 2 ** 20))} MiB that ${String(runs)} runs at once may hold, charged and not, with the inodes and dentries they may pin (${String(Math.ceil(pinned / 2 ** 20))} MiB) and ${String(HOST_MARGIN / 2 ** 30)} GiB beside them`];
+}
+
+/** CAGE-24's inode and dentry terms, in bytes, once for the host (fix rounds R4 and R5): the inodes in use on every
+ *  mounted ext4 file system at INODE_PIN each, and those on the file system holding /usr at DENTRY_PIN each; or why
+ *  they cannot be counted. */
+export function pinTerm(usr: UsrInodes, ext4: readonly Ext4Count[]): number | string {
+  const inUse = (c: { files: number; free: number }): number => (Number.isSafeInteger(c.files) && Number.isSafeInteger(c.free) && c.free >= 0 && c.free < c.files ? c.files - c.free : Number.NaN);
+  const usrInUse = usr !== "unreadable" && INODE_PIN_TYPES.includes(usr.type) ? inUse(usr) : Number.NaN;
+  if (!Number.isFinite(usrInUse)) return `the inode count of the file system holding /usr could not be read (statfs failed, it reports none in use or none at all, as btrfs does, or its type${usr === "unreadable" ? "" : ` 0x${usr.type.toString(16)}`} is not one INODE_PIN was measured on)`;
+  const bad = ext4.length === 0 ? "none found" : ext4.filter((c) => "unreadable" in c || !Number.isFinite(inUse(c))).map((c) => c.dev).join(", ");
+  if (bad !== "") return `the inode counts of the host's ext4 file systems could not be read (${bad}): every one shares the inode cache a run's pinned inodes keep pages of`;
+  return ext4.reduce((n, c) => n + ("unreadable" in c ? Number.NaN : inUse(c)), 0) * INODE_PIN + usrInUse * DENTRY_PIN;
 }
 
 /** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max, and wmem_default, which a new socket starts
@@ -694,8 +772,8 @@ export interface FillMeasurement {
   kind: FillKind;
   /** Runs at once. */
   count: number;
-  /** Every line the runs printed, parsed. */
-  out: readonly Record<string, unknown>[];
+  /** The lines each run printed, parsed: one list a run (fix round R5, R5-4: each run is judged on its own). */
+  runs: readonly (readonly Record<string, unknown>[])[];
   /** The greatest uncharged figure of the measurement, in bytes. */
   worst: number;
   /** Samples counted while its runs were there. */
@@ -711,15 +789,20 @@ export function judgeFill(m: FillMeasurement): string[] {
   if (m.fired) missed.push(`${m.name}: the watchdog killed the runs at the host's floor`);
   if (!Number.isInteger(m.counted) || m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
   if (m.bound === undefined) return missed;
-  if (m.kind === "msg") {
-    const sends = m.out.filter((l) => l["kind"] === "msg");
-    if (sends.length !== m.count || sends.some((l) => l["sent"] !== 0 || l["stopped"] !== "EPERM")) missed.push(`${m.name}: not refused with EPERM: ${JSON.stringify(m.out).slice(0, 300)}`);
-    return missed;
-  }
-  const frames = m.out.filter((l) => l["slabfrag"] === m.kind).length;
-  if (frames !== m.count) missed.push(`${m.name}: ${String(frames)} of ${String(m.count)} runs finished with a frame`);
-  const phases = m.out.filter((l) => "kept" in l);
-  if (phases.length < m.count || phases.some((l) => typeof l["kept"] !== "number" || l["kept"] <= 0)) missed.push(`${m.name}: a phase kept nothing, or a run reached none: ${JSON.stringify(phases).slice(0, 300)}`);
+  if (m.runs.length !== m.count) missed.push(`${m.name}: ${String(m.runs.length)} of ${String(m.count)} runs answered`);
+  m.runs.forEach((out, r) => {
+    const run = `${m.name}, run ${String(r + 1)}`;
+    if (m.kind === "msg") {
+      const sends = out.filter((l) => l["kind"] === "msg");
+      if (sends.length !== 1 || sends.some((l) => l["sent"] !== 0 || l["stopped"] !== "EPERM")) missed.push(`${run}: not refused with EPERM: ${JSON.stringify(out).slice(0, 300)}`);
+      return;
+    }
+    const frames = out.filter((l) => l["slabfrag"] === m.kind).length;
+    if (frames !== 1) missed.push(`${run}: ${String(frames)} frames, not one`);
+    const phases = out.filter((l) => "kept" in l);
+    if (phases.length === 0 || phases.some((l) => typeof l["kept"] !== "number" || l["kept"] <= 0)) missed.push(`${run}: a phase kept nothing, or it reached none: ${JSON.stringify(phases).slice(0, 300)}`);
+  });
+  if (m.kind === "msg") return missed;
   if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);
   if (m.worst > m.count * m.bound) missed.push(`${m.name}: ${String(m.worst)} B uncharged, over ${String(m.count)} × ${String(m.bound)} B`);
   return missed;
