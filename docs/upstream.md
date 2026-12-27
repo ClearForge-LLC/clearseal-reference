@@ -43,7 +43,9 @@ resolved entry gets its resolution appended.
 6. **Commit identity on rebase.** A machine's global git identity was applied silently during a
    rebase and reached a public branch. Fixed here with a repo-local role identity and a pre-push
    history scan; both guards belong in the build SoP for any public repository a builder session
-   touches. *Evidence:* `-0001` FEEDBACK incident entry. *Status:* recorded for the SoP.
+   touches. Every commit on this repository is made under a ClearForge app identity, never a personal one (the
+   gate, 2026-12-27); which app opened a pull request, and so authored its squash, may vary. *Evidence:* `-0001`
+   FEEDBACK incident entry. *Status:* recorded for the SoP.
 
 ## To protocol and tooling projects
 
