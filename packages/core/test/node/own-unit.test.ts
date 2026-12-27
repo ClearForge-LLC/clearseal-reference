@@ -150,7 +150,9 @@ void describe("SYS-23 (CSR-WO-3000 R1-1): no pinned svc: unit is one the node ru
       // A loop of links ends.
       symlinkSync(join(at, "loop-b"), join(at, "loop-a"));
       symlinkSync(join(at, "loop-a"), join(at, "loop-b"));
-      assert.equal(coversJournal(join(at, "elsewhere"), [join(at, "loop-a")]), false);
+      let looped: boolean | undefined;
+      assert.doesNotThrow(() => (looped = coversJournal(join(at, "elsewhere"), [join(at, "loop-a")])), "a loop of links is followed to 40, never without end");
+      assert.equal(looped, false);
     } finally {
       rmSync(at, { recursive: true, force: true });
     }
