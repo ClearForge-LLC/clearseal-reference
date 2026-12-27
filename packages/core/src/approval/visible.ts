@@ -8,6 +8,8 @@
 // LOOK_ALIKES). Digits count as Latin in a word's script tally (R4), and Han counts with kana, Hangul and
 // Bopomofo as UTS #39's augmented script sets do (D2).
 
+import { UNSEEN_CLASS } from "../capability/unseen.ts";
+
 /**
  * The classes escaped wherever they stand:
  * - controls (C0, DEL, C1: `Cc`);
@@ -24,7 +26,8 @@
  *   U+2572: CSR-WO-2013 adversarial 8).
  * Escaping too much only makes a view longer. Escaping too little can hide or reorder what an approver reads.
  */
-const INVISIBLE = /[[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\p{Zs}\u2800\uFFFC\p{Co}\p{Cn}\uFF3C\uFE68\u2216\u29F5\u29F9\u2572]--[\x20]]/v;
+// CSR-WO-3006 I4: the shared definition (capability/unseen.ts) and what this view adds to it.
+const INVISIBLE = new RegExp(String.raw`[[\\${UNSEEN_CLASS}\p{Cc}\p{Cf}\p{Cs}\p{Zs}\u2800\uFFFC\p{Co}\p{Cn}\uFF3C\uFE68\u2216\u29F5\u29F9\u2572]--[\x20]]`, "v");
 
 /** A word: letters, marks and digits, with any code point this helper escapes between them, so that
  *  neither a combining mark nor an invisible, blank or unassigned code point splits one word into two

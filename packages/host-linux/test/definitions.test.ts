@@ -13,9 +13,11 @@ import { buildManifest } from "../../core/src/pinning/manifest.ts";
 import { PinGate } from "../../core/src/pinning/gate.ts";
 import { builtEdition, editionSettings, readEditionConfig } from "../../core/src/node/start.ts";
 import type { PinnableTool } from "../../core/src/pinning/manifest.ts";
+import { UNSEEN } from "../../core/src/capability/unseen.ts";
 import { DEFAULT_LIMITS } from "../../core/src/transport/config.ts";
 import { compileSchema } from "../../core/src/transport/schema.ts";
 import { pinForTest } from "../../core/test/fixtures/pin.ts";
+import { rootOf } from "../src/config.ts";
 import { configSchema, definitions } from "../src/index.ts";
 import { toolNamed } from "./helpers.ts";
 
@@ -164,6 +166,24 @@ void describe("CSR-WO-3000 §1: the settings, refused at start when malformed", 
   void it("R2 Info I1: a root with a default-ignorable code point, a blank braille cell or a space other than U+0020 refuses start, by its code point", () => {
     const cases: [string, string][] = [["/srv/a\u00A0b", "U+00A0"], ["/srv/a\u3000b", "U+3000"], ["/srv/a\u2800b", "U+2800"], ["/srv/a\u115Fb", "U+115F"], ["/srv/a\u3164b", "U+3164"], ["/srv/a\uFE0Fb", "U+FE0F"], ["/srv/a\u034Fb", "U+034F"]];
     for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format, separator or invisible character`), point);
+  });
+
+  void it("CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see", () => {
+    let held = 0;
+    const missed: string[] = [];
+    for (let cp = 0; cp <= 0x10ffff; cp++) {
+      const ch = String.fromCodePoint(cp);
+      if (!UNSEEN.test(ch)) continue;
+      held += 1;
+      try {
+        rootOf(`/srv/a${ch}b`);
+        missed.push(`U+${cp.toString(16).toUpperCase()}`);
+      } catch {
+        // Refused, as it should be.
+      }
+    }
+    assert.ok(held > 4000, `${String(held)} code points in the definition`);
+    assert.deepEqual(missed.slice(0, 5), []);
   });
 
   void it("a variable outside its schema refuses start: a blank or a separator in a unit list, a relative root, a control character in the root, an unknown variable", () => {

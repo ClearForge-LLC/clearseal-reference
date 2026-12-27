@@ -66,6 +66,8 @@ const KERNEL_ROOT = /^\/(?:proc|sys|dev)(?:\/|$)/;
 /** Characters a person reading the root would not see as written: control (C0, DEL, C1), format (bidirectional
  *  controls among them) and the line and paragraph separators. The schema's pattern refuses C0 and DEL. */
 // R2 Info I1: also the default-ignorable code points, U+2800 (a blank braille cell), and every space but U+0020.
+// CSR-WO-3006 I4: an edition imports only types from the core (N1), so this is the edition's own pattern; a test holds
+// it to the core's shared definition (UNSEEN_CLASS), every code point of which it refuses.
 const UNSEEN = /(?! )[\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\u{2800}]/u;
 
 /** The fenced root: refused in a kernel file system by its spelling here, and by its real path in the core's cage
