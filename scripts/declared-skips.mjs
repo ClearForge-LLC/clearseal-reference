@@ -144,6 +144,12 @@ export const DECLARED_SKIPS = Object.freeze({
       "red-proof (CSR-WO-3006 R1): a replace whose temporary file's open wins CNT-20's window, its directory ext4 at the check and mqueue after the open, is refused and leaves no temporary file",
     ),
   ),
+  "packages/core/test/boundary/author-check.test.ts": groups(
+    group(
+      onWindows,
+      "the step passes each of the project's apps and the label on any author, and fails a look-alike, a user with an app's login, and an author it does not know",
+    ),
+  ),
   "packages/core/test/node/own-unit.test.ts": groups(
     group(
       offLinux,
