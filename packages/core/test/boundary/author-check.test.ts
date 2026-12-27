@@ -45,9 +45,51 @@ export function runBlocks(yaml: string): string[] {
   return out;
 }
 
+/** Every line of the workflow outside its step's script, comments and blank lines left out, exactly: so any key a
+ *  reader would have to judge (an action in any spelling, a condition that skips the job or the step, an error let
+ *  through, a container, a service, a second job or step, a shell or runner changed, another trigger, a permission, a
+ *  secret, an expression over untrusted text) is a visible change to this test. */
+const STRUCTURE = [
+  "name: author",
+  "on:",
+  "  pull_request_target:",
+  "    types: [opened, reopened, synchronize, edited, labeled, unlabeled]",
+  "    branches: [main]",
+  "permissions: {}",
+  "jobs:",
+  "  author:",
+  "    name: pull-request author",
+  "    runs-on: ubuntu-latest",
+  "    permissions: {}",
+  "    timeout-minutes: 5",
+  "    steps:",
+  "      - name: the author is one of the project's apps, or the gate has read the pull request",
+  "        shell: bash",
+  "        env:",
+  "          AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}",
+  "          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}",
+  "          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}",
+  "        run: |",
+];
+
+/** The workflow's lines outside its step's script, comments and blank lines left out. */
+function structureOf(yaml: string): string[] {
+  const out: string[] = [];
+  let inRun = false;
+  for (const line of yaml.split("\n")) {
+    if (inRun && (line.trim() === "" || line.search(/\S/) > 8)) continue;
+    inRun = line === "        run: |";
+    if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+    out.push(line.replace(/\s+$/, ""));
+  }
+  return out;
+}
+
 /** What the workflow's shape gets wrong, against the gate's spec; none when it holds. */
 export function shapeProblems(yaml: string): string[] {
   const problems: string[] = [];
+  const structure = structureOf(yaml);
+  if (structure.join("\n") !== STRUCTURE.join("\n")) problems.push(`the workflow's lines outside its script are not exactly the pinned ones: ${JSON.stringify(structure.filter((l) => !STRUCTURE.includes(l)).concat(STRUCTURE.filter((l) => !structure.includes(l)).map((l) => `missing: ${l}`))).slice(0, 400)}`);
   const has = (re: RegExp, what: string): void => {
     if (!re.test(yaml)) problems.push(`${what} is not as the gate specified`);
   };
@@ -55,8 +97,8 @@ export function shapeProblems(yaml: string): string[] {
   has(/^permissions: \{\}$/m, "the workflow's permissions");
   has(/^jobs:\n {2}author:\n {4}name: pull-request author\n {4}runs-on: ubuntu-latest\n {4}permissions: \{\}\n/m, "the job's name and permissions");
   if ((yaml.match(/^\s*permissions:/gm) ?? []).length !== 2) problems.push("permissions are granted somewhere other than the workflow's and the job's empty sets");
-  if (/^\s*(?:-\s+)?uses:/m.test(yaml)) problems.push("an action is used");
-  if (/secrets\./.test(yaml)) problems.push("a secret is named");
+  if (/\buses\b/.test(yaml.replace(/^\s*#.*$/gm, ""))) problems.push("an action is used");
+  if (/\bsecrets\b/i.test(yaml.replace(/^\s*#.*$/gm, ""))) problems.push("a secret is named");
   const runs = runBlocks(yaml);
   if (runs.length !== 1) problems.push(`${String(runs.length)} run steps, not one`);
   if (runs.some((r) => r.includes("${{"))) problems.push("an expression is written inside the step's script: its inputs come through env only");
@@ -99,6 +141,16 @@ void describe("CSR-WO-3006 group C: the pull-request author check", () => {
       [' "dependabot[bot]")', ' "dependabot[bot]" "renovate[bot]")', "the apps are not exactly"],
       ["label='outside-author-reviewed'", "label='reviewed'", "the label is not"],
       ["types: [opened, reopened, synchronize, edited, labeled, unlabeled]", "types: [opened]", "the trigger"],
+      // Spellings a line-by-line reader misses, each a change to the pinned lines.
+      ["    steps:\n", "    steps:\n      - {uses: actions/checkout@v4}\n", "an action is used"],
+      ["          AUTHOR_TYPE:", "          TOKEN: ${{ SECRETS['X'] }}\n          AUTHOR_TYPE:", "a secret is named"],
+      ["    timeout-minutes: 5\n", "    timeout-minutes: 5\n    if: false\n", "the workflow's lines outside its script"],
+      ["    timeout-minutes: 5\n", "    timeout-minutes: 5\n    continue-on-error: true\n", "the workflow's lines outside its script"],
+      ["        shell: bash\n", "        shell: bash {0}\n", "the workflow's lines outside its script"],
+      ["        shell: bash\n", "        shell: bash\n        continue-on-error: true\n", "the workflow's lines outside its script"],
+      ["          LABELS:", "          TITLE: ${{ github.event.pull_request.title }}\n          LABELS:", "the workflow's lines outside its script"],
+      ["    steps:\n", "    steps:\n      - {run: 'echo ${{ github.head_ref }}'}\n", "the workflow's lines outside its script"],
+      ["    runs-on: ubuntu-latest\n", "    runs-on: self-hosted\n", "the workflow's lines outside its script"],
     ];
     for (const [from, to, why] of cases) {
       assert.ok(yaml.includes(from), from);
@@ -111,7 +163,7 @@ void describe("CSR-WO-3006 group C: the pull-request author check", () => {
     const script = runBlocks(yaml)[0] ?? "";
     const none = "[]";
     for (const app of APPS) assert.equal(verdict(script, app, "Bot", none).status, 0, app);
-    for (const like of ["clearforgekey", "ClearForgeKey[bot]", "clearforgekey[bot]x", "clearforgekey[bot] ", "dependabot[bot][bot]", "clearforge-builders"]) assert.equal(verdict(script, like, "Bot", none).status, 1, like);
+    for (const like of ["clearforgekey", "ClearForgeKey[bot]", "clearforgekey[bot]x", "clearforgekey[bot] ", "dependabot[bot][bot]", "clearforge-builders", "clearforgekeyb", "dependabott"]) assert.equal(verdict(script, like, "Bot", none).status, 1, like);
     for (const app of APPS) assert.equal(verdict(script, app, "User", none).status, 1, `${app} as a User`);
     const failed = verdict(script, "someone", "User", none);
     assert.equal(failed.status, 1);
@@ -119,6 +171,6 @@ void describe("CSR-WO-3006 group C: the pull-request author check", () => {
     // The label, as toJSON writes the names (an indented array) and compact, passes any author.
     for (const labels of [`[\n  "bug",\n  "${LABEL}"\n]`, `["${LABEL}"]`, `[\n  "${LABEL}"\n]`]) assert.equal(verdict(script, "someone", "User", labels).status, 0, labels);
     // A name that only holds the label's text is not the label: a quote inside a name is escaped in the JSON.
-    for (const labels of [`["x\\",\\"${LABEL}\\"]"]`, `["${LABEL}x"]`, `["x${LABEL}"]`, `["${LABEL.toUpperCase()}"]`, "", "null"]) assert.equal(verdict(script, "someone", "User", labels).status, 1, labels);
+    for (const labels of [`["x\\",\\"${LABEL}\\"]"]`, `["a\\"${LABEL}"]`, `[\n  "a\\"${LABEL}"\n]`, `["${LABEL}x"]`, `["x${LABEL}"]`, `["${LABEL.toUpperCase()}"]`, "", "null"]) assert.equal(verdict(script, "someone", "User", labels).status, 1, labels);
   });
 });
