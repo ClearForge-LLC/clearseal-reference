@@ -2,8 +2,10 @@
 
 > **Status: merged `9881a28` (PR #180, 2026-12-27).** Its external red team found nothing above Low; fix round R1
 > fixed the six Lows with red-proofs and corrected the text its Infos name (FEEDBACK §6). Group C's pull-request job is
-> built on the gate's option (b). Open as the gate's steps: requiring that job on `main` by its workflow file, and its
-> first run, which is the next pull request after the merge. Earlier status, kept for the record: written 2026-12-27,
+> built on the gate's option (b). Open as the gate's steps: requiring the job `pull-request author` on `main`, its
+> source pinned to the GitHub Actions app, with workflow runs from outside contributors held for approval, the gate
+> approving an outside run only after reading the pull request; and the job's first run, which is the next pull
+> request after the merge. Earlier status, kept for the record: written 2026-12-27,
 > not fired. The backlog the external re-tests of `-3000` and `-3005a` left as Lows
 > and Infos, grouped by subsystem, plus one fragile CI figure and the trigger that brings the rest of `-3005` back.
 > Security-relevant (the core's cage changes): the architect reviews it, a change review and an adversarial subagent
