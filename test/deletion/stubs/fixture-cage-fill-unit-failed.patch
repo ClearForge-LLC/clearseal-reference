@@ -1,0 +1,11 @@
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -934,7 +934,7 @@
+   // CSR-WO-3006 R1: a unit the service manager ended in failure (the OOM killer, a signal) ended a run before its own
+   // end: the measurement fails, naming it.
+   const failed = [...new Set((m.ends ?? []).flatMap((e) => e.failed ?? []))];
+-  if (failed.length > 0) missed.push(`${m.name}: the service manager ended ${failed.map((x) => `a unit with '${x}'${UNIT_RESULTS[x] === undefined ? "" : ` (${UNIT_RESULTS[x]})`}`).join(", ")}`);
++  if (failed.length > 0 && m.count < 0) missed.push(`${m.name}: the service manager ended ${failed.map((x) => `a unit with '${x}'${UNIT_RESULTS[x] === undefined ? "" : ` (${UNIT_RESULTS[x]})`}`).join(", ")}`);
+   if (m.kind === "msg") return missed;
+   if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);
+   if (m.worst > m.count * m.bound) missed.push(`${m.name}: ${String(m.worst)} B uncharged, over ${String(m.count)} × ${String(m.bound)} B`);

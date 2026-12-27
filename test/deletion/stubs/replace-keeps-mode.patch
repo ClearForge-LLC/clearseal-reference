@@ -1,7 +1,7 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1450,7 +1450,6 @@
-     const { handle } = await this.#openChecked(temp, "wx");
+@@ -1532,7 +1532,6 @@
+     }
      let renamed = false;
      try {
 -      if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);

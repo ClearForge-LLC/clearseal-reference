@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -355,7 +355,7 @@
+   }
+   if (starts("Failed to connect to bus: ") || starts("Failed to connect to system scope bus via local transport: ")) return "unreached";
+   if (starts(`Job for ${unit} `) || starts(`A dependency job for ${unit} `) || said === 'Job failed. See "journalctl -xe" for details.') return "exit";
+-  return "unconfirmed";
++  return "exit";
+ }
+ 
+ /** The lines of `text`, split at "\n" by index, empty lines dropped (SYS-13: no String.prototype.split). */

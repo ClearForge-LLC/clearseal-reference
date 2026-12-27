@@ -1,0 +1,10 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -620,7 +620,6 @@
+  *  may make later, would start. A chain of links is followed to 40, the kernel's own limit. */
+ function namesOf(path: string, hops = 0): string[] {
+   const out = [path, resolveReal(path)];
+-  if (hops >= 40) return out;
+   // The spelling and the real path name one link when only its directory's spelling differs: followed once.
+   const targets = new Set<string>();
+   for (const at of new Set(out)) {

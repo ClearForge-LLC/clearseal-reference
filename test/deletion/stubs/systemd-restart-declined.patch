@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -705,7 +705,7 @@
-             // failed; the exit code tells neither apart (1 for both, measured on systemd 259). A decline is its own
-             // reason.
-             const prefix = `Failed to restart ${unit}: `;
--            const declined = issuing && sliceOwn(said, 0, prefix.length) === prefix;
-+            const declined = issuing && sliceOwn(said, 0, prefix.length) === prefix && said.length < 0;
-             settle(new ServiceRefusal(op, unit, declined ? "declined" : "exit", `${name} exited ${StringOwn(code)}: ${said}`, issuing, { code: code ?? -1, said }), "");
-           }
-           else settle(undefined, text + applyOwn(decode, out, []));
+@@ -350,7 +350,7 @@
+   if (starts(prefix)) {
+     const why = sliceOwn(said, prefix.length);
+     const refused = REFUSED_BY_SYSTEMD(unit);
+-    for (let i = 0; i < refused.length; i++) if (why === refused[i]) return "declined";
++    for (let i = 0; i < refused.length; i++) if (why === refused[i]) return "exit";
+     return "unconfirmed";
+   }
+   if (starts("Failed to connect to bus: ") || starts("Failed to connect to system scope bus via local transport: ")) return "unreached";

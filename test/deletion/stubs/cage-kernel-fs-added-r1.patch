@@ -1,0 +1,12 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -598,9 +598,6 @@
+   // include/uapi/linux/magic.h). dlmfs, ocfs2's (DLMFS_MAGIC, fs/ocfs2/dlmfs/userdlm.h), and ipathfs, the qib driver's
+   // (QIBFS_MAGIC, drivers/infiniband/hw/qib/qib_fs.c, in the kernel's source to 6.16 at least): from their sources,
+   // not measured.
+-  0x50494446, // pidfs
+-  0x76a9f425, // dlmfs
+-  0x00726a77, // ipathfs
+ ]);
+ 
+ /** Linux's O_PATH (`include/uapi/asm-generic/fcntl.h`), which Node does not name: a descriptor that holds a directory

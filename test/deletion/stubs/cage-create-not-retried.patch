@@ -1,8 +1,8 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1283,7 +1283,7 @@
+@@ -1291,7 +1291,7 @@
        if (tries++ > 0) this.#admit(path, mode, true);
-       return this.#openHeld(path, mode, normalized, flags);
+       return this.#openHeld(path, mode, normalized, flags, opened);
      };
 -    const { handle, held } = ((flags ?? 0) & constants.O_CREAT) !== 0 ? await attempt() : await this.#onceMore(attempt, "open", { kind: "fs", sink: path, mode, allowed: true, retried: true });
 +    const { handle, held } = false ? await attempt() : await this.#onceMore(attempt, "open", { kind: "fs", sink: path, mode, allowed: true, retried: true });

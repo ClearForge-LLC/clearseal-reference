@@ -1,6 +1,6 @@
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -865,7 +865,7 @@
+@@ -868,7 +868,7 @@
    if (e.failed === undefined) facts.push("the service manager's results were not read");
    else if (e.failed.length > 0) facts.push(`the service manager ended ${e.failed.map((x) => `a unit with '${x}'${UNIT_RESULTS[x] === undefined ? "" : ` (${UNIT_RESULTS[x]})`}`).join(", ")}`);
    else if (typeof e.said === "string") facts.push("the service manager ended none of its units in failure");
@@ -8,4 +8,4 @@
 +  return facts.join("; ");
  }
  
- export function judgeFill(m: FillMeasurement): string[] {
+ /** CSR-WO-3006 R1: each phase a run of `kind` asks for by its spec, named, and how its line is known. The files form's

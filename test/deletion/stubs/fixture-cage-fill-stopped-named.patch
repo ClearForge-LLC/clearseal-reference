@@ -1,0 +1,11 @@
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -922,7 +922,7 @@
+     const frame = out.find((l) => l["slabfrag"] === m.kind);
+     if (frame === undefined) return;
+     const stopped = String(frame["stopped"]);
+-    if (STOPPED_AS[stopped] !== undefined) {
++    if (STOPPED_AS[stopped] !== undefined && m.count < 0) {
+       missed.push(`${run}: it stopped as ${stopped}: ${STOPPED_AS[stopped]}`);
+       return;
+     }

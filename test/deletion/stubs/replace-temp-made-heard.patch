@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1341,7 +1341,6 @@
+     try {
+       before = process.platform === "linux" ? beforeOpen(normalized ?? path) : undefined;
+       handle = await this.#effects.open(normalized ?? path, (flags ?? constants.O_RDONLY) & ~constants.O_TRUNC);
+-      madeOpen?.();
+     } catch (err) {
+       // A link swapped into the leaf after the check: the kernel refused it under O_NOFOLLOW (ELOOP,
+       // or EMLINK on the BSDs). With O_CREAT|O_EXCL the kernel answers EEXIST for a link instead,

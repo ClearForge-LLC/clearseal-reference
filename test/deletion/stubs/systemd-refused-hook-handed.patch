@@ -1,8 +1,8 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -424,7 +424,7 @@
-             const exit = started && (reason === "exit" || reason === "declined") && err instanceof ServiceRefusal ? err.exitCode : undefined;
-             onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : "issued", reason, ...(exit === undefined ? {} : { exit }) });
+@@ -458,7 +458,7 @@
+             const exit = started && err instanceof ServiceRefusal ? err.exitCode : undefined;
+             onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : reason === "unreached" ? "unreached" : "issued", reason, ...(exit === undefined ? {} : { exit }) });
            } catch (hookErr) {
 -            reject(handedError(hookErr));
 +            reject(errorOf(hookErr));

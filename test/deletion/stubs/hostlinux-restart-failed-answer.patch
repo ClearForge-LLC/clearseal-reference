@@ -1,8 +1,8 @@
 --- a/packages/host-linux/src/services.ts
 +++ b/packages/host-linux/src/services.ts
-@@ -176,7 +176,7 @@
-           restart = "declined";
-           how = `systemd declined the restart and queued no job: ${String(ran.said)}`;
+@@ -183,7 +183,7 @@
+         } else if (ran.reason === "unconfirmed") {
+           return answer({ unit, restart: "issued", status: "unknown", note: `systemctl restart exited ${String(ran.exitCode)}, and its words do not say whether systemd queued the job (${String(ran.said)}); systemd may still be restarting the unit${reads}` });
          } else if (ran.reason === "exit") {
 -          restart = "failed";
 +          restart = ran.reason === "exit" ? "done" : "failed";

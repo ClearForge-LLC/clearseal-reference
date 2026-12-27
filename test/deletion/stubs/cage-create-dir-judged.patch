@@ -1,7 +1,7 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1326,7 +1326,7 @@
-   async #openHeld(path: string, mode: string, normalized: string | undefined, flags: number | undefined): Promise<{ handle: FileHandle; held: Held }> {
+@@ -1335,7 +1335,7 @@
+   async #openHeld(path: string, mode: string, normalized: string | undefined, flags: number | undefined, madeOpen?: () => void): Promise<{ handle: FileHandle; held: Held }> {
      // CNT-20 (CSR-WO-3006 L3): an open that may create judges the directory it would create in first, so nothing is
      // made on a kernel file system that CNT-18 would refuse only after the open.
 -    if (process.platform === "linux" && ((flags ?? 0) & constants.O_CREAT) !== 0 && !this.#mayCreateAt(normalized ?? path)) this.#record({ kind: "fs", sink: path, mode, allowed: false });

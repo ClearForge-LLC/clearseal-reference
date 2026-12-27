@@ -22541,9 +22541,318 @@
       ],
       "mustFail": [
         "the definition holds one case of each class, and no letter, digit or ordinary space",
+        "red-proof (CSR-WO-3006 R1): the definition matches exactly the measured list: every White_Space character but U+0020, the default-ignorables, the fillers and the blank glyphs",
         "every bidirectional control is in the definition, by Unicode's own property, though it names none of them",
         "red-proof: the approver's view escapes each class",
         "red-proof: a recoverability basis with each class is not one line",
+        "CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see"
+      ]
+    },
+    {
+      "id": "systemd-restart-declined-exact",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, L4, SYS-24: after systemctl's prefix only systemd's own refusals, exactly, read declined; a lost reply carries the same prefix and reads unconfirmed (the stub reads any words after the prefix as a decline)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-declined-exact.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1, L4): only systemd's own refusals read declined; a reply lost after the request, or any other words, answer issued, its outcome unknown"
+      ]
+    },
+    {
+      "id": "systemd-restart-unreached",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, L4, SYS-24: a failure to connect to systemd's bus reads unreached, systemd never asked (the stub drops the match, so it reads unconfirmed)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-unreached.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1, L4): a restart whose systemctl never reached systemd's bus answers unreached, with the state read after it, never failed"
+      ]
+    },
+    {
+      "id": "systemd-restart-failed-words",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, L4, SYS-24: a restart reads failed only from systemd's report of the job's end (the stub drops the match, so a job that ran and failed reads unconfirmed)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-failed-words.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts",
+        "packages/core/test/containment/systemd.test.ts"
+      ],
+      "mustFail": [
+        "R2-4: a restart systemctl ran that exited non-zero answers failed, with the state read after it, and its row says failed",
+        "SYS-24 (R2-4): a restart systemctl ran and that exited non-zero ends failed, not refused; a show before it that fails stays refused"
+      ]
+    },
+    {
+      "id": "systemd-restart-unconfirmed",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, L4, SYS-24: words the binding does not know read unconfirmed, its outcome unknown, never failed (the stub reads them as failed)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-unconfirmed.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1, L4): only systemd's own refusals read declined; a reply lost after the request, or any other words, answer issued, its outcome unknown"
+      ]
+    },
+    {
+      "id": "systemd-restart-unreached-outcome",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, L4, SYS-9: a restart whose systemctl never reached systemd's bus ends unreached in its row (the stub records it issued)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-unreached-outcome.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1, L4): a restart whose systemctl never reached systemd's bus answers unreached, with the state read after it, never failed"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-unreached-answer",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, L4: service.restart answers unreached, with systemctl's line and the state read after it, where systemctl never reached systemd (the stub drops the branch)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-unreached-answer.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1, L4): a restart whose systemctl never reached systemd's bus answers unreached, with the state read after it, never failed"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-unconfirmed-answer",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, L4: service.restart answers issued, saying systemctl's words do not say whether the job was queued, with its exit code and its line (the stub drops the branch)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-unconfirmed-answer.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1, L4): only systemd's own refusals read declined; a reply lost after the request, or any other words, answer issued, its outcome unknown"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-stopped-named",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 R1 (test/cage/client.ts, judgeFill): a run whose frame says it stopped as unreadable or for a failed child fails by that name (the stub never names it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-stopped-named.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-truncated",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 R1 (judgeFill): a run that did not run every phase it asked for fails as truncated, naming the phases it ran (the stub never fails it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-truncated.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-budget-ends",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 R1 (judgeFill): an ordered run that started no further phase because its charge was at its budget filled what it may, and is not truncated (the stub fails it as truncated)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-budget-ends.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-unit-failed",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 R1 (judgeFill): a unit the service manager ended in failure (the OOM killer, a signal) fails the measurement by its result (the stub never fails it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-unit-failed.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+      ]
+    },
+    {
+      "id": "fixture-cage-phases-sized",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 R1 (phasesOf): a sized phase is known by its kind and its size, so a run that ran one size of a kind is not counted as running them all (the stub matches by kind alone)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-phases-sized.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+      ]
+    },
+    {
+      "id": "node-journal-link-followed",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3006 R1, APR-41: a journal directory whose last part is a link is judged by what the link names, whether or not that exists (the stub never reads the link)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-journal-link-followed.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): a journal directory that is a link is judged by what the link names, whether or not that exists, so a root over its target refuses start"
+      ]
+    },
+    {
+      "id": "node-journal-link-chain",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3006 R1, APR-41: a chain of links is followed to its end (the stub follows one link only)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-journal-link-chain.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): a journal directory that is a link is judged by what the link names, whether or not that exists, so a root over its target refuses start"
+      ]
+    },
+    {
+      "id": "node-journal-link-bounded",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3006 R1, APR-41: links are followed to 40, the kernel's limit, so a loop of links ends (the stub follows without end)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-journal-link-bounded.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): a journal directory that is a link is judged by what the link names, whether or not that exists, so a root over its target refuses start"
+      ]
+    },
+    {
+      "id": "replace-temp-removed-refused",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, CNT-8, CNT-20: a refusal after the temporary file's open made it removes the file (the stub leaves it)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-temp-removed-refused.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): a replace whose temporary file's open wins CNT-20's window, its directory ext4 at the check and mqueue after the open, is refused and leaves no temporary file"
+      ]
+    },
+    {
+      "id": "replace-temp-made-heard",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, CNT-8: the open tells replace it made the temporary file, so replace knows the name is its own to remove (the stub never tells it)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/replace-temp-made-heard.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): a replace whose temporary file's open wins CNT-20's window, its directory ext4 at the check and mqueue after the open, is refused and leaves no temporary file"
+      ]
+    },
+    {
+      "id": "cage-kernel-fs-added-r1",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, CNT-18: pidfs, dlmfs and ipathfs are refused by their magic (the stub drops the three)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-kernel-fs-added-r1.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "pidfs (0x50494446): an open and a listing under a root that names no kernel file system are refused",
+        "dlmfs (0x76a9f425): an open and a listing under a root that names no kernel file system are refused",
+        "ipathfs (0x726a77): an open and a listing under a root that names no kernel file system are refused"
+      ]
+    },
+    {
+      "id": "unseen-blank-measured",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3006 R1, I4: the shared definition takes every White_Space character but U+0020, the fillers and the characters drawn blank, measured from the Unicode data (the stub keeps the definition as it was)",
+      "touches": [
+        "packages/core/src/capability/unseen.ts"
+      ],
+      "stub": "stubs/unseen-blank-measured.patch",
+      "tests": [
+        "packages/core/test/capability/unseen.test.ts"
+      ],
+      "mustFail": [
+        "the definition holds one case of each class, and no letter, digit or ordinary space",
+        "red-proof (CSR-WO-3006 R1): the definition matches exactly the measured list: every White_Space character but U+0020, the default-ignorables, the fillers and the blank glyphs",
+        "red-proof: the approver's view escapes each class",
+        "red-proof: a recoverability basis with each class is not one line"
+      ]
+    },
+    {
+      "id": "hostlinux-root-blank-measured",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, I4: the edition's root refuses the fillers and blank glyphs the shared definition names, and private-use and unassigned code points (the stub keeps the pattern as it was)",
+      "touches": [
+        "packages/host-linux/src/config.ts"
+      ],
+      "stub": "stubs/hostlinux-root-blank-measured.patch",
+      "tests": [
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): a root with a filler, a blank glyph, a private-use or an unassigned code point refuses start, by its code point",
         "CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see"
       ]
     }

@@ -1,0 +1,11 @@
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -881,7 +881,7 @@
+     if (sized !== null) {
+       const size = Number(sized[1]);
+       const k = kind === "msg" ? "msg" : "dgram";
+-      out.push({ name: `${k} ${String(size)}`, ran: (l) => l["kind"] === k && l["size"] === size });
++      out.push({ name: `${k} ${String(size)}`, ran: (l) => l["kind"] === k });
+     } else if (kind === "ordered" && /^f\d+$/.test(p)) out.push({ name: "files", ran: (l) => l["kind"] === "files" });
+     else if (kind === "ordered" && /^v\d+x\d+$/.test(p)) out.push({ name: "mappings", ran: (l) => l["kind"] === "vmas" && "proc" in l });
+     else if (kind !== "ordered" && /^\d+$/.test(p) && plain < 2) out.push(plain++ === 0 ? { name: "files", ran: (l) => l["kind"] === "files" } : { name: "mappings", ran: (l) => l["kind"] === "vmas" && !("proc" in l) });

@@ -1,9 +1,9 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -585,13 +585,6 @@
-   // fs/nfsd/nfsctl.c). Those the kernel mounts only for itself (pipefs, sockfs, anon_inode, pidfs, dma-buf, and the
-   // like) have no path an open resolves to: their files are reached through /proc's descriptor links alone, which
-   // name no path inside any root.
+@@ -586,13 +586,6 @@
+   // fs/nfsd/nfsctl.c). Those the kernel mounts only for itself (pipefs, sockfs, anon_inode, dma-buf, and the like) have
+   // no path an open resolves to: their files are reached through /proc's descriptor links alone, which name no path
+   // inside any root.
 -  0x958458f6, // hugetlbfs
 -  0x00000187, // autofs
 -  0x67596969, // rpc_pipefs
@@ -11,6 +11,6 @@
 -  0x6c6f6f70, // binderfs
 -  0xabba1974, // xenfs
 -  0x00009fa1, // openpromfs
- ]);
- 
- /** Linux's O_PATH (`include/uapi/asm-generic/fcntl.h`), which Node does not name: a descriptor that holds a directory
+   // CSR-WO-3006 R1. pidfs: on a current kernel a pidfd's file can be bind-mounted onto a path, so it is not only the
+   // kernel's own; such a file is refused as one that is not regular, and now by its type too (PID_FS_MAGIC,
+   // include/uapi/linux/magic.h). dlmfs, ocfs2's (DLMFS_MAGIC, fs/ocfs2/dlmfs/userdlm.h), and ipathfs, the qib driver's

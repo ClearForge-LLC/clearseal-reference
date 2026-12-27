@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -706,7 +706,7 @@
-             // reason.
-             const prefix = `Failed to restart ${unit}: `;
-             const declined = issuing && sliceOwn(said, 0, prefix.length) === prefix;
--            settle(new ServiceRefusal(op, unit, declined ? "declined" : "exit", `${name} exited ${StringOwn(code)}: ${said}`, issuing, { code: code ?? -1, said }), "");
-+            settle(new ServiceRefusal(op, unit, declined ? "declined" : "exit", `${name} exited ${StringOwn(code)}: ${said}`, false, { code: code ?? -1, said }), "");
+@@ -738,7 +738,7 @@
+             const said = sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300);
+             // CSR-WO-3006 L4: the exit code does not tell a decline from a job that ran and failed (1 for both, measured
+             // on systemd 259), so systemctl's first line does (`restartEnd`). Words it does not know say nothing.
+-            settle(new ServiceRefusal(op, unit, issuing ? restartEnd(unit, said) : "exit", `${name} exited ${StringOwn(code)}: ${said}`, issuing, { code: code ?? -1, said }), "");
++            settle(new ServiceRefusal(op, unit, issuing ? restartEnd(unit, said) : "exit", `${name} exited ${StringOwn(code)}: ${said}`, false, { code: code ?? -1, said }), "");
            }
            else settle(undefined, text + applyOwn(decode, out, []));
          },
