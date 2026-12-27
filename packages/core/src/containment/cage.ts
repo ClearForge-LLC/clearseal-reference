@@ -1270,7 +1270,7 @@ export class RecordingCage implements Cage {
 
   /** `open`'s checks and open, before the facade: `replace` holds its temporary file's handle itself and never gives
    *  it to a handler. */
-  async #openChecked(path: string, mode: string): Promise<{ handle: FileHandle; flags: number }> {
+  async #openChecked(path: string, mode: string, opened?: () => void): Promise<{ handle: FileHandle; flags: number }> {
     this.#live({ kind: "fs", op: "open" });
     const { normalized, flags } = this.#admit(path, mode);
     // CNT-11 (CSR-WO-2016 §1.1): never O_TRUNC in the open itself. The kernel would truncate during the open, before
@@ -1281,7 +1281,7 @@ export class RecordingCage implements Cage {
     let tries = 0;
     const attempt = (): Promise<{ handle: FileHandle; held: Held }> => {
       if (tries++ > 0) this.#admit(path, mode, true);
-      return this.#openHeld(path, mode, normalized, flags);
+      return this.#openHeld(path, mode, normalized, flags, opened);
     };
     const { handle, held } = ((flags ?? 0) & constants.O_CREAT) !== 0 ? await attempt() : await this.#onceMore(attempt, "open", { kind: "fs", sink: path, mode, allowed: true, retried: true });
     if (held !== "inside") {
@@ -1322,8 +1322,9 @@ export class RecordingCage implements Cage {
   }
 
   /** One resolve and open of `#openChecked`'s, with every check after it but #heldInside's verdict, which it returns: a
-   *  refusal before that verdict is recorded (and thrown) here, and the descriptor is closed first. */
-  async #openHeld(path: string, mode: string, normalized: string | undefined, flags: number | undefined): Promise<{ handle: FileHandle; held: Held }> {
+   *  refusal before that verdict is recorded (and thrown) here, and the descriptor is closed first. `madeOpen` hears
+   *  an open that succeeded, before any check after it (CSR-WO-3006 R1: `replace` removes the temporary file it made). */
+  async #openHeld(path: string, mode: string, normalized: string | undefined, flags: number | undefined, madeOpen?: () => void): Promise<{ handle: FileHandle; held: Held }> {
     // CNT-20 (CSR-WO-3006 L3): an open that may create judges the directory it would create in first, so nothing is
     // made on a kernel file system that CNT-18 would refuse only after the open.
     if (process.platform === "linux" && ((flags ?? 0) & constants.O_CREAT) !== 0 && !this.#mayCreateAt(normalized ?? path)) this.#record({ kind: "fs", sink: path, mode, allowed: false });
@@ -1332,6 +1333,7 @@ export class RecordingCage implements Cage {
     try {
       before = process.platform === "linux" ? beforeOpen(normalized ?? path) : undefined;
       handle = await this.#effects.open(normalized ?? path, (flags ?? constants.O_RDONLY) & ~constants.O_TRUNC);
+      madeOpen?.();
     } catch (err) {
       // A link swapped into the leaf after the check: the kernel refused it under O_NOFOLLOW (ELOOP,
       // or EMLINK on the BSDs). With O_CREAT|O_EXCL the kernel answers EEXIST for a link instead,
@@ -1507,7 +1509,19 @@ export class RecordingCage implements Cage {
     const mode = modeAt(normalized);
     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
-    const { handle } = await this.#openChecked(temp, "wx");
+    // CNT-8, CNT-20 (CSR-WO-3006 R1): a refusal after the temporary file's open succeeded (CNT-18's, of a directory
+    // swapped onto a kernel file system between CNT-20's check and the open) removes the file it made, as any failure
+    // before the rename does. Its exclusive open made it, so the name is this call's own.
+    let made = false;
+    let handle: FileHandle;
+    try {
+      ({ handle } = await this.#openChecked(temp, "wx", () => {
+        made = true;
+      }));
+    } catch (err) {
+      if (made && this.#inside(resolveReal(posix.dirname(temp)))) await unlinkFile(temp).catch(() => undefined);
+      throw err;
+    }
     let renamed = false;
     try {
       if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);

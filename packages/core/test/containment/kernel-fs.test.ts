@@ -328,6 +328,17 @@ void describe("CNT-20 (CSR-WO-3006 L3): a create is judged by the directory it w
   });
 
 
+  void it("red-proof (CSR-WO-3006 R1): a replace whose temporary file's open wins CNT-20's window, its directory ext4 at the check and mqueue after the open, is refused and leaves no temporary file", { skip: ONLY_LINUX }, async () => {
+    const root = fixture();
+    let statfs = 0;
+    const { effects, opens } = counted(() => (++statfs === 1 ? EXT4 : MQUEUE));
+    const cage = new RecordingCage(parseDomain([`fs:${root}`]), effects);
+    await assert.rejects(() => cage.replace(join(root, "f.txt"), new TextEncoder().encode("new\n")), ContainmentRefusal);
+    assert.equal(opens(), 1, "the temporary file was opened, past CNT-20's check");
+    assert.deepEqual(readdirSync(root).sort(), ["f.txt", "sub"], "no temporary file is left");
+    assert.equal(readFileSync(join(root, "f.txt"), "utf8"), "data\n");
+  });
+
   void it("CSR-WO-3006 L3 (CNT-20, CNT-17): a root that names one procfs file still opens it to append; the file beside it stays refused", { skip: ONLY_LINUX }, async () => {
     const cage = new RecordingCage(parseDomain(["fs:/proc/self/comm"]));
     const appended = await cage.open("/proc/self/comm", "a").then(async (h) => { await h.close(); return "opened"; }, (e: unknown) => `refused: ${String(e)}`);
