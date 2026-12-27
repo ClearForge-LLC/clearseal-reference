@@ -640,6 +640,18 @@ function usrInodes(): UsrInodes {
     return "unreadable";
   }
 }
+/** CSR-WO-3006: the verdict on the slab a run pinned by mapping inodes of the file system holding /usr (the R4 inode-pin
+ *  shape), against what CAGE-24 budgets for each such inode: INODE_PIN in the ext4 term and the dentry slab's size
+ *  (`dentry`, as hostInodes computes it) in /usr's dentry term. The measure is the inode and dentry caches together, so a
+ *  bound of INODE_PIN alone failed a slow-disk runner (2,166 and 2,106 B an inode) though CAGE-24 counted both. Fails on
+ *  a dentry size that could not be computed, a count that is not a positive integer, or slab over the budget. */
+export function judgeInodePin(pinnedSlab: number, mapped: number, dentry: number | string): string[] {
+  if (typeof dentry === "string") return [dentry];
+  if (!Number.isSafeInteger(mapped) || mapped <= 0 || !Number.isFinite(pinnedSlab)) return [`the inodes mapped (${String(mapped)}) or the slab they left (${String(pinnedSlab)} B) is not a count`];
+  const budget = mapped * (INODE_PIN + dentry);
+  return pinnedSlab <= budget ? [] : [`held ${String(pinnedSlab)} B, over CAGE-24's budget for the ${String(mapped)} inodes mapped (${String(budget)} B: INODE_PIN ${String(INODE_PIN)} B and the dentry slab ${String(dentry)} B each): ${(pinnedSlab / mapped).toFixed(0)} B an inode`];
+}
+
 /** A device as the mount table names it, major:minor, from a stat's st_dev (glibc's encoding). */
 export function devName(dev: bigint): string {
   const major = ((dev >> 8n) & 0xfffn) | ((dev >> 32n) & 0xfffff000n);

@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeInodePin, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -429,6 +429,28 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     for (const u of [{ files: 0, free: 0, type: 0xef53 }, { files: 10, free: 10, type: 0xef53 }, "unreadable", { files: 10, free: 11, type: 0xef53 }, { files: 10, free: -1, type: 0xef53 }, { files: Number.NaN, free: 0, type: 0xef53 }, { ...usr, type: 0x9123683e }, { ...usr, type: 0x794c7630 }, { ...usr, type: 0x65735546 }] as const) assert.match(judgeHostMemory(mem(16366600), socket, service, { usr: u, ext4: [root], dentry: DENTRY_PIN }).join(), /the inode count of the file system holding \/usr could not be read/, JSON.stringify(u));
     // A unit with no line, two (systemd takes the last), MaxConnections 0, or a MemoryMax not in K, M or G.
     for (const [m, so, se] of [["absent", socket, service], ["", socket, service], [mem(need / 1024), socket.replace(/^MaxConnections=.*$/m, ""), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\nMaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\n  MaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=0"), service], [mem(need / 1024), socket, service.replace(/^MemoryMax=.*$/m, "MemoryMax=infinity")], [mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=256M\nMemoryMax=8G")]] as const) assert.match(judgeHostMemory(m, so, se, { usr: usr, ext4: [root], dentry: DENTRY_PIN }).join(), /MemTotal, or the units' one MaxConnections \(at least 1\) or MemoryMax line, could not be read/);
+  });
+
+  void it("CSR-WO-3006: the inode pin by mapping is judged against what CAGE-24 budgets for each inode mapped, INODE_PIN and the dentry slab, not INODE_PIN alone", () => {
+    const mapped = 147_279;
+    const budget = INODE_PIN + DENTRY_PIN;
+    // The slow-disk runners' figures (2,166 and 2,106 B an inode) failed the old bound, INODE_PIN alone; they pass this one.
+    for (const each of [2166, 2106]) {
+      assert.ok(mapped * each > mapped * INODE_PIN, `the old bound fails ${String(each)} B an inode`);
+      assert.deepEqual(judgeInodePin(mapped * each, mapped, DENTRY_PIN), [], `${String(each)} B an inode is within the budget`);
+    }
+    assert.deepEqual(judgeInodePin(mapped * budget, mapped, DENTRY_PIN), [], "exactly the budget passes");
+    // Twice the budget, and one byte over it, fail, naming the budget.
+    for (const slab of [2 * mapped * budget, mapped * budget + 1]) {
+      const v = judgeInodePin(slab, mapped, DENTRY_PIN);
+      assert.equal(v.length, 1);
+      assert.match(v[0] ?? "", new RegExp(`over CAGE-24's budget for the ${String(mapped)} inodes mapped \\(${String(mapped * budget)} B`));
+    }
+    // A larger dentry slab (more CPUs) is a larger budget, as CAGE-24 counts it.
+    assert.deepEqual(judgeInodePin(mapped * (INODE_PIN + 2 * DENTRY_PIN), mapped, 2 * DENTRY_PIN), []);
+    // A dentry size CAGE-24 could not compute fails with its reason; a count that is not one fails.
+    assert.deepEqual(judgeInodePin(1, mapped, "the dentry slab could not be computed"), ["the dentry slab could not be computed"]);
+    for (const [slab, n] of [[1, 0], [1, -1], [1, 1.5], [Number.NaN, mapped]] as const) assert.equal(judgeInodePin(slab, n, DENTRY_PIN).length, 1, `${String(slab)} over ${String(n)}`);
   });
 
   void it("fix round R5: a device is named as the mount table names it, and each mount's device, point and type are read from its line", () => {

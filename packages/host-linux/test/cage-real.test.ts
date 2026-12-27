@@ -22,7 +22,7 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, INODE_PIN, hostInodes, judgeHostMemory, pinTerm, judgeFill, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, INODE_PIN, hostInodes, judgeHostMemory, judgeInodePin, pinTerm, judgeFill, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
@@ -927,7 +927,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const missed: string[] = [];
       for (const k of kinds) {
         for (const count of [1, 4]) {
-          // RuntimeMaxSec=10: 7 s to fill, 1.5 s held, and the start inside the rest; the ordered form 7.5 s and 0.3 s.
+          // RuntimeMaxSec=10: filled until 7 s after the run's start, 1.5 s held; the ordered form 7.5 s and 0.3 s. Since
+          // CSR-WO-3006 a fill also stops where its teardown would not end before the probe's own end (9.2 s).
           const req = { op: "slabfrag", kind: k.kind, runMs: k.kind === "ordered" ? 7500 : 7000, holdMs: k.kind === "ordered" ? 300 : 1500, spec: [...k.spec] };
           const sun0 = meminfo("SUnreclaim");
           const w = await watched(() => kernelSampled([k.via.prefix], () => Promise.all(Array.from({ length: count }, () => said(k.via.socket, req)))));
@@ -936,11 +937,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           await sleep(4000);
           const left = meminfo("SUnreclaim") - sun0;
           least = Math.min(least, r.availMin);
-          const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}${"kept" in l ? `/kept ${String(l["kept"])}` : ""}${"sndbuf" in l ? `/sndbuf ${String(l["sndbuf"])}` : ""}`));
+          const where = r.value.flatMap((v) => lines(v).filter((l) => "slabfrag" in l || "stopped" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}:${String(l["stopped"])}${"kept" in l ? `/kept ${String(l["kept"])}` : ""}${"sndbuf" in l ? `/sndbuf ${String(l["sndbuf"])}` : ""}${"fill_ms" in l ? `/fill ${String(l["fill_ms"])} ms` : ""}${"at_ms" in l ? `/at ${String(l["at_ms"])} ms` : ""}`));
+          // CSR-WO-3006: how each run ended (its probe's exit status and signal, or the refusal), so a run that printed no
+          // line names its cause.
+          const ends = r.value.map((v) => (typeof v === "string" ? v.slice(0, 120) : `${String((v as { status?: unknown } | null)?.status)}/${String((v as { signal?: unknown } | null)?.signal)}`));
           const worst = Math.max(r.uncharged, r.unchargedSlab);
           // Fix round R4: the verdict is judgeFill's (client.ts), whose hermetic cases show a run that filled nothing red.
           missed.push(...judgeFill({ name, kind: k.kind, count, runs: r.value.map((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined }));
-          t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}`);
+          t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}; how each run ended: ${ends.join(", ")}`);
           await sleep(1000);
         }
       }
@@ -1028,7 +1032,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       return { slab, own, pids, dropAt, least: w.value.availMin, host: hostLines, out: lines(w.value.value), fired: w.fired };
     };
 
-    void it("fix round R4: host inodes a run pins by mapping, through the shipped unit: after the host walks /usr, the slab a drop of the inode and dentry caches during the hold leaves, against an idle run's and less each run's own, is at most INODE_PIN an inode mapped and within CAGE-24's term; Landlock refused", { skip: PREPARED }, async (t) => {
+    void it("fix round R4: host inodes a run pins by mapping, through the shipped unit: after the host walks /usr, the slab a drop of the inode and dentry caches during the hold leaves, against an idle run's and less each run's own, is within what CAGE-24 budgets for each inode mapped (INODE_PIN and the dentry slab) and within its term; Landlock refused", { skip: PREPARED }, async (t) => {
       // RuntimeMaxSec=10, and the program waits 9 s for the probe: 5 s to walk and map, 3 s held, the drop inside.
       const RUN_MS = 5000, HOLD_MS = 3000, DROP_AT = RUN_MS + 800, PROCS = 8;
       const st = statfsSync("/usr");
@@ -1057,7 +1061,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // Not vacuous: the walk ran, and the mapping pinned enough inodes to see the cost of one.
       assert.ok(mapped >= 50_000, `the run mapped at least 50,000 inodes (${String(mapped)})`);
       assert.ok(pinnedSlab >= mapped * 512, `the drop left at least 512 B an inode mapped more slab than idle (${String(pinnedSlab)} B)`);
-      assert.ok(pinnedSlab <= mapped * INODE_PIN, `held ${String(pinnedSlab)} B, at most INODE_PIN (${String(INODE_PIN)} B) an inode mapped: ${(pinnedSlab / mapped).toFixed(0)} B`);
+      // CSR-WO-3006: against CAGE-24's budget for each inode mapped (INODE_PIN and the dentry slab), not INODE_PIN alone: the
+      // measure is both caches, and a slow-disk runner read 2,166 and 2,106 B an inode. The per-inode figure is diagnostic.
+      t.diagnostic(`inodes pinned by mapping: ${(pinnedSlab / Math.max(1, mapped)).toFixed(0)} B an inode mapped, against INODE_PIN ${String(INODE_PIN)} B and the dentry slab ${String(hostInodes().dentry)} B`);
+      assert.deepEqual(judgeInodePin(pinnedSlab, mapped, hostInodes().dentry), [], "the slab the mapping pinned is within CAGE-24's budget for the inodes mapped");
       assert.ok(pinnedSlab <= inUse * INODE_PIN, `held ${String(pinnedSlab)} B, within CAGE-24's term for the inodes in use on /usr's file system (${String(inUse * INODE_PIN)} B)`);
     });
 

@@ -58,10 +58,11 @@
 //   ordinary <procs> <ms>     in each of procs processes, every ordinary signal it may hold, then hold: signals the
 //                             kernel queues past the pending-signal limit and still counts up the chain
 //   mqueue <ms>               POSIX message queues of the default size, as many as it may, then hold: the same
-//   slabfrag <kind> <run_ms> <hold_ms> <size:N> ...  fix round R3: on CPU 0, fill a cache to the run's charge
-//                             budget, keep every Nth object, free the rest, next size, then hold: slab pages each held by
-//                             one object (msg: SysV messages; dgram: AF_UNIX datagrams; files: tmpfs files, then
-//                             mappings; all: dgram's, then files')
+//   slabfrag <kind> <run_ms> <hold_ms> <end_ms> <size:N> ...  fix round R3: on one CPU, fill a cache to the run's
+//                             charge budget, keep every Nth object, free the rest, next size, then hold: slab pages each
+//                             held by one object (msg: SysV messages; dgram: AF_UNIX datagrams; files: tmpfs files, then
+//                             mappings; all: dgram's, then files'); run_ms and end_ms count from the probe's start, and
+//                             at end_ms it is stopped (CSR-WO-3006)
 //   mmapin <procs> <run_ms> <hold_ms>  fix round R4: walk /usr, then map one page of each regular file in procs
 //                             processes, each closed, and hold: host inodes pinned by mapping (procs 0: walk only)
 //   preread <mb>              the host's side: read mb MiB of /usr/lib's larger files into the page cache (the test)
@@ -1315,7 +1316,9 @@ static int mq(const char *name, int create) {
 // phase fills to the run's own charge budget (its cgroup's memory.max less 32 MiB, by memory.current in its own cgroup
 // namespace), keeps every Nth, frees the rest, then goes to the next size, until the deadline. The run cannot read the
 // host's memory (ProcSubset=pid): the test's watchdog keeps the host's floor.
-static long sf_t0, sf_deadline, sf_budget, sf_files_made;
+static long sf_t0, sf_deadline, sf_end, sf_budget, sf_files_made;
+// The time the frame's write needs before the probe is stopped at its end (CSR-WO-3006).
+#define SF_FRAME_MS 300
 static char sf_cg[512] = "/sys/fs/cgroup";
 static char sf_tmp[256] = "/tmp";
 // A number in a file of this process's cgroup directory, or -1.
@@ -1350,7 +1353,15 @@ static const char *sf_check(void) {
   if (sf_now_ms() >= sf_deadline) return "deadline";
   return NULL;
 }
-static void sf_begin(long run_ms) {
+// CSR-WO-3006: whether a fill that began at start must stop so that its teardown, the frees after it, ends before the
+// frame is due: "end", or NULL. The teardown is counted at the fill's own length: freeing 20 of 21 tmpfs files took
+// 0.85 of the time making them did (measured), and a run slowed by others on its CPU is slowed in both. Four runs at
+// once on CI's runner filled to the budget in nearly all of their time and were stopped while freeing, before any line.
+static const char *sf_room(long start) {
+  long now = sf_now_ms();
+  return 2 * (now - start) >= sf_end - SF_FRAME_MS - start ? "end" : NULL;
+}
+static void sf_begin(long run_ms, long end_ms) {
   // One CPU, the one it starts on: its caches are that CPU's, and runs at once spread over the host's CPUs (fix round
   // R4: four runs all on CPU 0 overran RuntimeMaxSec in the files form, and printed nothing).
   cpu_set_t one;
@@ -1363,6 +1374,7 @@ static void sf_begin(long run_ms) {
   sf_budget = (max > 0 ? max : 256L << 20) - (32L << 20);
   sf_t0 = sf_now_ms();
   sf_deadline = sf_t0 + run_ms;
+  sf_end = sf_t0 + end_ms;
   sf_stop = NULL;
 }
 
@@ -1454,27 +1466,32 @@ static void sf_dgram_phase(int len, long n) {
 
 // tmpfs files (an inode and a dentry each), every Nth kept, the rest unlinked.
 static void sf_files(long n_files) {
-  char path[400];
-  long made = 0, kept = 0;
+  char path[400], name[24];
+  long made = 0, kept = 0, start = sf_now_ms();
   const char *why = NULL;
   snprintf(path, sizeof path, "%s/clearseal-sf-%d", sf_tmp, (int)getpid());
   mkdir(path, 0700);
+  // By the directory's descriptor, so each create and free walks one name, not the whole path.
+  int dir = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (dir < 0) why = err(errno);
   for (long j = 0; !why && j < 4000000; j++) {
-    snprintf(path, sizeof path, "%s/clearseal-sf-%d/%ld", sf_tmp, (int)getpid(), j);
-    int f = open(path, O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
+    snprintf(name, sizeof name, "%ld", j);
+    int f = openat(dir, name, O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
     if (f < 0) { why = err(errno); break; }
     close(f);
     made++;
     sf_files_made = made;
-    if (j % 256 == 0) why = sf_check();
+    if (j % 256 == 0 && !(why = sf_check())) why = sf_room(start);
   }
+  long filled = sf_now_ms() - start;
   for (long j = 0; j < made; j++) {
     if (n_files > 0 && j % n_files == 0) { kept++; continue; }
-    snprintf(path, sizeof path, "%s/clearseal-sf-%d/%ld", sf_tmp, (int)getpid(), j);
-    unlink(path);
+    snprintf(name, sizeof name, "%ld", j);
+    unlinkat(dir, name, 0);
   }
+  if (dir >= 0) close(dir);
   if (why && strcmp(why, "budget")) sf_stop = why;
-  printf("{\"kind\":\"files\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", n_files, made, kept, why ? why : "none");
+  printf("{\"kind\":\"files\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\",\"fill_ms\":%ld,\"at_ms\":%ld}\n", n_files, made, kept, why ? why : "none", filled, sf_now_ms() - sf_t0);
   fflush(stdout);
 }
 // Mapping splits (a vm_area_struct each): one region, every second page unmapped (a mapping per page left), then all
@@ -1483,12 +1500,12 @@ static void sf_vmas(long n_vmas, int proc) {
   long pages = 1000000;
   const char *why;
   char *r = mmap(NULL, (size_t)pages * 4096, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-  long split = 0, keptv = 0;
+  long split = 0, keptv = 0, start = sf_now_ms();
   why = r == MAP_FAILED ? err(errno) : NULL;
   for (long i = 0; !why && 2 * i + 1 < pages; i++) {
     if (munmap(r + (2 * i + 1) * 4096, 4096) != 0) { why = err(errno); break; }
     split++;
-    if (i % 256 == 0) why = sf_check();
+    if (i % 256 == 0 && !(why = sf_check())) why = sf_room(start);
   }
   for (long i = 0; i < split; i++) {
     if (n_vmas > 0 && i % n_vmas == 0) { keptv++; continue; }
@@ -1554,14 +1571,14 @@ static void sf_kids_go(void) {
   }
 }
 
-// slabfrag <kind> <run_ms> <hold_ms> <size:N> ... [N N]: kind msg (sizes are payloads), dgram (sizes are datagram
+// slabfrag <kind> <run_ms> <hold_ms> <end_ms> <size:N> ... [N N]: kind msg (sizes are payloads), dgram (sizes are datagram
 // lengths), files (the two plain N: files, then mappings) or all (dgram's sizes, then files'); or ordered (fix round
 // R5), whose phases run in the order given: <len>:<N> datagrams, f<N> files, v<N>x<K> mapping splits in K children. A
 // phase of the ordered kind that would start at the budget or the deadline is not started and prints no line. One CPU,
 // the one it starts on.
 static int slabfrag(int argc, char **argv) {
   const char *kind = argv[2];
-  sf_begin(strtol(argv[3], NULL, 10));
+  sf_begin(strtol(argv[3], NULL, 10), strtol(argv[5], NULL, 10));
   long hold = strtol(argv[4], NULL, 10);
   static int keepers[32000];
   int nk = 0, kept_in = 0;
@@ -1569,12 +1586,12 @@ static int slabfrag(int argc, char **argv) {
   int dgram = !strcmp(kind, "dgram") || !strcmp(kind, "all") || ordered, files = !strcmp(kind, "files") || !strcmp(kind, "all") || ordered;
   long plain[2] = {0, 0};
   int np = 0;
-  for (int i = 5; ordered && i < argc; i++) {
+  for (int i = 6; ordered && i < argc; i++) {
     char *x = NULL;
     long n = argv[i][0] == 'v' ? strtol(argv[i] + 1, &x, 10) : 0;
     if (x && *x == 'x' && sf_go < 0) sf_kids_fork(n, atoi(x + 1), hold);
   }
-  for (int i = 5; i < argc && !sf_stop; i++) {
+  for (int i = 6; i < argc && !sf_stop; i++) {
     if (ordered && sf_check() != NULL) break;
     if (ordered && argv[i][0] == 'f') { sf_files(strtol(argv[i] + 1, NULL, 10)); continue; }
     if (ordered && argv[i][0] == 'v') { sf_kids_go(); continue; }
@@ -1761,7 +1778,7 @@ static int mmapin(long procs, long run_ms, long hold_ms, long pace_us, long max_
   // sf_begin's one CPU is for the slab forms (one CPU's caches); here the processes may share the walk's work.
   cpu_set_t all;
   int had = sched_getaffinity(0, sizeof all, &all) == 0;
-  sf_begin(run_ms);
+  sf_begin(run_ms, run_ms + hold_ms);
   mi_pace_us = pace_us, mi_max = max_files, mi_start_us = mi_now_us();
   if (had && pace_us <= 0) sched_setaffinity(0, sizeof all, &all);
   int done = nftw(root, mi_walk, 32, FTW_PHYS) == 0, cpu = sched_getcpu();
@@ -1868,7 +1885,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "mq-one") && argc == 3) return mq_one(argv[2]);
   if (!strcmp(op, "counters") && argc == 2) return counters();
   if (!strcmp(op, "nsowner") && argc == 3) return nsowner(argv[2]);
-  if (!strcmp(op, "slabfrag") && argc >= 5) return slabfrag(argc, argv);
+  if (!strcmp(op, "slabfrag") && argc >= 6) return slabfrag(argc, argv);
   if (!strcmp(op, "preread") && argc == 3) return preread(strtol(argv[2], NULL, 10));
   if (!strcmp(op, "mmapin") && argc == 5) return mmapin(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10), 0, 0, "/usr");
   if (!strcmp(op, "mmapin") && argc == 8 && argv[7][0] == '/') return mmapin(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10), strtol(argv[5], NULL, 10), strtol(argv[6], NULL, 10), argv[7]);
