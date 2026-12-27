@@ -22887,6 +22887,81 @@
       "mustFail": [
         "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
       ]
+    },
+    {
+      "id": "author-check-app-type",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3006 group C (R1 item 10, .github/workflows/author.yml): an app passes only as a Bot, so a user who takes an app's login fails (the stub drops the type check)",
+      "touches": [
+        ".github/workflows/author.yml"
+      ],
+      "stub": "stubs/author-check-app-type.patch",
+      "tests": [
+        "packages/core/test/boundary/author-check.test.ts"
+      ],
+      "mustFail": [
+        "the step passes each of the project's apps and the label on any author, and fails a look-alike, a user with an app's login, and an author it does not know"
+      ]
+    },
+    {
+      "id": "author-check-login-exact",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3006 group C: an app is one of the three logins exactly, so a look-alike fails (the stub passes any login)",
+      "touches": [
+        ".github/workflows/author.yml"
+      ],
+      "stub": "stubs/author-check-login-exact.patch",
+      "tests": [
+        "packages/core/test/boundary/author-check.test.ts"
+      ],
+      "mustFail": [
+        "the step passes each of the project's apps and the label on any author, and fails a look-alike, a user with an app's login, and an author it does not know"
+      ]
+    },
+    {
+      "id": "author-check-label-element",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3006 group C: the label is one element of the label names exactly, so a name that only holds its text is not it (the stub matches the text anywhere)",
+      "touches": [
+        ".github/workflows/author.yml"
+      ],
+      "stub": "stubs/author-check-label-element.patch",
+      "tests": [
+        "packages/core/test/boundary/author-check.test.ts"
+      ],
+      "mustFail": [
+        "the step passes each of the project's apps and the label on any author, and fails a look-alike, a user with an app's login, and an author it does not know"
+      ]
+    },
+    {
+      "id": "author-check-fails-otherwise",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3006 group C: an author who is not an app, on a pull request without the label, fails the job (the stub lets the step end clean)",
+      "touches": [
+        ".github/workflows/author.yml"
+      ],
+      "stub": "stubs/author-check-fails-otherwise.patch",
+      "tests": [
+        "packages/core/test/boundary/author-check.test.ts"
+      ],
+      "mustFail": [
+        "the step passes each of the project's apps and the label on any author, and fails a look-alike, a user with an app's login, and an author it does not know"
+      ]
+    },
+    {
+      "id": "author-check-job-permissions",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3006 group C: the job holds no permission of its own, as the workflow holds none (the stub drops the job's empty set, so it inherits)",
+      "touches": [
+        ".github/workflows/author.yml"
+      ],
+      "stub": "stubs/author-check-job-permissions.patch",
+      "tests": [
+        "packages/core/test/boundary/author-check.test.ts"
+      ],
+      "mustFail": [
+        "the workflow is pull_request_target into main, with no permissions, no action, no secret, and its inputs through env only"
+      ]
     }
   ]
 }

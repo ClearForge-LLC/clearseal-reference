@@ -1462,3 +1462,8 @@ hostlinux-root-blank-measured
 systemd-restart-failed-exact
 fixture-cage-fill-stopped-own
 fixture-cage-fill-unit-failed-bare
+author-check-app-type
+author-check-login-exact
+author-check-label-element
+author-check-fails-otherwise
+author-check-job-permissions
