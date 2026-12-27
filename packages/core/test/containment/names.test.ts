@@ -47,7 +47,7 @@ const tooMany = (): Error => new Error("too many");
 void describe("CSR-WO-3006 L2: the cage's listing and an entry that went before Node typed it", () => {
   void it("red-proof: entries gone mid-listing are skipped and every other name is listed, read one entry a read", async () => {
     const dir = nodeDir(pids, new Set(["1003", "1040", "1099"]));
-    const names = await listNames(dir.open, FROM, 4096, tooMany);
+    const names = await listNames(dir.open, FROM, 4096, tooMany).catch((e: unknown) => `the listing failed: ${String(e)}`);
     assert.deepEqual(names, pids.filter((p) => !["1003", "1040", "1099"].includes(p)));
     assert.deepEqual(dir.opened, [{ bufferSize: 1 }]);
     assert.equal(dir.closed(), 1);

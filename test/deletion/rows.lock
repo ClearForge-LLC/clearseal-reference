@@ -799,6 +799,8 @@ harness-spawn-unmarked-refused
 cage-list-beneath-root
 cage-list-leaf-link
 cage-list-bounded
+cage-list-skips-vanished
+cage-list-one-entry
 audit-journal-anchor-writes
 audit-journal-stream-match
 audit-journal-stream-checked

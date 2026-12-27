@@ -12844,7 +12844,7 @@
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-3003 §4, CNT-15: a directory of more than LIST_MAX_ENTRIES names fails the call, never a truncated list (the stub drops the bound)",
       "touches": [
-        "packages/core/src/containment/cage.ts"
+        "packages/core/src/containment/names.ts"
       ],
       "stub": "stubs/cage-list-bounded.patch",
       "tests": [
@@ -12852,6 +12852,36 @@
       ],
       "mustFail": [
         "CNT-15: a directory of LIST_MAX_ENTRIES names lists whole; one more name fails the call, never a truncated list"
+      ]
+    },
+    {
+      "id": "cage-list-skips-vanished",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L2, CNT-15: an entry gone before Node could type it is skipped, not the listing failed (the stub drops the skip)",
+      "touches": [
+        "packages/core/src/containment/names.ts"
+      ],
+      "stub": "stubs/cage-list-skips-vanished.patch",
+      "tests": [
+        "packages/core/test/containment/names.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: entries gone mid-listing are skipped and every other name is listed, read one entry a read"
+      ]
+    },
+    {
+      "id": "cage-list-one-entry",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L2, CNT-15: the listing reads one entry a read, so a skipped entry loses no other name (the stub reads Node's batch of 32)",
+      "touches": [
+        "packages/core/src/containment/names.ts"
+      ],
+      "stub": "stubs/cage-list-one-entry.patch",
+      "tests": [
+        "packages/core/test/containment/names.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: entries gone mid-listing are skipped and every other name is listed, read one entry a read"
       ]
     },
     {

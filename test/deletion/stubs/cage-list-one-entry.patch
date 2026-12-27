@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/names.ts
++++ b/packages/core/src/containment/names.ts
+@@ -23,7 +23,7 @@
+  *  whose own lstat (Node's, to type it) finds it gone is skipped. `tooMany` is thrown when there are more than `bound`
+  *  names. */
+ export async function listNames(open: (path: string, options: { bufferSize: number }) => Promise<NameSource>, from: string, bound: number, tooMany: () => Error): Promise<string[]> {
+-  const d = await open(from, { bufferSize: 1 });
++  const d = await open(from, { bufferSize: 32 });
+   try {
+     const names: string[] = [];
+     const at = joinPath(from, "x").slice(0, -1);
