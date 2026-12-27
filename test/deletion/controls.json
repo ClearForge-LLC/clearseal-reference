@@ -22648,7 +22648,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that ran every phase"
       ]
     },
     {
@@ -22663,22 +22663,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
-      ]
-    },
-    {
-      "id": "fixture-cage-fill-budget-ends",
-      "section8": "Linux per-process cage (fixture)",
-      "control": "CSR-WO-3006 R1 (judgeFill): an ordered run that started no further phase because its charge was at its budget filled what it may, and is not truncated (the stub fails it as truncated)",
-      "touches": [
-        "packages/host-linux/test/cage/client.ts"
-      ],
-      "stub": "stubs/fixture-cage-fill-budget-ends.patch",
-      "tests": [
-        "packages/host-linux/test/cage.test.ts"
-      ],
-      "mustFail": [
-        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that ran every phase"
       ]
     },
     {
@@ -22693,7 +22678,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that ran every phase"
       ]
     },
     {
@@ -22708,7 +22693,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that ran every phase"
       ]
     },
     {
@@ -22870,7 +22855,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that ran every phase"
       ]
     },
     {
@@ -22885,7 +22870,7 @@
         "packages/host-linux/test/cage.test.ts"
       ],
       "mustFail": [
-        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that ran every phase"
       ]
     },
     {

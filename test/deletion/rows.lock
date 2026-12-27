@@ -1448,7 +1448,6 @@ hostlinux-restart-unreached-answer
 hostlinux-restart-unconfirmed-answer
 fixture-cage-fill-stopped-named
 fixture-cage-fill-truncated
-fixture-cage-fill-budget-ends
 fixture-cage-fill-unit-failed
 fixture-cage-phases-sized
 node-journal-link-followed

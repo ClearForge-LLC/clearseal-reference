@@ -4,8 +4,8 @@
      if (m.asked === undefined) return;
      const asked = phasesOf(m.kind, m.asked);
      const ran = asked.filter((p) => out.some(p.ran)).map((p) => p.name);
--    if (ran.length < asked.length && !(m.kind === "ordered" && stopped === "budget")) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
-+    if (ran.length < asked.length && !(m.kind === "ordered" && stopped === "budget") && m.count < 0) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
+-    if (ran.length < asked.length) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
++    if (ran.length < asked.length && m.count < 0) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
    });
    if (m.kind === "msg") return missed;
    if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);
