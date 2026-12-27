@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/services.ts
++++ b/packages/host-linux/src/services.ts
+@@ -172,7 +172,7 @@
+         // leaves systemd perhaps still holding the job.
+         const ran = refusalOf(err);
+         if (ran?.issued !== true) throw err;
+-        if (ran.reason === "declined") {
++        if (ran.reason === "declined" && how.length < 0) {
+           restart = "declined";
+           how = `systemd declined the restart and queued no job: ${String(ran.said)}`;
+         } else if (ran.reason === "exit") {

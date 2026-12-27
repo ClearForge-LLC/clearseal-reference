@@ -1412,3 +1412,5 @@ dispatch-retried-row
 cage-create-dir-judged
 cage-create-dir-unreadable
 cage-kernel-fs-added
+systemd-restart-declined
+hostlinux-restart-declined-answer

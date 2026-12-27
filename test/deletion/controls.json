@@ -22121,6 +22121,36 @@
         "xenfs (0xabba1974): an open and a listing under a root that names no kernel file system are refused",
         "openpromfs (0x9fa1): an open and a listing under a root that names no kernel file system are refused"
       ]
+    },
+    {
+      "id": "systemd-restart-declined",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L4, SYS-24: a restart whose systemctl says systemd would not queue the job is refused with reason declined, and its row ends declined (the stub reads every non-zero exit as a run that failed)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-declined.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 L4): a restart systemd declined to queue answers declined, with systemd's reason and the state read after it, and its row says declined; one that ran and failed still answers failed, with its exit code"
+      ]
+    },
+    {
+      "id": "hostlinux-restart-declined-answer",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L4: service.restart answers a restart systemd declined as declined, with systemd's reason (the stub answers it as the issued case)",
+      "touches": [
+        "packages/host-linux/src/services.ts"
+      ],
+      "stub": "stubs/hostlinux-restart-declined-answer.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 L4): a restart systemd declined to queue answers declined, with systemd's reason and the state read after it, and its row says declined; one that ran and failed still answers failed, with its exit code"
+      ]
     }
   ]
 }
