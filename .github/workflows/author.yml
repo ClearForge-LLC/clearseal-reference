@@ -1,11 +1,13 @@
 # CSR-WO-3006 group C (R1 item 10; the gate's option (b), 2026-12-27): code from outside the project is the moment the
 # gate held the rest of CSR-WO-3005 for (docs/roadmap.md, the CSR-WO-3005 entry). A pull request into main whose author
 # is not one of the project's apps fails this job until the gate, having read it, adds the label outside-author-reviewed.
-# The rule is everyone's, the project's owner included.
+# The rule is everyone's, the project's owner included. The label passes such a pull request only on the event of its
+# being added: new commits (synchronize), and every other event after it, fail whatever the labels, so each new head is
+# read and the label removed and added again.
 #
 # pull_request_target runs this file as it is on main, with the base repository's context, so it holds nothing worth
 # taking: no permissions, no secrets, no checkout and no action, one step on the runner's own shell. The author's login
-# and type and the label names reach the step through env only, never inside the script's text: each is data, never
+# and type, the event's action and label, and the label names reach the step through env only, never inside the script's text: each is data, never
 # code. packages/core/test/boundary/author-check.test.ts reads this file and runs the step's own text on each case.
 name: author
 
@@ -29,6 +31,8 @@ jobs:
           AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
           AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
         run: |
           apps=("clearforgekey[bot]" "clearforge-builders[bot]" "dependabot[bot]")
           label='outside-author-reviewed'
@@ -43,11 +47,17 @@ jobs:
           element="[[,][[:space:]]*\"${label}\"[[:space:]]*[],]"
           labelled=no
           if [[ "${LABELS-}" =~ $element ]]; then labelled=yes; fi
+          # The label counts only on the event of its being added: on new commits, or any other event, the head may
+          # hold what the gate has not read.
+          reviewed=no
+          if [ "$labelled" = yes ] && [ "${EVENT_ACTION-}" = "labeled" ]; then
+            if [ "${EVENT_LABEL-}" = "$label" ]; then reviewed=yes; fi
+          fi
           if [ "$app" = yes ]; then
             echo "The author is one of the project's apps."
-          elif [ "$labelled" = yes ]; then
+          elif [ "$reviewed" = yes ]; then
             echo "The author is not one of the project's apps; the gate has read the pull request and added the label ${label}."
           else
-            echo "The pull request's author is not one of the project's apps. Code from outside the project brings back the rest of CSR-WO-3005 (docs/roadmap.md, the CSR-WO-3005 entry: editions in their own process). The gate adds the label ${label} after reading it." >&2
+            echo "The pull request's author is not one of the project's apps. Code from outside the project brings back the rest of CSR-WO-3005 (docs/roadmap.md, the CSR-WO-3005 entry: editions in their own process). The gate adds the label ${label} after reading it. After new commits, or any other change once it is added, the gate removes the label and adds it again after reading them." >&2
             exit 1
           fi
