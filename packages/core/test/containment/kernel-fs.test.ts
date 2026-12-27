@@ -238,9 +238,10 @@ void describe("CNT-19 (CSR-WO-3006 L1): a file on procfs that moved between its 
     const root = fixture();
     // A file that exists, so there is a resolve before the open to differ from.
     const asked = join(root, "f.txt");
-    // The directory it would create in reads ext4 (CNT-20's check, first); the descriptor procfs.
+    // The directory it would create in reads ext4 (CNT-20's check, first in each attempt); the descriptor procfs. Every
+    // attempt reads ext4 for its directory, so a retry would reach its second open rather than CNT-20's refusal.
     let statfs = 0;
-    const { effects, opens } = moving(asked, join(root, "sub", "g.txt"), Number.POSITIVE_INFINITY, () => (++statfs === 1 ? EXT4 : PROC));
+    const { effects, opens } = moving(asked, join(root, "sub", "g.txt"), Number.POSITIVE_INFINITY, () => (++statfs % 2 === 1 ? EXT4 : PROC));
     const cage = new RecordingCage(parseDomain([`fs:${root}`]), effects);
     await assert.rejects(() => cage.open(asked, "w"), ContainmentRefusal);
     assert.equal(opens(), 1);
