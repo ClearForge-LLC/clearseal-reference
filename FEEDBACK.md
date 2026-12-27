@@ -1,10 +1,10 @@
 # FEEDBACK: CSR-WO-3006 (the Lows backlog, a robust inode bound, and a trigger for code from outside the project)
 
-Branch `wo/CSR-WO-3006` (PR #180), from `main` at `2b89a32`, with `main` at `1ec56fb` merged in. `main`'s FEEDBACK
+Branch `wo/CSR-WO-3006` (PR #180), from `main` at `2b89a32`, with `main` at `fde3659` merged in. `main`'s FEEDBACK
 at the branch point was `-3005a`'s; it stays in `2b89a32`. Every commit's author and committer is the project bot's
 noreply address. No heavy or exhaustion shape ran on the build host: each ran in CI's `cage` job only.
 
-**Decision-needed: yes, six items open** (§3; R1 is §6):
+**Decision-needed: yes, five items open (1, 3, 4, 5, 6)** (§3; R1 is §6):
 1. Group C's pull-request job is built, on the gate's choice of option (b), the gate, 2026-12-27 (§6.10). Three steps
    are the gate's:
    - require it on `main` by its workflow file, not by its job's name. A pull request's own `pull_request`
@@ -25,14 +25,18 @@ noreply address. No heavy or exhaustion shape ran on the build host: each ran in
    `unreached` and its unconfirmed `issued`, and `complete: false` at the byte bound). Changing them is pin drift.
 6. The cage flakes were one class with four causes, one of them this work order's own (§2.1). Each is fixed at
    cause, and a run that did nothing it reported now fails by its cause. The parked run is the next sample.
-7. R1: the slab verdict now fails a run that did not run every phase it asked for (§6.2), and the ordered form at
-   four runs at once never runs all of its phases on CI's runner. Run 52121370297, the first with R1's frame:
-   - one run alone ran all seven phases and passed;
-   - each of four runs at once ran five of seven: its mapping children, under the four runs' contention, took the
-     run to its deadline, and it started neither of the last two datagram phases (two frames say `deadline`, two
-     `end`). All four fail as truncated, so the cage job is red. It is not a flake: the parked run's four-at-once
-     runs had the same shape, and the verdict before R1 passed them.
-   This branch stays red on that job until the gate rules (§3.7).
+7. Closed by the architect's ruling (§3.7, §6.12). The slab verdict fails a run that did not run every phase it asked
+   for (§6.2), at one run and at four, and it has no exception for a run at its budget. **Before R1 the ordered form
+   was certified on five of its seven phases, even at one run**: in R5's order its two large datagram sizes came
+   after the mappings, which ran to the run's deadline, so the verdict passed runs that never sent them (52129069414,
+   one run: datagrams 100, 704 and 1728, files and mappings, stopped at its deadline). Now:
+   - the two large datagram sizes run before the mappings;
+   - **one ordered run** keeps its whole workload, each phase filled to the run's budget, and certifies the worst
+     order's fill against UNCHARGED_PER_RUN;
+   - **four ordered runs at once** certify that concurrent runs each stay under their bound with every phase kind run
+     together. Each of their phases fills a third of the room its charge had left when it began (`c3`), because at
+     full fill three of four runs on the slowest runner measured did not reach the mappings in their time.
+   No bound changed: MemoryMax, RuntimeMaxSec, UNCHARGED_PER_RUN and CAGE-24 stand, and so does the run's time.
 
 R4's host walk (item 7 before R1) has 180 s, by the architect's ruling (§6.9).
 
@@ -46,6 +50,10 @@ R4's host walk (item 7 before R1) has 180 s, by the architect's ruling (§6.9).
 | 52076759009 | PR 180 at `8885020` (group A's first two fixes) | green: the R4 pin read 1761 B an inode; the files form passed at one run and at four |
 | 52089068814 | PR 180 at `7a917c9`, the `cage` job | red: the ordered slab form, one run without a frame at one run and one at four; the journal shows the kernel's OOM killer ended both. The R4 pin mapped 0 inodes after the host's walk did not complete. The files form passed |
 | 52094167033 | `main` at `fde3659`, the `cage` job, attempt 1 | red: the slab files form at four runs at once, runs 1 to 3 without their probe's last line, on `main`'s code, which lacks this work order's teardown room |
+| 52129069414 | PR 180 at `dc954b7`, the `cage` job | red: the ordered slab form in R5's order; one run ran five of seven phases (no large datagrams), each of four at once four or five; all failed as truncated |
+| 52134096068 | PR 180 at `1146d5a`, the `cage` job | red: the large datagrams before the mappings; one run ran all seven; at four at once, runs 2 to 4 did not reach the mappings |
+| 52139669321 | PR 180 at `04c0457` | green, 34 jobs: each run's CPU recorded; a faster runner, all seven phases at one and at four |
+| 52145945325 | PR 180 at `ca8bf0c` | green, 34 jobs: four ordered runs at once capped at a third of each phase; all seven phases at one and at four |
 
 The hermetic tests ran on the build host as an unprivileged user, with no service manager. The probe refuses its
 host-budget operations outside CI, and that guard was left in place.
@@ -178,14 +186,14 @@ pull-request job is built in R1, on the gate's option (b) (§6.10).
 6. **The flakes.** The fixes for the files form and the memory policies have held in three runs each. The ordered
    form's fix and the named failures held in the parked run, 52103156665. The probe's two new guards (the unreadable
    stop and a child's stop) run on CI only, so no mutant of them ran on the build host.
-7. **The truncated slab run (R1).** The ordered form at four runs at once runs five of its seven phases in the run's
-   time on CI's runner, in both runs that show it (52103156665 and 52121370297; the decision list, item 7). Options:
+7. **The truncated slab run (R1).** Closed: the architect ruled (b), then the cap for four runs at once (§6.12). The
+   ordered form at four runs at once ran five of its seven phases in the run's time on CI's runner, in both runs that
+   showed it (52103156665 and 52121370297). Options were:
    - (a) keep it a failure, as built: the cage job is red until the workload changes;
    - (b) change the workload so the ordered form's phases fit the run's time at four at once: fewer mapping children,
      or the two last datagram sizes before the mappings. That changes the measurement, not its bound;
    - (c) a longer run for the ordered form at four at once, which is a change to a bound the WO keeps.
-   Counting a truncated run as passing is not offered: that is the loosening R1 closes. (b) is the builder's
-   recommendation, since it measures every size the form names.
+   Counting a truncated run as passing is not offered: that is the loosening R1 closes.
 
 **Stated limits, recorded:**
 - Group C (R1 item 10): anyone who can add labels (triage or write access) can add the override, today only the owner, and the label stays
@@ -324,9 +332,9 @@ on `b7dd66e`; each Info's text is corrected or stated.
      failure (the OOM killer, a signal) fails the measurement by its result. The ordered form's frame now says why it
      started no further phase (`budget`, `deadline`, `unreadable`); before, a budget and a deadline both read `none`.
      The test passes each measurement the phases it asked for.
-   - The reading this needed (§3.7): an ordered run that started no further phase because its charge was at its
-     budget filled what it may, and is not truncated.
-   - Rows: `fixture-cage-fill-stopped-named`, `-truncated`, `-budget-ends`, `-unit-failed`, `fixture-cage-phases-sized`.
+   - By the architect's ruling on decision 7 (§6.12), a run at its budget before every phase ran is truncated too.
+     The exception R1 first built for it, and its row, are gone.
+   - Rows: `fixture-cage-fill-stopped-named`, `-truncated`, `-unit-failed`, `fixture-cage-phases-sized`.
      The red-proof is hermetic, fed run reports in the shapes CI's runner printed in 52103156665, one for each stop
      kind and each end record. Every existing check stays; no bound changed.
    - After the adversarial pass: a measurement without the launcher returned before its units' results were read,
@@ -428,10 +436,10 @@ on `b7dd66e`; each Info's text is corrected or stated.
         surrogates in the root (item 4).
       - stated as limits, not fixed:
         - SYS-24: only systemctl's first line of standard error is judged; a line after it is not.
-        - judgeFill: the ordered form's `budget` stop is the probe's own reading of its charge; the verdict does not
-          know the run's budget (the probe derives it from its own cgroup's limit), so it takes the probe's word. Among the mapping children's
-          lines, one is enough to count the phase as run; a child that failed is caught by `child` or by its unit's
-          result.
+        - judgeFill: a phase's `budget` or `cap` stop is the probe's own reading of its charge; the verdict does not
+          know the run's budget (the probe derives it from its own cgroup's limit), so it takes the probe's word that a
+          phase ended there. Every phase must still have run and kept something. Among the mapping children's lines,
+          one is enough to count the phase as run; a child that failed is caught by `child` or by its unit's result.
         - APR-41: only a link in the last part of a journal directory or a root is followed. A dangling link higher in
           the path is joined lexically, and so is `..` after a link in a dangling link's target. Only root can make a
           journal directory such a path, and the root is the operator's.
@@ -450,4 +458,45 @@ on `b7dd66e`; each Info's text is corrected or stated.
         unchanged); the shared definition's row names the view's tests, and the view's row leaves the lock.
     - Reduction pass (diff, on that one finding): −1 duplicate (the view's blanks), 1 row folded into another,
       nothing else taken.
+12. **Decision 7, the architect's ruling: what each ordered form certifies, the cap, and what each phase raised.**
+    - Before R1 the ordered form was certified on five of its seven phases, even at one run (52129069414): R5's order
+      put the 3776 and 7872 B datagrams after the mappings, whose children run to the deadline, and the verdict did
+      not ask which phases ran. R1's verdict fails such a run; the sizes now run before the mappings.
+    - **One run** fills each phase to the run's budget and must run all seven. It certifies the worst order's fill
+      against UNCHARGED_PER_RUN (1.5 GiB): 628 MB uncharged at worst in 52134096068, 669 MB in 52139669321, 623 MB in
+      52145945325.
+    - **Four runs at once** certify that concurrent runs each stay under their bound with every phase kind run
+      together. At full fill (52134096068) three of the four ran each phase about 1.5 times slower than the fourth,
+      which kept one run's pace, and reached the end of their files at 7.2 to 7.3 s, at their deadline, so none
+      started its mappings. Trimming the mapping children could not help: they wait, idle, for their phase. Each
+      run's CPU, recorded since 52139669321, did not explain it alone: two runs sharing a CPU lost nothing, and the
+      slowest run there was alone on its CPU. The runner's own pace varied 2 to 3 times between runs (one run's files
+      ended at 4601 ms in 52134096068 and 2105 ms in 52139669321).
+    - **The cap** (`c3`, four runs at once only): each phase fills a third of the room its charge had left when it
+      began. At full fill the slowest runner measured needed about 7.25 s before the mappings; a third is about
+      2.4 s. In 52145945325, on a runner whose one run kept that slow pace (files at 4933 ms), the four capped runs
+      ended their files at 2.1 to 2.3 s and ran their mappings to the deadline; every datagram and files phase
+      stopped at its cap. They left 1,045 MB uncharged at worst together, against 4 × 1.5 GiB, and over the 4 ×
+      100 MB floor that shows they filled.
+    - What each phase raised: the host's SUnreclaim rise from the end of the phase before it to the end of this one,
+      in MB, sampled every 100 ms. At four at once a phase ends at the latest of the four runs, and the rise is the
+      four runs' together; a phase shorter than a sample can read 0 or below, and its rise falls in the next.
 
+      | Phase | One run, 52134096068 | One run, 52145945325 | Four, full fill, 52139669321 | Four, capped, 52145945325 |
+      |---|---|---|---|---|
+      | datagrams 100 B, 1 in 28 | 147 | 155 | 351 | −1 |
+      | datagrams 704 B, 1 in 16 | 13 | 14 | 192 | 94 |
+      | datagrams 1728 B, 1 in 16 | 84 | 45 | 366 | 93 |
+      | datagrams 3776 B, 1 in 8 | −10 | 89 | 272 | 33 |
+      | datagrams 7872 B, 1 in 4 | 62 | 39 | 56 | 0 |
+      | tmpfs files | 354 | 309 | 720 | 615 |
+      | mappings, 10 children | 62 | 54 | 391 | 379 |
+      | peak rise | 715 | 710 | 2,358 | 1,258 |
+
+    - The phase ends behind the table are in each run's frame (`at_ms`, since this item) and the rise in the job's
+      `slab phases` line.
+    - Checked by the verdict's hermetic red-proof (a capped run that ran every phase passes; one without its mappings
+      is truncated; `c3` is no phase outside the ordered form, nor `c10` or an unknown token in it), three mutants of
+      the cap's reading (all killed), the 65 rows over the verdict (all red) and the full check. Not by a further
+      independent read.
+    - Reduction pass (diff): −1 exception and its row; nothing else to remove.
