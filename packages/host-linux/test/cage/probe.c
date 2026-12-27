@@ -43,8 +43,9 @@
 //                             (at most 4,000) named users and as many groups (the ids this process may name), then
 //                             hold: kernel memory a run pins
 //   memfdacl <files> <n> <ms> the same on memfds, each mapped, its descriptor closed
-//   policy <n> <ms>           n one-page ranges of a shared memfd, each given a memory policy, two kinds alternating, the
-//                             mapping a window at a time and each window unmapped, then hold: policies kept in the inode
+//   policy <n> <ms> <left>    n one-page ranges of a shared memfd, each given a memory policy, two kinds alternating, the
+//                             mapping a window at a time and each window unmapped, then hold: policies kept in the inode.
+//                             CSR-WO-3006: stops early (`stopped`) to print before it is killed, left ms from its start
 //   leases <n> <procs> <ms>   in each of procs processes, one file of /tmp (tmpfs) opened to read n times, each open
 //                             given a read lease, mapped, and closed, then hold: leases the descriptor limit does not bound
 //   aio <ms>                  native-AIO contexts, as many events as the host gives, then hold: its shared budget
@@ -629,14 +630,22 @@ static void acls(int memfds, long count, long n, long ms) {
   sleep_ms(ms);
 }
 
-static int policy(long n, long ms) {
+static long sf_now_ms(void);
+/** How long before the program kills the probe a fill stops, to print its line (CSR-WO-3006: measured on CI, a
+ *  policy run killed mid-fill printed nothing, though the host's slab had risen 323 MB). */
+#define PRINT_ROOM_MS 300
+
+static int policy(long n, long ms, long left) {
   const long page = 4096, window = 1024;
   unsigned long node0 = 1;
   long set = 0;
   int first = 0;
+  const long start = sf_now_ms();
+  const char *stopped = "none";
   int fd = memfd_create("clearseal-policy", 0);
   if (fd < 0 || ftruncate(fd, n * page) != 0) first = errno;
   for (long w = 0; w < n && !first; w += window) {
+    if (sf_now_ms() - start >= left - PRINT_ROOM_MS) { stopped = "deadline"; break; }
     long len = n - w < window ? n - w : window;
     char *a = mmap(NULL, (size_t)(len * page), PROT_NONE, MAP_SHARED, fd, w * page);
     if (a == MAP_FAILED) { first = errno; break; }
@@ -647,7 +656,7 @@ static int policy(long n, long ms) {
     }
     munmap(a, (size_t)(len * page));
   }
-  printf("{\"policies\":%ld,\"error\":\"%s\"}\n", set, first ? err(first) : "none");
+  printf("{\"policies\":%ld,\"error\":\"%s\",\"stopped\":\"%s\",\"at_ms\":%ld}\n", set, first ? err(first) : "none", stopped, sf_now_ms() - start);
   fflush(stdout);
   sleep_ms(ms);
   return 0;
@@ -1870,7 +1879,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "caged") && argc == 2) return caged();
   if (!strcmp(op, "threads") && argc == 2) { printf("{\"x32_thread\":\"%s\"", entry(1, 1)); printf(",\"i386_thread\":\"%s\"}\n", entry(0, 1)); return 0; }
   if ((!strcmp(op, "acl") || !strcmp(op, "memfdacl")) && argc == 5) { acls(!strcmp(op, "memfdacl"), strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10)); return 0; }
-  if (!strcmp(op, "policy") && argc == 4) return policy(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10));
+  if (!strcmp(op, "policy") && argc == 5) return policy(strtol(argv[2], NULL, 10), strtol(argv[3], NULL, 10), strtol(argv[4], NULL, 10));
   if (!strcmp(op, "leases") && argc == 5) return in_procs(atoi(argv[3]), leases_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "delegs") && argc == 5) return in_procs(atoi(argv[3]), leases_body, strtol(argv[2], NULL, 10), 1, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "vmanames") && argc == 5) return in_procs(atoi(argv[3]), vmanames_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
