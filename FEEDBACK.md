@@ -5,14 +5,13 @@ at the branch point was `-3005a`'s; it stays in `2b89a32`. Every commit's author
 noreply address. No heavy or exhaustion shape ran on the build host: each ran in CI's `cage` job only.
 
 **Decision-needed: yes, five items open (1, 3, 4, 5, 6)** (§3; R1 is §6):
-1. Group C's pull-request job is built, on the gate's choice of option (b), the gate, 2026-12-27 (§6.10). Three steps
+1. Group C's pull-request job is built, on the gate's choice of option (b), the gate, 2026-12-27 (§6.10). Two steps
    are the gate's:
    - require it on `main` by its workflow file, not by its job's name. A pull request's own `pull_request`
      workflows run from its tree, so a fork can add a job named `pull-request author` that passes; a ruleset that
      requires `.github/workflows/author.yml` from `main` to pass cannot be met that way. The job's name is
      `pull-request author`;
-   - the label stays through later pushes, as the spec states. The change review's option: fail a non-app author's
-     `synchronize` whatever the labels, so each new head needs the label added again;
+   - (the change review's second Medium, the label outliving later pushes, is built by the architect's word: §6.10)
    - its first run is the next pull request after the merge: `pull_request_target` reads the base branch's file, so
      it cannot run on this one.
 2. Closed: the adversarial pass's Medium (§4.1) called for the external red team, which ran and found nothing above
@@ -196,9 +195,11 @@ pull-request job is built in R1, on the gate's option (b) (§6.10).
    Counting a truncated run as passing is not offered: that is the loosening R1 closes.
 
 **Stated limits, recorded:**
-- Group C (R1 item 10): anyone who can add labels (triage or write access) can add the override, today only the owner, and the label stays
-  through later pushes until someone removes it. The check reads who opened the pull request, not who wrote each
-  commit. `pull_request_target` runs the base branch's workflow file, so a change to it takes effect only once it is
+- Group C (R1 item 10): anyone who can add labels (triage or write access) can add the override, today only the owner.
+  The label passes an outsider's pull request only on the event of its own adding, for the head that event names:
+  the gate reads that head. Any later event (new commits, an edit, a reopen, another label added or removed) fails it
+  until the label is removed and added again, a cost paid by the gate, never a pass. The check reads who opened the
+  pull request, not who wrote each commit. The apps are matched by login, not by account id (a Low, logged). `pull_request_target` runs the base branch's workflow file, so a change to it takes effect only once it is
   on `main`.
 - The listing reads procfs's type to decide the skip. No hermetic test reaches that wiring, because the listing uses
   Node's own `opendir`. The churn measurement covers it, and so does `names.ts`'s own test.
@@ -403,14 +404,25 @@ on `b7dd66e`; each Info's text is corrected or stated.
       under bash with GitHub's flags: each app passes, look-alikes and an app's login as a `User` fail, the label
       passes any author, a name that only holds the label's text does not, and an unknown author without it fails.
       That last test needs bash, so it is a declared skip on Windows.
+    - The change review's option for its second Medium, by the architect's word before the gate: an outsider's
+      labelled pull request passes only on the `labeled` event of `outside-author-reviewed` itself. New commits
+      (`synchronize`) fail whatever the labels, and the message says the gate removes the label and adds it again
+      after reading them. The event's action and label come through `env` (`github.event.action`,
+      `github.event.label.name`), pinned in the shape test. Wider than the word asked: every other event after the
+      label fails too, since an edit or a reopen after new commits would otherwise pass the new head with the label
+      still on. Red-proof (fails on the step before it): a labelled outsider's `synchronize` fails, the label's own
+      `labeled` event passes, each app's `synchronize` passes; an edit, a reopen, an open, another label added or
+      removed, the label removed, the label named by the event but not on the pull request, and a near spelling of the
+      action or the label each fail. Three mutants (the action dropped, the event's label dropped, the old pass on
+      the label alone) each killed. Rows: `author-check-label-event-action`, `-label-event-name`, one for each half.
     - Rows: `author-check-app-type`, `-login-exact`, `-label-element`, `-fails-otherwise`, `-job-permissions`. The
       workflow is a named test-code control of the deletion runner, as the cage fixture's client is. Their §8 title
       is the release-integrity row's, the nearest built control: what code may reach the project.
     - Passes over group C:
       - change review: 2 Medium, 1 Low, 2 hardening, 3 threat-model updates. The Mediums are the gate's steps above
-        (a required check matched by name can be met by a same-named job a fork adds; the label outlives later pushes,
-        as the spec states). The Low: the apps are matched by login, which a rename can change, not by account id;
-        not built, the spec names logins. Hardening, not built: an app's pass does not check that the pull request's
+        (a required check matched by name can be met by a same-named job a fork adds, the gate's step; the label
+        outlived later pushes, now built, above). The Low, logged by the architect's word: the apps are matched by
+        login, which a rename can change, not by account id; not built, the spec names logins. Hardening, not built: an app's pass does not check that the pull request's
         head is in this repository (the builders' tool opens only same-repository heads, and so does dependabot).
         The other hardening note (a condition or an error let through on the job) is met by the pin below.
       - adversarial pass, by running the step: the step held, 4,000 generated label lists among them, a pass exactly
