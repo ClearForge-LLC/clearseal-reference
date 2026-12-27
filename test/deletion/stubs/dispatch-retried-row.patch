@@ -1,0 +1,10 @@
+--- a/packages/core/src/transport/dispatch.ts
++++ b/packages/core/src/transport/dispatch.ts
+@@ -835,7 +835,6 @@
+   const reachedNow = reached();
+   let retried = 0;
+   for (let i = 0; i < reachedNow.length; i++) if ((reachedNow[i] as Reach).retried === true) retried += 1;
+-  if (retried > 0) ctx.audit("cage-retried", { ...target.subject, kind: "fs", count: retried });
+   const refusal = containment();
+   if (refusal !== undefined) {
+     outcome.value = "containment-refused";

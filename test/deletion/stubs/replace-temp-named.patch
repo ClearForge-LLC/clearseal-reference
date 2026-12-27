@@ -1,7 +1,7 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1415,7 +1415,7 @@
-       if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle, undefined)))) {
+@@ -1456,7 +1456,7 @@
+       if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && (await this.#heldInside(handle, undefined)) !== "inside")) {
          this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
        }
 -      if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });

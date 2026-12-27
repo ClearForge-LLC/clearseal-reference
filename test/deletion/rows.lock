@@ -1406,3 +1406,6 @@ runner-removal-reported
 fixture-cage-dentry-page-judged
 fixture-cage-slab-cmdline-refused
 fixture-cage-link-local-refused
+cage-retry-rechecks
+cage-create-not-retried
+dispatch-retried-row

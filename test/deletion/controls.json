@@ -22023,6 +22023,52 @@
       "mustFail": [
         "CAGE-24, fix rounds R4 and R5: a host with a file system mounted below /usr, /usr not a directory, or a bound path that does not end inside /usr on its device, is refused by name: the inode term would not count what a run sees"
       ]
+    },
+    {
+      "id": "cage-retry-rechecks",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L1, CNT-19: the one retry of a file on procfs that moved between its resolve and its open runs every check again on the new descriptor, and a second move is refused (the stub passes the retry unchecked)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-retry-rechecks.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "a persistent swap, and another process's entry, are refused after one retry, never a second",
+        "the retry runs every check again: on procfs under a root that names no kernel file system CNT-18 refuses it; the same retry on ext4 answers"
+      ]
+    },
+    {
+      "id": "cage-create-not-retried",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L1, CNT-19: an open that creates is never retried; its moved descriptor is refused at once (the stub retries it)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-create-not-retried.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "an open that creates is never retried: the moved descriptor is refused at once"
+      ]
+    },
+    {
+      "id": "dispatch-retried-row",
+      "section8": "Reach harness",
+      "control": "CSR-WO-3006 L1, CNT-19: the opens the cage retried once and allowed are counted in the call's cage-retried row",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-retried-row.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "a retried open is counted in the call's cage-retried row, and the call answers"
+      ]
     }
   ]
 }
