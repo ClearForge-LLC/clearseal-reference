@@ -686,6 +686,12 @@ and says so. The closure for both stays the separate kernel the operator ruled (
     was slow (the host's `/usr` walk took 40 s, 4 to 24 s before; the idle run walked 10,435 entries of 220,474), so the
     pinning run mapped 147,279 and held 319 MB. That is the slow walk R5's paced shape measures (4,261 B an inode), far
     inside CAGE-24's term. Whether R4's own bound should allow for a slow walk is the architect's call; it is unchanged.
+- **After merge, main's cage job (run 52052929511) went red on the owners' producer floor, fixed at cause on its own
+  branch:** without the launcher the runs made 1,041,360 owners against a floor of 0.9 of the nominal 1,280,000, since
+  20 of the 32 processes reached their deadline on a slower runner; their cache still rose 1,041,300 objects (67 MB),
+  none shipped. That floor measured the runner, not the deny. The producer floor is now what the measurement needs:
+  every process prints its line, and the owners made, at the records' object size, stand clear of twice
+  `OWNER_VARIANCE`. Every other assertion is unchanged.
 - **Reduction pass (diff):** −12 net · 1 duplicate removed (the two inode-pin shapes share one measure, and its
   parse) · 1 dead path removed (the host's `max_dgram_qlen` read) · 0 protected kept · 0 findings.
 
