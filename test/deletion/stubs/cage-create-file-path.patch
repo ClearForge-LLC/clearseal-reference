@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1444,7 +1444,7 @@
+       const type = this.#fsTypeAt(link);
+       // The file's would-be real path, not its directory's: a root that names one kernel file (CNT-17) holds the file,
+       // not the directory it is in.
+-      return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(posix.join(realpathOwn(link), posix.basename(path)));
++      return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(realpathOwn(link));
+     } catch {
+       return false;
+     } finally {

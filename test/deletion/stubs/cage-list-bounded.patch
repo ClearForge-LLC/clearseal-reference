@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/names.ts
 +++ b/packages/core/src/containment/names.ts
-@@ -37,7 +37,6 @@
+@@ -45,7 +45,6 @@
        }
        if (entry === null) return names;
        appendOwn(names, entry.name);
--      if (names.length > bound) throw tooMany();
+-      if (names.length + skipped > bound) throw tooMany();
      }
    } finally {
      await d.close().catch(() => undefined);

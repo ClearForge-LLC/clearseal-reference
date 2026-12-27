@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -420,7 +420,7 @@
-             // (its limit, a signal, its output cap, the call revoked) is `issued`: systemd may hold the job, and stopping
-             // systemctl does not take it back.
+@@ -422,7 +422,7 @@
              const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
--            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : "issued", reason });
-+            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason });
+             // CSR-WO-3006 L4: a restart that failed or was declined carries systemctl's exit code to the row.
+             const exit = started && (reason === "exit" || reason === "declined") && err instanceof ServiceRefusal ? err.exitCode : undefined;
+-            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : "issued", reason, ...(exit === undefined ? {} : { exit }) });
++            onCall?.({ op, unit, phase: "ended", outcome: "refused", reason, ...(exit === undefined ? {} : { exit }) });
            } catch (hookErr) {
              reject(handedError(hookErr));
              return;

@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/names.ts
++++ b/packages/core/src/containment/names.ts
+@@ -38,7 +38,6 @@
+       } catch (e) {
+         if (skipGone && gone(e, at)) {
+           skipped += 1;
+-          if (names.length + skipped > bound) throw tooMany();
+           continue;
+         }
+         throw e;

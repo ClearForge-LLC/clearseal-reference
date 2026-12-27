@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -421,7 +421,7 @@
+             // systemctl does not take it back.
+             const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
+             // CSR-WO-3006 L4: a restart that failed or was declined carries systemctl's exit code to the row.
+-            const exit = started && (reason === "exit" || reason === "declined") && err instanceof ServiceRefusal ? err.exitCode : undefined;
++            const exit = started && (reason === "exit" || reason === "declined") && err instanceof ServiceRefusal && op.length < 0 ? err.exitCode : undefined;
+             onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : "issued", reason, ...(exit === undefined ? {} : { exit }) });
+           } catch (hookErr) {
+             reject(handedError(hookErr));

@@ -1,9 +1,9 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1257,7 +1257,7 @@
-     const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0;
-     // CNT-19 (CSR-WO-3006 L1): retried once on procfs, never for an open that creates.
-     const attempt = (): Promise<{ handle: FileHandle; held: Held }> => this.#openHeld(path, mode, normalized, flags);
+@@ -1283,7 +1283,7 @@
+       if (tries++ > 0) this.#admit(path, mode, true);
+       return this.#openHeld(path, mode, normalized, flags);
+     };
 -    const { handle, held } = ((flags ?? 0) & constants.O_CREAT) !== 0 ? await attempt() : await this.#onceMore(attempt, "open", { kind: "fs", sink: path, mode, allowed: true, retried: true });
 +    const { handle, held } = false ? await attempt() : await this.#onceMore(attempt, "open", { kind: "fs", sink: path, mode, allowed: true, retried: true });
      if (held !== "inside") {

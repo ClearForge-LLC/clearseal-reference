@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -609,7 +609,7 @@
+   if (process.platform !== "linux") return false;
+   // The cage's own resolver (CNT-12's), so a root spelled through a link to a journal directory not there yet (volatile
+   // storage) is judged by where it leads, as the cage bounds it.
+-  const real = (p: string): string[] => [p, resolveReal(p)];
++  const real = (p: string): string[] => [p, p];
+   const journals = JOURNAL_DIRS.flatMap(real);
+   return real(root).some((r) => journals.some((j) => within(j, r) || within(r, j)));
+ }

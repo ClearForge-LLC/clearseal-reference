@@ -1,8 +1,8 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1436,7 +1436,7 @@
-       const type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
-       return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(realpathOwn(link));
+@@ -1446,7 +1446,7 @@
+       // not the directory it is in.
+       return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(posix.join(realpathOwn(link), posix.basename(path)));
      } catch {
 -      return false;
 +      return true;

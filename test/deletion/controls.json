@@ -12855,6 +12855,36 @@
       ]
     },
     {
+      "id": "cage-list-skips-bounded",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L2, CNT-15: skipped entries count toward the bound, so skipping never reads without end (the stub drops the count's check)",
+      "touches": [
+        "packages/core/src/containment/names.ts"
+      ],
+      "stub": "stubs/cage-list-skips-bounded.patch",
+      "tests": [
+        "packages/core/test/containment/names.test.ts"
+      ],
+      "mustFail": [
+        "the bound holds: one name more than the bound fails the listing, and skipped entries count toward it, so skipping never reads without end"
+      ]
+    },
+    {
+      "id": "cage-list-gone-procfs-only",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L2, CNT-15: a gone entry is skipped only on procfs; elsewhere it fails the listing (the stub skips it everywhere)",
+      "touches": [
+        "packages/core/src/containment/names.ts"
+      ],
+      "stub": "stubs/cage-list-gone-procfs-only.patch",
+      "tests": [
+        "packages/core/test/containment/names.test.ts"
+      ],
+      "mustFail": [
+        "off procfs a gone entry fails the listing, as before: a file system that names entries without their type could name a file that is there"
+      ]
+    },
+    {
       "id": "cage-list-skips-vanished",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-3006 L2, CNT-15: an entry gone before Node could type it is skipped, not the listing failed (the stub drops the skip)",
@@ -22071,6 +22101,36 @@
       ]
     },
     {
+      "id": "cage-retry-admit-one-row",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L1, CNT-19: the retry's admission records only a refusal, so a passing retry is one allowed reach (the stub records it again)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-retry-admit-one-row.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a stubbed eviction passes on the retry, marked retried, after one more open; with no retry it was refused"
+      ]
+    },
+    {
+      "id": "cage-retry-admitted",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L1, CNT-19: an open's retry runs the checks before its open again (the stub skips them)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-retry-admitted.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a retry runs the checks before its open again: a leaf made a link after the first open is refused before any second open"
+      ]
+    },
+    {
       "id": "cage-create-not-retried",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-3006 L1, CNT-19: an open that creates is never retried; its moved descriptor is refused at once (the stub retries it)",
@@ -22117,6 +22177,21 @@
       ]
     },
     {
+      "id": "cage-create-file-path",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L3, CNT-20, CNT-17: a create is judged by the file's would-be real path, so a root naming one kernel file holds it (the stub judges the directory)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-create-file-path.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006 L3 (CNT-20, CNT-17): a root that names one procfs file still opens it to append; the file beside it stays refused"
+      ]
+    },
+    {
       "id": "cage-create-dir-unreadable",
       "section8": "containment_domain as a sink set; exec refused a domain",
       "control": "CSR-WO-3006 L3, CNT-20: a directory whose file system type cannot be read refuses the create (the stub allows it)",
@@ -22160,6 +22235,36 @@
         "packages/core/src/containment/systemd.ts"
       ],
       "stub": "stubs/systemd-restart-declined.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 L4): a restart systemd declined to queue answers declined, with systemd's reason and the state read after it, and its row says declined; one that ran and failed still answers failed, with its exit code"
+      ]
+    },
+    {
+      "id": "dispatch-service-exit",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L4, SYS-9: the service-call row carries the call's exit code (the stub drops it from the row)",
+      "touches": [
+        "packages/core/src/transport/dispatch.ts"
+      ],
+      "stub": "stubs/dispatch-service-exit.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 L4): a restart systemd declined to queue answers declined, with systemd's reason and the state read after it, and its row says declined; one that ran and failed still answers failed, with its exit code"
+      ]
+    },
+    {
+      "id": "systemd-restart-exit-code",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L4, SYS-9: a failed or declined restart's call carries systemctl's exit code (the stub drops it)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-exit-code.patch",
       "tests": [
         "packages/host-linux/test/services.test.ts"
       ],
@@ -22220,6 +22325,21 @@
         "packages/core/src/node/start.ts"
       ],
       "stub": "stubs/node-stderr-beside-journal.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 I1): the stderr notifier beside an fs: root over the journal's files refuses start, above them, at them or below them; a root beside them does not"
+      ]
+    },
+    {
+      "id": "node-journal-resolved",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3006 I1, APR-41: a root is judged by where the cage's resolver leads, not its spelling alone (the stub keeps the spelling)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-journal-resolved.patch",
       "tests": [
         "packages/core/test/node/own-unit.test.ts"
       ],

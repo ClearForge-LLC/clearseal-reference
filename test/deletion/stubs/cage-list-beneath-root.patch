@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1629,7 +1629,7 @@
+@@ -1689,7 +1689,7 @@
          // Nothing there: the read below reports it, as an open's does.
        }
      }
@@ -9,8 +9,8 @@
      this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
      const dir = normalized ?? path;
      let held: FileHandle | undefined;
-@@ -1651,7 +1651,7 @@
-       // CNT-19 (CSR-WO-3006 L1): retried once on procfs, as an open is.
+@@ -1714,7 +1714,7 @@
+       // every check after the open runs on the new descriptor.
        const { handle: dirHandle, held: verdict } = await this.#onceMore(openDir, "list", { kind: "fs", sink: path, mode: "r", list: true, allowed: true, retried: true });
        held = dirHandle;
 -      if (verdict !== "inside") {
