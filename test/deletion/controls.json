@@ -22040,6 +22040,186 @@
       ]
     },
     {
+      "id": "fixture-cage-fill-no-end-named",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, judgeFill): a run whose report has no end fails with why it did nothing, beside every other verdict (the stub names nothing)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-no-end-named.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-no-frame",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: a run that sent no completion frame says so (the stub drops it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-no-frame.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-host-walk",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: the host's walk of /usr that did not complete, so the run's walk was cold (the stub drops it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-host-walk.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-run-walk",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: the run's own walk that did not complete in its time (the stub drops it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-run-walk.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-no-line",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: a probe that printed no line (the stub drops it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-no-line.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-signal",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: a probe the program stopped by a signal at its deadline (the stub drops it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-signal.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-status",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: a probe that ended with a non-zero status (the stub drops it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-status.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-stops",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: a probe that stopped at its deadline, its end, an unreadable charge or a failed child (the stub drops them)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-stops.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-unit-failed",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: each unit the service manager ended in failure, with what its result means (the stub drops them)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-unit-failed.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-unit-unread",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: that the service manager's results were not read (the stub drops it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-unit-unread.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-unit-none",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: that the service manager ended none of a frameless run's units in failure (the stub drops it)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-unit-none.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
+      "id": "fixture-cage-why-clean-named",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 (test/cage/client.ts, whyNothing): a run that reported nothing is named by its cause: a run with no other cause found is named as one that ended cleanly with nothing done, never an empty reason (the stub gives none)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-why-clean-named.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure"
+      ]
+    },
+    {
       "id": "fixture-cage-dentry-page-judged",
       "section8": "Linux per-process cage (fixture)",
       "control": "CSR-WO-3005a R5 change review, CAGE-24 (test/cage/client.ts, dentryPage): the dentry term counts the dentry cache's slab as SLUB sizes it for the host's possible CPUs, not a page (the stub gives a page)",

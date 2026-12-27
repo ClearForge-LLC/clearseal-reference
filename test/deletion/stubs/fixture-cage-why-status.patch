@@ -1,0 +1,11 @@
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -859,7 +859,7 @@
+   if (walk !== undefined && walk["complete"] !== true) facts.push(`its walk of /usr did not complete in its time (${walkOf(walk)})`);
+   if (r !== undefined && ls.length === 0) facts.push("its probe printed no line");
+   if (r !== undefined && typeof r.signal === "string") facts.push(`the program stopped its probe with ${r.signal} at its deadline`);
+-  else if (r !== undefined && r.status !== 0) facts.push(`its probe ended with status ${String(r.status)}`);
++  else if (r !== undefined && r.status !== 0 && facts.length < 0) facts.push(`its probe ended with status ${String(r.status)}`);
+   const stops = [...new Set(ls.map((l) => l["stopped"]).filter((x) => x === "deadline" || x === "end" || x === "unreadable" || x === "child"))];
+   for (const x of stops) facts.push(x === "unreadable" ? "its probe could not read its own charge, so it stopped" : x === "child" ? "a child of its probe failed, so it stopped" : `its probe stopped at its ${String(x)}`);
+   if (e.failed === undefined) facts.push("the service manager's results were not read");
