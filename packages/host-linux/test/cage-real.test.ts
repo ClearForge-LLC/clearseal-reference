@@ -961,7 +961,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           const ends = r.value.map((v) => (typeof v === "string" ? v.slice(0, 120) : `${String((v as { status?: unknown } | null)?.status)}/${String((v as { signal?: unknown } | null)?.signal)}`));
           const worst = Math.max(r.uncharged, r.unchargedSlab);
           // Fix round R4: the verdict is judgeFill's (client.ts), whose hermetic cases show a run that filled nothing red.
-          missed.push(...judgeFill({ name, kind: k.kind, count, runs: r.value.map((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined, ends: r.value.map((v) => ({ said: v, failed })) }));
+          missed.push(...judgeFill({ name, kind: k.kind, count, runs: r.value.map((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined, ends: r.value.map((v) => ({ said: v, failed })), asked: k.spec }));
           t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}; how each run ended: ${ends.join(", ")}; units ended in failure: ${failed.join(", ") || "none"}`);
           await sleep(1000);
         }

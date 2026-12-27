@@ -536,6 +536,40 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.match(judgeFill({ ...good, runs: [run, run.slice(0, 1)], worst: 2 * 768 * 2 ** 20 + 1 }).join("; "), /run 2: the run did nothing it reported.*over 2 × 805306368 B/);
   });
 
+  void it("red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget", () => {
+    // The ordered form as CI's runner ran it (run 52103156665), one run: three datagram phases, the files phase, the
+    // frame (no further phase started: the charge was at its budget), then the ten mapping children's lines.
+    const spec = ["100:28", "704:16", "1728:16", "f21", "v21x10", "3776:8", "7872:4"];
+    const kids = Array.from({ length: 10 }, (_, i) => ({ kind: "vmas", proc: i, n: 21, kept: 744, stopped: "deadline", at_ms: 7740 }));
+    const head = [{ kind: "dgram", size: 100, kept: 8723, stopped: "budget" }, { kind: "dgram", size: 704, kept: 8912, stopped: "budget" }, { kind: "dgram", size: 1728, kept: 4672, stopped: "budget" }, { kind: "files", n: 21, kept: 7912, stopped: "budget", fill_ms: 2425, at_ms: 6005 }];
+    const budget = [...head, { slabfrag: "ordered", stopped: "budget", charged: 233865216, at_ms: 7099 }, ...kids];
+    const one: FillMeasurement = { name: "ordered, 1 run", kind: "ordered", count: 1, runs: [budget], worst: 404_476_424, counted: 91, fired: false, bound: UNCHARGED_PER_RUN, ends: [{ said: {}, failed: [] }], asked: spec };
+    assert.deepEqual(judgeFill(one), []);
+    // Stopped by a phase's teardown room before its mappings (one of four runs at once on that runner): truncated.
+    const cut = [...head.slice(0, 3), { kind: "files", n: 21, kept: 6913, stopped: "end", fill_ms: 2787, at_ms: 7193 }, { slabfrag: "ordered", stopped: "end", charged: 1, at_ms: 7194 }];
+    assert.deepEqual(judgeFill({ ...one, runs: [cut] }), ["ordered, 1 run, run 1: truncated: it ran dgram 100, dgram 704, dgram 1728, files of dgram 100, dgram 704, dgram 1728, files, mappings, dgram 3776, dgram 7872, and stopped at end"]);
+    // The same shape stopped at its deadline, or for no reason the frame gives, is truncated too; at its budget it is not.
+    for (const stopped of ["deadline", "none"]) assert.match(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped, charged: 1 }]] }).join(), new RegExp(`run 1: truncated: it ran dgram 100, dgram 704, dgram 1728, files of .*, and stopped at ${stopped}$`), stopped);
+    assert.match(judgeFill({ ...one, runs: [[head[0] ?? {}, { slabfrag: "ordered", stopped: "deadline", charged: 1 }]] }).join(), /run 1: truncated: it ran dgram 100 of /);
+    // A stop the probe could not fill past fails by its name, whatever ran.
+    assert.deepEqual(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped: "unreadable", charged: -1 }, ...kids]] }), ["ordered, 1 run, run 1: it stopped as unreadable: its probe could not read its own charge"]);
+    assert.match(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped: "child", charged: 1 }, ...kids]] }).join(), /^ordered, 1 run, run 1: it stopped as child: a child of its probe failed$/);
+    // The files form (two plain numbers): files, then mappings to the deadline, is the fill's own end; without its
+    // mappings phase it is truncated, and a budget stop does not excuse it outside the ordered form.
+    const files = [{ kind: "files", n: 21, kept: 9473, stopped: "budget", fill_ms: 2995, at_ms: 4688 }, { kind: "vmas", n: 21, kept: 12971, stopped: "deadline", at_ms: 7698 }];
+    const f: FillMeasurement = { ...one, name: "files, 1 run", kind: "files", runs: [[...files, { slabfrag: "files", stopped: "deadline", charged: 1 }]], asked: ["21", "21"] };
+    assert.deepEqual(judgeFill(f), []);
+    for (const stopped of ["deadline", "budget"]) assert.match(judgeFill({ ...f, runs: [[files[0] ?? {}, { slabfrag: "files", stopped, charged: 1 }]] }).join(), new RegExp(`files, 1 run, run 1: truncated: it ran files of files, mappings, and stopped at ${stopped}$`), stopped);
+    // The datagram form: each size is a phase, matched by its size.
+    const d: FillMeasurement = { ...one, name: "dgram, 1 run", kind: "dgram", runs: [[{ kind: "dgram", size: 7872, kept: 3972, stopped: "budget" }, { kind: "dgram", size: 100, kept: 6790, stopped: "budget" }, { slabfrag: "dgram", stopped: "none", charged: 1 }]], asked: ["7872:4", "3776:8", "100:23"] };
+    assert.match(judgeFill(d).join(), /dgram, 1 run, run 1: truncated: it ran dgram 7872, dgram 100 of dgram 7872, dgram 3776, dgram 100, and stopped at none$/);
+    assert.deepEqual(judgeFill({ ...d, asked: ["7872:4", "100:23"] }), []);
+    // A unit the service manager ended in failure fails the measurement by its result, though every run's frame came.
+    assert.deepEqual(judgeFill({ ...one, ends: [{ said: {}, failed: ["oom-kill"] }] }), ["ordered, 1 run: the service manager ended a unit with 'oom-kill' (the kernel's OOM killer, at the unit's MemoryMax)"]);
+    assert.deepEqual(judgeFill({ ...one, ends: [{ said: {}, failed: ["signal"] }] }), ["ordered, 1 run: the service manager ended a unit with 'signal' (a signal ended the program)"]);
+    assert.deepEqual(judgeFill({ ...one, ends: [{ said: {} }] }), [], "results not read: the frame's checks stand alone");
+  });
+
   void it("CAGE-24, fix round R4: a host whose net.core.wmem_max is over the value the uncharged figure was measured with, or unreadable, is refused by name", () => {
     assert.equal(WMEM_MAX_MEASURED, 4 * 2 ** 20);
     const runner = "212992\n";

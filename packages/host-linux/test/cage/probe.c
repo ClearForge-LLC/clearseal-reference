@@ -1609,8 +1609,8 @@ static void sf_kids_go(void) {
 // slabfrag <kind> <run_ms> <hold_ms> <end_ms> <size:N> ... [N N]: kind msg (sizes are payloads), dgram (sizes are datagram
 // lengths), files (the two plain N: files, then mappings) or all (dgram's sizes, then files'); or ordered (fix round
 // R5), whose phases run in the order given: <len>:<N> datagrams, f<N> files, v<N>x<K> mapping splits in K children. A
-// phase of the ordered kind that would start at the budget or the deadline is not started and prints no line. One CPU,
-// the one it starts on.
+// phase of the ordered kind that would start at the budget or the deadline is not started and prints no line, and the
+// frame's "stopped" says which. One CPU, the one it starts on.
 static int slabfrag(int argc, char **argv) {
   const char *kind = argv[2];
   sf_begin(strtol(argv[3], NULL, 10), strtol(argv[5], NULL, 10));
@@ -1627,7 +1627,11 @@ static int slabfrag(int argc, char **argv) {
     if (x && *x == 'x' && sf_go < 0) sf_kids_fork(n, atoi(x + 1), hold);
   }
   for (int i = 6; i < argc && !sf_stop; i++) {
-    if (ordered && sf_check() != NULL) break;
+    // CSR-WO-3006 R1: why the ordered form starts no further phase is the frame's: "budget" (the charge is at its
+    // budget: the run has filled what it may), "deadline" or "unreadable". The verdict tells a run that filled to its
+    // budget from one cut short by its time.
+    const char *at = ordered ? sf_check() : NULL;
+    if (at) { sf_stop = at; break; }
     if (ordered && argv[i][0] == 'f') { sf_files(strtol(argv[i] + 1, NULL, 10)); continue; }
     if (ordered && argv[i][0] == 'v') { sf_kids_go(); continue; }
     int size = atoi(argv[i]);
