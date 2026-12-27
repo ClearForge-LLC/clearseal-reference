@@ -484,6 +484,16 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
+- **CSR-WO-3005a:** the cage's launcher, an argument-checking system-call filter (with fix rounds R1 to R5) (#174):
+  `packages/host-linux/cage/launcher.c`, the cage unit's `ExecStart`, refuses unless NoNewPrivs is set, installs one
+  fixed 86-instruction classic-BPF filter that compares arguments as the kernel reads them, and runs the program with
+  an empty environment. It closes `-3002`'s three stated kernel routes and the further routes of the same classes,
+  and the per-user budgets the kernel counts against the host root user. The unit gains `LimitSIGPENDING=64`,
+  `LimitMSGQUEUE=0` and `LimitMEMLOCK=0`. The client gains the launcher's source digest (CAGE-20), and refuses strict
+  overcommit (CAGE-22), a small root signal budget (CAGE-23), and a host too small for the uncharged kernel memory a
+  run may hold (CAGE-24). Uncharged kernel memory on a shared kernel is a stated limit, bounded by measured floors that
+  are not ceilings; the closure is a separate kernel, `-3005`'s. The test runner gives each run a private temporary
+  directory and fails when tests leave anything in it.
 - **CSR-WO-3002:** the Linux per-process cage, a socket-activated systemd fixture (#171): two shipped unit files
   (`packages/host-linux/cage/`), a client that holds no grant and refuses unless the installed units and the host
   meet the cage's requirements, and CI tests that red-prove every reach class. Three kernel routes are stated limits

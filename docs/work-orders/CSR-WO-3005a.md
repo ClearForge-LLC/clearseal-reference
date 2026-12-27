@@ -1,10 +1,17 @@
 # CSR-WO-3005a — The cage's launcher: an argument-checking filter before the program runs
 
-> **Status: written 2026-12-26 and fired on the gate's go** ("Please start the launcher, the first part of
-> CSR-WO-3005, which closes the three gaps recorded as limits"). The first part of `-3005`, on `-3002`'s merged
-> fixture (`9c9d44c`). Security-critical: an external red team runs before merge, and the stop rule holds (no
-> Critical, High or Medium open at merge; Lows logged). The rest of `-3005` (an edition in its own long-lived child)
-> is not in this work order.
+> **Status: merged `f0af91c` (PR #174, 2026-12-27) on the gate's ruling.** The launcher went through an external red
+> team, five fix rounds and four re-tests (FEEDBACK §5 to §9). The last two re-tests found no Critical or High; their
+> Mediums were bounds of one class the gate accepted as a stated limit. The gate's rulings: uncharged kernel memory on
+> a shared kernel is a stated limit, bounded by `UNCHARGED_PER_RUN` and CAGE-24's refusal of a host too small for it;
+> the higher host memory that refusal needs is accepted for now, and the rest of `-3005` shrinks it; truly hostile
+> long-lived programs, the rest of `-3005`, run in their own small virtual machine; no fifth re-test; the filter keeps
+> denying a program's own seccomp filters; CAGE-21 stays a lock check with the filter count as a lower bound; and
+> ordinary signals, at most 1,984 a run, are a stated limit with CAGE-23's refusal. Open for `-3005`: whether
+> `INODE_PIN` allows for a slow walk (FEEDBACK §9.3). Earlier status, kept for the record: written 2026-12-26 and fired
+> on the gate's go ("Please start the launcher, the first part of CSR-WO-3005, which closes the three gaps recorded as
+> limits"), the first part of `-3005`, on `-3002`'s merged fixture (`9c9d44c`). The rest of `-3005` (an edition in its
+> own long-lived child) is not in this work order.
 
 ## Why
 
