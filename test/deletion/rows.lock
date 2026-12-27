@@ -1460,3 +1460,6 @@ replace-temp-made-heard
 cage-kernel-fs-added-r1
 unseen-blank-measured
 hostlinux-root-blank-measured
+systemd-restart-failed-exact
+fixture-cage-fill-stopped-own
+fixture-cage-fill-unit-failed-bare

@@ -57,6 +57,6 @@
   },
   {
     "path": "packages/core/test/boundary/editions.test.ts",
-    "reason": "a check on the repository's layout, not on a source file (CSR-WO-3006 group C): it reads packages/ and pins/, so there is no control line a stub could delete; its red-proof is its own planted names and, since R1, a fixture tree with a link and a file under packages/ and a new, missing or reordered workspace glob"
+    "reason": "a check on the repository's layout, not on a source file (CSR-WO-3006 group C): it reads packages/ and pins/, so there is no control line a stub could delete; its red-proof is its own planted names and, since R1, a fixture tree with a link and a file under packages/, a link in a known name's place or packages/ itself a link, and a new, missing, absent or reordered workspace glob"
   }
 ]

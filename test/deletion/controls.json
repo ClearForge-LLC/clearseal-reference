@@ -22855,6 +22855,51 @@
         "red-proof (CSR-WO-3006 R1): a root with a filler, a blank glyph, a private-use, an unassigned or a lone surrogate code point refuses start, by its code point",
         "CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see"
       ]
+    },
+    {
+      "id": "systemd-restart-failed-exact",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 R1, L4, SYS-24: failed is read only from systemd's report that the unit's job failed; its other job results (canceled, timed out, collected) read unconfirmed (the stub reads any line about the unit's job as failed)",
+      "touches": [
+        "packages/core/src/containment/systemd.ts"
+      ],
+      "stub": "stubs/systemd-restart-failed-exact.patch",
+      "tests": [
+        "packages/host-linux/test/services.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1, L4): only systemd's own refusals read declined; a reply lost after the request, or any other words, answer issued, its outcome unknown"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-stopped-own",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 R1 (judgeFill): a stop is known by name only among the verdict's own names, never an inherited member of an object (the stub reads the lookup through the prototype)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-stopped-own.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+      ]
+    },
+    {
+      "id": "fixture-cage-fill-unit-failed-bare",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "CSR-WO-3006 R1 (judgeFill): a unit the service manager ended in failure fails a measurement without the launcher too, which has no bound to judge (the stub judges it only with a bound)",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-fill-unit-failed-bare.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that filled to its budget"
+      ]
     }
   ]
 }

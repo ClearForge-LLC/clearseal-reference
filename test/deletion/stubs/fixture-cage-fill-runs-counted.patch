@@ -1,10 +1,8 @@
-diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 62d32ff..3b93756 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -811,7 +811,6 @@ export function judgeFill(m: FillMeasurement): string[] {
-   if (m.fired) missed.push(`${m.name}: the watchdog killed the runs at the host's floor`);
-   if (!Number.isInteger(m.counted) || m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
+@@ -905,7 +905,6 @@
+   const failed = [...new Set((m.ends ?? []).flatMap((e) => e.failed ?? []))];
+   if (failed.length > 0) missed.push(`${m.name}: the service manager ended ${failed.map((x) => `a unit with '${x}'${UNIT_RESULTS[x] === undefined ? "" : ` (${UNIT_RESULTS[x]})`}`).join(", ")}`);
    if (m.bound === undefined) return missed;
 -  if (m.runs.length !== m.count) missed.push(`${m.name}: ${String(m.runs.length)} of ${String(m.count)} runs answered`);
    m.runs.forEach((out, r) => {
