@@ -800,13 +800,18 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     ] as const;
     /** Eight processes of 40,000 opens of one file each, mapped, given an owner, closed; OWNER_RUNS runs at once. Fix
      *  round R5 (the architect's ruling): judged by the owner records' own slab cache, not the runs' whole uncharged
-     *  figure, which moved about 30 MB between CI runs (OWNER_VARIANCE). One run's records are about 20 MB, and its
-     *  256 MiB charge bounds its opens (each a file and a mapping, charged), so four run at once: 1,280,000 records,
-     *  some 82 MB at 64 B. Every process holds until 7.5 s after its probe started and stops opening 1.5 s before (four
-     *  runs of 400,000 at once did not finish inside RuntimeMaxSec: CI made 1,345,920 records in about 8 s). */
+     *  figure, which moved about 30 MB between CI runs. One run's records are about 20 MB, and its 256 MiB charge
+     *  bounds its opens (each a file and a mapping, charged), so four run at once: 1,280,000 records, some 82 MB at
+     *  64 B. Every process holds until 7.5 s after its probe started and stops opening 1.5 s before (four runs of
+     *  400,000 at once did not finish inside RuntimeMaxSec: CI made 1,345,920 records in about 8 s). A process that
+     *  reaches its deadline stops short, so the floor is OWNER_FLOOR owners made, not a share of the nominal count
+     *  (main's cage job made 1,041,360 in run 52052929511 and 921,700 on its rerun). There is no byte clearance: twice
+     *  the 30 MB was sized to the noise of the runs' whole uncharged figure, which this check no longer reads. The
+     *  records' own cache rose no objects shipped, so the deny is its rise of at least 0.9 of an object an owner
+     *  made, against a shipped rise under 5% of that. */
     const OWNERS = { op: "owners", n: 40_000, procs: 8, holdMs: 7500 } as const;
     const OWNER_RUNS = 4;
-    const OWNER_VARIANCE = 30 * 2 ** 20;
+    const OWNER_FLOOR = 250_000;
     /** The host's slab caches by name (its /proc/slabinfo, which only root reads): active objects and object size. */
     const slabinfo = (): Map<string, { active: number; size: number }> => {
       const out = new Map<string, { active: number; size: number }>();
@@ -863,12 +868,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const shutObjs = shut.k.value.rise.get(cache)?.objs ?? 0;
       t.diagnostic(`owners of mapped, closed opens, ${String(OWNER_RUNS)} runs at once (${JSON.stringify(OWNERS)}): without the launcher ${String(made)} owners made; their cache ${cache} (${String(size)} B objects) rose ${String(open.k.value.rise.get(cache)?.objs ?? 0)} objects without the launcher and ${String(shutObjs)} shipped: ${String(objs * size)} B more; the runs' whole uncharged figure ${String(uncharged(open.k))} B and ${String(uncharged(shut.k))} B; samples ${String(open.k.counted)} and ${String(shut.k.counted)}; the processes' loops (ms) ${JSON.stringify(open.got.map((l) => l["loop_ms"]))} and ${JSON.stringify(shut.got.map((l) => l["loop_ms"]))}, stopped at their deadline ${String(open.got.filter((l) => l["stopped"] === "deadline").length)} and ${String(shut.got.filter((l) => l["stopped"] === "deadline").length)}`);
       for (const [how, r] of [["without the launcher", open], ["through the shipped unit", shut]] as const) if (r.k.counted < 10) missed.push(`owners, ${how}: ${String(r.k.counted)} samples counted while the runs were there`);
-      if (open.got.length !== OWNER_RUNS * OWNERS.procs || made < 0.9 * OWNER_RUNS * OWNERS.procs * OWNERS.n) missed.push(`owners: without the launcher the runs made ${String(made)} owners in ${String(open.got.length)} processes: too few to measure`);
+      if (open.got.length !== OWNER_RUNS * OWNERS.procs || made < OWNER_FLOOR) missed.push(`owners: without the launcher the runs made ${String(made)} owners in ${String(open.got.length)} processes: too few to measure (the floor is ${String(OWNER_FLOOR)})`);
       if (shut.got.length !== OWNER_RUNS * OWNERS.procs || shut.got.some((l) => l["owners"] !== 0 || l["refused"] !== "EPERM")) missed.push(`owners: through the shipped unit F_SETOWN was not refused with EPERM: ${JSON.stringify(shut.got).slice(0, 300)}`);
       if (uncharged(shut.k) > OWNER_RUNS * UNCHARGED_PER_RUN) missed.push(`owners: through the shipped unit the runs held ${String(uncharged(shut.k))} B uncharged, over ${String(OWNER_RUNS)} × UNCHARGED_PER_RUN`);
       if (objs < 0.9 * made) missed.push(`owners: no cache rose by an object an owner without the launcher (${cache} by ${String(objs)} over shipped, for ${String(made)} owners), so the records were not found`);
       if (shutObjs > 0.05 * objs) missed.push(`owners: through the shipped unit the records' cache ${cache} rose ${String(shutObjs)} objects, over 5% of the ${String(objs)} the deny should have kept`);
-      if (objs * size < 2 * OWNER_VARIANCE) missed.push(`owners: the records held ${String(objs * size)} B, not clear of twice the 30 MB the whole figure moved between runs, so the deny proves too little`);
       assert.deepEqual(missed, [], "what a run holds beyond its charge is at most UNCHARGED_PER_RUN, and the denied routes held more");
     });
 
