@@ -4,21 +4,27 @@ Branch `wo/CSR-WO-3006` (PR #180), from `main` at `2b89a32`, with `main` at `1ec
 at the branch point was `-3005a`'s; it stays in `2b89a32`. Every commit's author and committer is the project bot's
 noreply address. No heavy or exhaustion shape ran on the build host: each ran in CI's `cage` job only.
 
-**Decision-needed: yes, seven items** (§3):
+**Decision-needed: yes, six items open** (§3; R1 is §6):
 1. Group C's pull-request job is not built. The WO said to stop if `author_association` cannot tell the owner from an
-   outsider without naming a personal account, and it cannot (§2.4).
-2. The adversarial pass found one Medium, fixed here: L3 refused an append to a root that names one kernel file
-   (§4.1). The WO says an external red team runs if either pass finds a Medium or above.
+   outsider without naming a personal account, and it cannot (§2.4). It waits on the gate's answer, as R1 says.
+2. Closed: the adversarial pass's Medium (§4.1) called for the external red team, which ran and found nothing above
+   Low. Its six Lows and the text its Infos name are R1 (§6).
 3. I4: one definition serves the core's two users. The Linux edition keeps its own copy, which northstar N1 requires,
    and a test holds that copy to the core's definition.
 4. L4: the audit row carries the outcome and systemctl's exit code, but not systemd's own words, because the row's
    fields are codes. The WO asked for systemd's reason "in both the answer and the audit row".
-5. The pinned descriptions of `service.restart` and `network.summary` do not name the new outcomes (`declined`, and
-   `complete: false` at the byte bound). Changing them is pin drift.
+5. The pinned descriptions of `service.restart` and `network.summary` do not name the new outcomes (`declined`, R1's
+   `unreached` and its unconfirmed `issued`, and `complete: false` at the byte bound). Changing them is pin drift.
 6. The cage flakes were one class with four causes, one of them this work order's own (§2.1). Each is fixed at
    cause, and a run that did nothing it reported now fails by its cause. The parked run is the next sample.
-7. R4's host walk has 60 s to warm the caches, and a cold disk took 13 s to over 60 s. That setup budget is unchanged;
-   when the walk does not finish, R4 fails naming it.
+7. R1: the slab verdict now fails a run that did not run every phase it asked for (§6.2). One reading was needed to
+   make that passable, and one shape seen on CI's runner may still fail it:
+   - an ordered run that started no further phase because its charge was at its budget is not truncated: every
+     ordered run in the parked run ended so, five of seven phases run;
+   - one of four ordered runs at once in that run stopped for its teardown room during its files phase, before its
+     mappings. That is truncated, and fails now.
+
+R4's host walk (item 7 before R1) has 180 s, by the architect's ruling (§6.9).
 
 ## 0. Where it was measured
 
@@ -91,7 +97,9 @@ pull-request job is not built (§2.4).
      its probe at its deadline, a walk that used the run's time). The verdict read that as a measure of nothing.
      `whyNothing` (`client.ts`) now names the cause, from what the run sent back and from the service manager's
      results for its units, read from the journal. `judgeFill`, the policy comparison and R4's mapping floor fail
-     with it. Every existing check still runs, and no bound changed.
+     with it. Every existing check still runs. R4's fixed figure of 2048 B an inode was replaced by the slab budget
+     CAGE-24 holds the run to, `mapped × (INODE_PIN + dentry)`, as the work order allowed (run 52076759009 read 1761 B
+     an inode against it); no other bound changed.
    - **The ordered slab form (52089068814): this work order's own.**
      - The journal shows `oom-kill`, at a 256M peak, for both frameless runs. My first diagnosis, a teardown past
        RuntimeMaxSec, was wrong.
@@ -127,7 +135,14 @@ pull-request job is not built (§2.4).
 2. **L2 under churn** (four shell loops forking `/bin/true`, `process.list` through a real cage on `fs:/proc`):
    - before the change: 6 of 200 calls failed;
    - after it: 600 of 600 answered, run twice, counting 2,645 and 2,391 vanished processes.
-3. **I4.** All 1,114,112 code points, at each of the three users: 0 differences from the patterns before.
+3. **I4.** All 1,114,112 code points, at each of the three users: 0 differences from the patterns before. **Redone in
+   R1** over all 1,114,112, old against new, by each user's own function (none removed anywhere):
+   - the shared definition: 35 added (4,211 now): the White_Space characters it lacked (the controls that end a line,
+     the no-break and typographic spaces), the fillers and the blank glyphs;
+   - the approver's view: 9 added, the fillers and blank glyphs it did not escape (the rest it escaped already);
+   - a recoverability basis: 29 added;
+   - the edition's root: 950,489 added (954,779 now), of them 137,468 private-use, 810,961 unassigned, 2,048 lone
+     surrogates and 12 fillers and glyphs.
 4. **`author_association`, for group C.**
    - On the last 100 pull requests, the apps' 99 read `CONTRIBUTOR`, and so does the one opened by a person.
    - The organization's member and public-member checks answer 404 to the repository's read token.
@@ -143,17 +158,22 @@ pull-request job is not built (§2.4).
    - (c) Leave the trigger to the hermetic test and to review.
    None of the three names a personal account. The WO's other question, who controls the job, has no answer until
    one of these is chosen.
-2. **The Medium.** It was fixed and red-proofed (§4.1). Whether it calls for the external red team is the gate's call.
+2. **The Medium.** It was fixed and red-proofed (§4.1). Closed: the external red team ran, and R1 is its round (§6).
 3. **I4.** The edition's copy is kept and tested. Moving the definition to a place both packages may import as a value
    would be a change to N1.
-4. **L4.** The row's `reason` field reads `declined` or `exit`, and `exit` is systemctl's exit code. Systemd's text
+4. **L4.** The row's `reason` field reads `declined`, `exit`, or since R1 `unreached` or `unconfirmed`, and `exit` is
+   systemctl's exit code. Systemd's text
    stays in the answer only.
 5. **Pinned descriptions.** Unchanged. Updating them is a pin change for the gate.
-6. **The flakes.** The fixes for the files form and the memory policies have held in two runs each. The ordered
-   form's fix and the named failures have only the parked run so far. The probe's two new guards (the unreadable
+6. **The flakes.** The fixes for the files form and the memory policies have held in three runs each. The ordered
+   form's fix and the named failures held in the parked run, 52103156665. The probe's two new guards (the unreadable
    stop and a child's stop) run on CI only, so no mutant of them ran on the build host.
-7. **R4's host walk.** Raising its 60 s would make R4 pass more often on a slow disk. It is a setup budget, not a
-   bound the verdict judges, but the ruling was to loosen no bound, so it is left for the gate.
+7. **The truncated slab run (R1).** Options for the shape at four ordered runs at once that stops for its teardown room
+   before its mappings:
+   - (a) keep it a failure, as built: a run cut short certifies nothing, and the job is red when it happens;
+   - (b) change the workload so the ordered form's phases fit the run's time at four at once (fewer or shorter phases),
+     a change to the measurement, not to its bound.
+   Counting such a run as passing is not offered: that is the loosening R1 closes.
 
 **Stated limits, recorded:**
 - The listing reads procfs's type to decide the skip. No hermetic test reaches that wiring, because the listing uses
@@ -163,7 +183,28 @@ pull-request job is not built (§2.4).
   after the create. A directory missing at the check is left to the open; that is the same window.
 - CNT-20: an error opening the directory other than ENOENT or ENOTDIR is a containment refusal, not the kernel's error.
 - I3: functionfs, gadgetfs, hypfs and spufs are still absent. An autofs mount point is now refused. Two magics
-  (rpc_pipefs, nfsd) come from the kernel's source and were not measured.
+  (rpc_pipefs, nfsd) come from the kernel's source and were not measured; so do R1's three (pidfs, dlmfs, ipathfs).
+- CNT-18 (R1): a stacked file system reports its own type, so overlayfs over a kernel file system's lower layer reads
+  as overlayfs and is not refused by type. Not fixed here.
+- CNT-20 (R1): an `open` in `w`, `a` or `wx` whose open wins the window between the directory's check and the open
+  leaves the entry it made, refused. `replace` now removes its own.
+- SYS-24 (R1): the restart's outcome is read from systemctl's untranslated text (`LANG=C`). A systemd whose words
+  differ reads unconfirmed, never declined or failed; so does a refusal naming the unit by an id other than the
+  pinned name. `failed` is now read only from systemd's report that the unit's job failed (for the unit, its
+  dependency, or the non-service form): any other non-zero exit, empty standard error and systemd's other job results
+  (canceled, timed out, collected) included, answers issued with the outcome unknown, where before R1 it answered
+  failed. Only the first line of standard error is read: systemctl prints its verdict there, and a line after it is
+  not judged. The core's stub systemctl printed a failure text no systemctl prints;
+  it now prints systemd's.
+- Counts (R1), stated rather than recorded:
+  - a retry the cage refuses writes no `cage-retried` row. The row counts retried reaches that were allowed; a refused
+    one is the call's `containment-refused` row, the same as a first attempt refused.
+  - the listing's skipped entries (procfs names gone before Node could type them) are not in `process.list`'s
+    `vanished`. The cage hands the handler names only, so the handler cannot count what it never received. `vanished`
+    stays a lower bound, as it was.
+- `gone()` (the listing's skip) reads an error's own data properties, but compares them with string methods
+  (`startsWith`, `slice`, `includes`). It relies on the node's lockdown, which freezes the built-ins before an
+  edition loads, against an edition replacing those methods.
 - I1: standard error forwarded elsewhere (a syslog file, a container runtime's log) is outside APR-41. So is a bind
   mount of the journal.
 - I2: the read that crosses the bound is dropped whole (at most 64 KiB inside the bound). The answer says incomplete.
@@ -237,3 +278,116 @@ pull-request job is not built (§2.4).
   planted type error is refused, so the check can fail.
 - The probe's new guards and the journal read run on CI only: the probe refuses its host-budget operations here.
 - The CI run at the parked head is in the PR's description.
+
+## 6. R1: the external red team's round
+
+The external red team found nothing above Low: six Lows and six Infos. Each Low is fixed with a red-proof that fails
+on `b7dd66e`; each Info's text is corrected or stated.
+
+1. **L4: a restart's decline was read from systemctl's prefix alone.** A reply lost after the request carries the same
+   `Failed to restart <unit>: ` prefix, when the job may be queued, so the row could say no job was queued when one
+   may have been (SYS-24).
+   - Fix (`systemd.ts` `restartEnd`, `services.ts`): `declined` only when the words after the prefix are exactly one
+     of systemd's refusals (the unit not found, the unit masked, access denied, interactive authentication required,
+     in v255's and the main branch's words; the first two measured on systemd 259). A failure to connect to systemd's
+     bus is `unreached`: systemd was never asked, and the answer says so with the state read after it. `failed` is
+     read only from systemd's report of the job's end. Any other words answer `issued`, reason `unconfirmed`, saying
+     the words do not say whether the job was queued. The limit is SYS-24's and §3's.
+   - Rows: `systemd-restart-declined-exact`, `-unreached`, `-failed-words`, `-unconfirmed`, `-unreached-outcome`,
+     `hostlinux-restart-unreached-answer`, `hostlinux-restart-unconfirmed-answer`. Red-proofs, by the stub systemctl:
+     four lost-reply texts and one near miss of a refusal are not `declined`; both spellings of a connect failure are
+     not `failed`.
+   - After the adversarial pass: systemd's other job results (canceled, where another job replaced this one; timed
+     out, which leaves the unit's state as it was; collected) also began with the unit's job and read `failed`. Only
+     systemd's report that the job failed does now, from its own source at v255 and main. Row:
+     `systemd-restart-failed-exact`.
+2. **The slab verdict could pass a truncated run.** `judgeFill` never read a run's stop or its phases.
+   - Fix (`client.ts`, `probe.c`): a run whose frame says it stopped as `unreadable` or for a failed `child` fails by
+     that name. A run that did not run every phase it asked for fails as truncated, naming the phases it ran; a
+     deadline or teardown stop after every phase ran is the fill's own end. A unit the service manager ended in
+     failure (the OOM killer, a signal) fails the measurement by its result. The ordered form's frame now says why it
+     started no further phase (`budget`, `deadline`, `unreadable`); before, a budget and a deadline both read `none`.
+     The test passes each measurement the phases it asked for.
+   - The reading this needed (§3.7): an ordered run that started no further phase because its charge was at its
+     budget filled what it may, and is not truncated.
+   - Rows: `fixture-cage-fill-stopped-named`, `-truncated`, `-budget-ends`, `-unit-failed`, `fixture-cage-phases-sized`.
+     The red-proof is hermetic, fed run reports in the shapes CI's runner printed in 52103156665, one for each stop
+     kind and each end record. Every existing check stays; no bound changed.
+   - After the adversarial pass: a measurement without the launcher returned before its units' results were read,
+     and a stop named like an inherited member of an object read as one the verdict names. Rows:
+     `fixture-cage-fill-unit-failed-bare`, `fixture-cage-fill-stopped-own`.
+3. **APR-41 missed a journal directory that is a dangling link.** The real-path resolve stops at a link whose target
+   is absent, so a root over the target started, and the target could appear later.
+   - Fix (`start.ts`): a journal directory or a root whose last part is a link is also judged by what the link names,
+     resolved against its directory, whether or not that exists, through a chain of up to 40. The comment and APR-41
+     say so.
+   - Rows: `node-journal-link-followed`, `-chain`, `-bounded`. Red-proof: hermetic, in a temp tree (a dangling link, a
+     chain, a relative link, a loop).
+4. **Blank characters reached the approver raw.** Some characters drawn blank were in no class.
+   - Fix (`unseen.ts`, `config.ts`): measured from the Unicode data Node carries, the shared definition takes every
+     White_Space character but the plain space, every filler that is not default-ignorable already, and the
+     characters fonts draw blank. The edition's root also refuses private-use, unassigned and lone surrogate code
+     points. Each user
+     escapes or refuses them as it did; the counts are §2.3's.
+   - A test holds the definition to a fixed list of the 4,211 code points it matches, as ranges, measured over all
+     1,114,112, and checks every White_Space and default-ignorable code point against it. The edition's copy stays
+     held to the core's (N1).
+   - A basis of blank glyphs is now refused as not one line, before it is counted as having no letter.
+   - Rows: `unseen-blank-measured`, `hostlinux-root-blank-measured`; `unseen-shared-class` also names the new test.
+   - After the adversarial pass: the root's pattern lacked lone surrogates, which the approver's view and a basis
+     refuse already. An environment value is UTF-8 and cannot carry one, so this is consistency, not a way in. Same
+     row.
+5. **The edition-list test could be got around** by a link or a file under `packages/`, or a new workspace glob.
+   - Fix (`editions.test.ts`): every entry under `packages/` and `pins/` counts, whatever its type, and the root
+     `package.json`'s `workspaces` must be exactly the known globs, in order. After the adversarial pass: `packages/`
+     and `pins/` must be directories, each known edition a directory and each known pin a regular file, and a manifest
+     without `workspaces` fails.
+   - The test reads the repository's layout, so it has no source line for a stub (`unlisted.json`); its red-proof is a
+     fixture tree, with each way in.
+6. **`replace` left its temporary file in CNT-20's window.** CNT-18's refusal after the open was thrown before
+   `replace`'s cleanup.
+   - Fix (`cage.ts`): the open tells `replace` it made the file, and `replace` removes it on that refusal too, under
+     CNT-8's rule on where its directory resolves. CNT-20's stated limit adds the entries an `open` in `w`, `a` or `wx`
+     leaves when it wins the window.
+   - Rows: `replace-temp-removed-refused`, `replace-temp-made-heard`. Red-proof: hermetic, the directory ext4 at the
+     check and mqueue after the open.
+7. **The Infos' text.**
+   - pidfs: the comment and CNT-18 said it has no path. On a current kernel a pidfd's file can be bind-mounted onto
+     one; the cage refused such a file as not regular, and now by its type too. Row: `cage-kernel-fs-added-r1`.
+   - dlmfs (ocfs2's) and ipathfs (the qib driver's) have magic numbers in the kernel's source: added, same row.
+   - Stacked file systems: stated as a CNT-18 limit (§3).
+   - R4's bound: §2.1 now says the fixed figure was replaced by the budget CAGE-24 holds the run to, and what it
+     measured; no other bound changed.
+8. **Counts.** Stated, with why, in §3: a refused retry's row, and the listing's skipped entries in `vanished`.
+   `gone()`'s reliance on the lockdown is stated there too.
+9. **R4's host walk: 180 s, by the architect's ruling.** The walk before R4's runs is a setup step, not a bound the
+   verdict judges. It had 60 s, and a cold disk took
+   13 s to over 60 s. One that still does not finish fails R4 by name. Nothing that encloses it is shorter: the walk's
+   process has 30 s more, the test and its step set no limit, and the job runs under the default of six hours.
+10. **Group C's pull-request check:** not built; it waits on the gate's answer.
+11. **Passes over R1.**
+    - Change review (a fresh read-only reviewer, the diff `b7dd66e..dd1225f`): 0 findings, 0 hardening, 2 threat-model
+      updates (the restart row's new outcome and reason are codes no consumer branches on; `coversJournal` only adds
+      names to a refusal). It noted the canceled job result, fixed in item 1.
+    - Adversarial pass (a fresh agent, by running code at `dd1225f`): no Critical, High or Medium; Lows and Infos:
+      - fixed, each with a red-proof that fails on `dd1225f`: the canceled and timed-out job results read `failed`
+        (item 1); a unit's failure without the launcher, and a stop by an inherited name (item 2); a link in a known
+        edition's or pin's place, `packages/` itself a link, and a manifest without `workspaces` (item 5); lone
+        surrogates in the root (item 4).
+      - stated as limits, not fixed:
+        - SYS-24: only systemctl's first line of standard error is judged; a line after it is not.
+        - judgeFill: the ordered form's `budget` stop is the probe's own reading of its charge; the verdict does not
+          know the run's budget (the probe derives it from its own cgroup's limit), so it takes the probe's word. Among the mapping children's
+          lines, one is enough to count the phase as run; a child that failed is caught by `child` or by its unit's
+          result.
+        - APR-41: only a link in the last part of a journal directory or a root is followed. A dangling link higher in
+          the path is joined lexically, and so is `..` after a link in a dangling link's target. Only root can make a
+          journal directory such a path, and the root is the operator's.
+        - Blank characters: two combining marks that some installed fonts draw with no outline pass, as marks; one
+          of them was a font's own defect. The definition follows the Unicode data, not one font.
+        - The edition list does not read nested directories under an edition or other package managers' workspace
+          files; npm's `packages/*` takes one level.
+      - `replace`, the restart's exact refusals, APR-41's chains and loops (no hang, no blowup) and every property
+        class of blank character held.
+    - Reduction pass: not run (optional for R1).
+
