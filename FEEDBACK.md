@@ -5,8 +5,16 @@ at the branch point was `-3005a`'s; it stays in `2b89a32`. Every commit's author
 noreply address. No heavy or exhaustion shape ran on the build host: each ran in CI's `cage` job only.
 
 **Decision-needed: yes, six items open** (§3; R1 is §6):
-1. Group C's pull-request job is not built. The WO said to stop if `author_association` cannot tell the owner from an
-   outsider without naming a personal account, and it cannot (§2.4). It waits on the gate's answer, as R1 says.
+1. Group C's pull-request job is built, on the gate's choice of option (b), the gate, 2026-12-27 (§6.10). Three steps
+   are the gate's:
+   - require it on `main` by its workflow file, not by its job's name. A pull request's own `pull_request`
+     workflows run from its tree, so a fork can add a job named `pull-request author` that passes; a ruleset that
+     requires `.github/workflows/author.yml` from `main` to pass cannot be met that way. The job's name is
+     `pull-request author`;
+   - the label stays through later pushes, as the spec states. The change review's option: fail a non-app author's
+     `synchronize` whatever the labels, so each new head needs the label added again;
+   - its first run is the next pull request after the merge: `pull_request_target` reads the base branch's file, so
+     it cannot run on this one.
 2. Closed: the adversarial pass's Medium (§4.1) called for the external red team, which ran and found nothing above
    Low. Its six Lows and the text its Infos name are R1 (§6).
 3. I4: one definition serves the core's two users. The Linux edition keeps its own copy, which northstar N1 requires,
@@ -84,7 +92,7 @@ host-budget operations outside CI, and that guard was left in place.
 
 **Group C.** A hermetic test holds the editions to exactly `core`, `host-linux` and `teaching`, and `pins/` to exactly
 their manifests and the example policy. A new one fails with a pointer to the roadmap's `-3005` entry. The
-pull-request job is not built (§2.4).
+pull-request job is built in R1, on the gate's option (b) (§6.10).
 
 ## 2. Measured
 
@@ -153,7 +161,7 @@ pull-request job is not built (§2.4).
 
 ## 3. Decision-needed
 
-1. **Group C's pull-request job.** Options:
+1. **Group C's pull-request job.** Closed: the gate chose (b), 2026-12-27 (§6.10). The options were:
    - (a) A report-only job that records `author_association` from the event payload on the next pull requests. That
      is a measurement, not a check.
    - (b) A check keyed on the apps alone, with any other author failing until a maintainer's label overrides it.
@@ -180,6 +188,10 @@ pull-request job is not built (§2.4).
    recommendation, since it measures every size the form names.
 
 **Stated limits, recorded:**
+- Group C (R1 item 10): anyone who can add labels (triage or write access) can add the override, today only the owner, and the label stays
+  through later pushes until someone removes it. The check reads who opened the pull request, not who wrote each
+  commit. `pull_request_target` runs the base branch's workflow file, so a change to it takes effect only once it is
+  on `main`.
 - The listing reads procfs's type to decide the skip. No hermetic test reaches that wiring, because the listing uses
   Node's own `opendir`. The churn measurement covers it, and so does `names.ts`'s own test.
 - The listing's retry has no hermetic test, for the same reason.
@@ -368,7 +380,41 @@ on `b7dd66e`; each Info's text is corrected or stated.
    verdict judges. It had 60 s, and a cold disk took
    13 s to over 60 s. One that still does not finish fails R4 by name. Nothing that encloses it is shorter: the walk's
    process has 30 s more, the test and its step set no limit, and the job runs under the default of six hours.
-10. **Group C's pull-request check:** not built; it waits on the gate's answer.
+10. **Group C's pull-request check, the gate's option (b), 2026-12-27.** The rule is everyone's, the project's owner
+    included: a pull request into `main` whose author is not one of the project's apps fails until the gate, having
+    read it, adds the label `outside-author-reviewed`.
+    - `.github/workflows/author.yml`, a workflow of its own: `pull_request_target` (opened, reopened, synchronize,
+      edited, labeled, unlabeled) into `main`; `permissions: {}` on the workflow and the job; no action, no checkout,
+      no secret; one step on the runner's bash. The author's login and type and the label names come through `env`
+      only, never inside the script. It passes an author whose type is `Bot` and whose login is exactly one of the
+      three apps, or a pull request with the label as one element of its label names; anyone else fails, naming the
+      roadmap's CSR-WO-3005 entry. The job's name, for the gate's required check: `pull-request author`.
+    - The step is inline: a job with no checkout has no file of the repository to run. So the test
+      (`author-check.test.ts`) reads the workflow, holds its shape (the trigger, both empty permission sets, no
+      `uses:`, no secret, no expression inside the script, the apps exactly, the label), and runs the step's own text
+      under bash with GitHub's flags: each app passes, look-alikes and an app's login as a `User` fail, the label
+      passes any author, a name that only holds the label's text does not, and an unknown author without it fails.
+      That last test needs bash, so it is a declared skip on Windows.
+    - Rows: `author-check-app-type`, `-login-exact`, `-label-element`, `-fails-otherwise`, `-job-permissions`. The
+      workflow is a named test-code control of the deletion runner, as the cage fixture's client is. Their §8 title
+      is the release-integrity row's, the nearest built control: what code may reach the project.
+    - Passes over group C:
+      - change review: 2 Medium, 1 Low, 2 hardening, 3 threat-model updates. The Mediums are the gate's steps above
+        (a required check matched by name can be met by a same-named job a fork adds; the label outlives later pushes,
+        as the spec states). The Low: the apps are matched by login, which a rename can change, not by account id;
+        not built, the spec names logins. Hardening, not built: an app's pass does not check that the pull request's
+        head is in this repository (the builders' tool opens only same-repository heads, and so does dependabot).
+        The other hardening note (a condition or an error let through on the job) is met by the pin below.
+      - adversarial pass, by running the step: the step held, 4,000 generated label lists among them, a pass exactly
+        when the label is an element. Its gaps were the test's: the shape checks read a line at a time, so an action
+        or a second step in flow form, a secret by another spelling, a condition that skips the job, an error let
+        through or another shell passed them. Fixed: every line of the workflow outside its script is pinned
+        exactly, with a red-proof for each spelling; the step's cases add a quote just before the label's text
+        inside a name and look-alikes a glob comparison would match, each killing a mutant that survived; row
+        `author-check-label-start`. Low, stated: label lists in shapes the expression cannot produce (a nested
+        array, an object) would pass.
+    - Not met: the spec asks the job to run and pass on this pull request. It cannot: `pull_request_target` runs the
+      file as it is on `main`, where it is not yet. Its first run is the next pull request after the merge.
 11. **Passes over R1.**
     - Both passes read `dd1225f`; the fixes after it (`44a8bef` to `55e256b`) were checked by their red-proofs, rows
       and the full check, not by a further independent read.
