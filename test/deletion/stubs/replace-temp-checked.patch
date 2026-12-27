@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1412,9 +1412,6 @@
+@@ -1453,9 +1453,6 @@
        if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
        await handle.writeFile(bytes);
        await handle.sync();
--      if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle, undefined)))) {
+-      if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && (await this.#heldInside(handle, undefined)) !== "inside")) {
 -        this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
 -      }
        if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });

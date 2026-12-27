@@ -1,0 +1,11 @@
+--- a/.github/workflows/author.yml
++++ b/.github/workflows/author.yml
+@@ -35,7 +35,7 @@
+           app=no
+           if [ "${AUTHOR_TYPE-}" = "Bot" ]; then
+             for a in "${apps[@]}"; do
+-              if [ "${AUTHOR_LOGIN-}" = "$a" ]; then app=yes; fi
++              if [ -n "${AUTHOR_LOGIN-}" ]; then app=yes; fi
+             done
+           fi
+           # One element of the JSON array of label names, exactly: a quote inside a name is escaped, so a name cannot

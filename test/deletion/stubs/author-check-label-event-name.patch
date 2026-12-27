@@ -1,0 +1,11 @@
+--- a/.github/workflows/author.yml
++++ b/.github/workflows/author.yml
+@@ -51,7 +51,7 @@
+           # hold what the gate has not read.
+           reviewed=no
+           if [ "$labelled" = yes ] && [ "${EVENT_ACTION-}" = "labeled" ]; then
+-            if [ "${EVENT_LABEL-}" = "$label" ]; then reviewed=yes; fi
++            reviewed=yes
+           fi
+           if [ "$app" = yes ]; then
+             echo "The author is one of the project's apps."

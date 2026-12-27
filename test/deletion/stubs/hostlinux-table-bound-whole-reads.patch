@@ -1,0 +1,14 @@
+--- a/packages/host-linux/src/read.ts
++++ b/packages/host-linux/src/read.ts
+@@ -102,7 +102,10 @@
+       if (bytesRead === 0) break;
+       total += bytesRead;
+       if (total > max) {
+-        if (stopAtBound) return "bound";
++        if (stopAtBound) {
++          for (const l of (rest + decoder.decode(buf.subarray(0, bytesRead), { stream: true })).split("\n")) if (l !== "") onLine(l);
++          return "bound";
++        }
+         throw new TableTooLarge(`${path} is larger than ${String(max)} bytes`);
+       }
+       const lines = (rest + decoder.decode(buf.subarray(0, bytesRead), { stream: true })).split("\n");

@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1588,7 +1588,7 @@
+@@ -1629,7 +1629,7 @@
          // Nothing there: the read below reports it, as an open's does.
        }
      }
@@ -9,12 +9,12 @@
      this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
      const dir = normalized ?? path;
      let held: FileHandle | undefined;
-@@ -1596,7 +1596,7 @@
-     if (process.platform === "linux") {
-       const before = beforeOpen(dir);
-       try {
--        held = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-+        held = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NONBLOCK);
-       } catch (err) {
-         const code = (err as { code?: unknown } | null)?.code;
-         // A link or a non-directory swapped in after the check: the kernel refused it, an attempted escape.
+@@ -1639,7 +1639,7 @@
+         const before = beforeOpen(dir);
+         let dirHandle: FileHandle;
+         try {
+-          dirHandle = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
++          dirHandle = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NONBLOCK);
+         } catch (err) {
+           const code = (err as { code?: unknown } | null)?.code;
+           // A link or a non-directory swapped in after the check: the kernel refused it, an attempted escape.

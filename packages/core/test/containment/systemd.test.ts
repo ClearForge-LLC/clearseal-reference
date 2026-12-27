@@ -116,7 +116,7 @@ show)
   printf 'Id=%s\\nLoadState=loaded\\nActiveState=active\\nSubState=running\\nMainPID=4242\\n' "$last"
   ;;
 restart)
-  case "$last" in restartfail.service) printf 'Job failed\\n' >&2; exit 1 ;; pacedrestart.service) /bin/sleep 1 ;; esac
+  case "$last" in restartfail.service) printf 'Job for restartfail.service failed because the control process exited with error code.\\n' >&2; exit 1 ;; pacedrestart.service) /bin/sleep 1 ;; esac
   ;;
 esac
 `;

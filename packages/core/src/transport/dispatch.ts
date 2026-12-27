@@ -554,7 +554,7 @@ async function runCall(era: Era, binding: StateBinding, target: Target, args: Re
   // SYS-9 (CSR-WO-3003 §1): each operation a service handle runs for this call is a service-call row, by the
   // caller, naming the subject, the operation, the unit and its outcome.
   const onService = (call: ServiceCall): void => {
-    ctx.audit("service-call", { ...target.subject, op: call.op, unit: call.unit, phase: call.phase, ...(call.phase === "started" ? {} : { outcome: call.outcome, ...(call.reason === undefined ? {} : { reason: call.reason }) }) });
+    ctx.audit("service-call", { ...target.subject, op: call.op, unit: call.unit, phase: call.phase, ...(call.phase === "started" ? {} : { outcome: call.outcome, ...(call.reason === undefined ? {} : { reason: call.reason }), ...(call.exit === undefined ? {} : { exit: call.exit }) }) });
   };
   // SYS-14 (R1): a use of this call's cage, or of a handle it gave, after the call settled. The row is the node's,
   // naming the operation, never this call's tool or principal: whoever made the late use is not this caller.
@@ -830,6 +830,12 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     const { kind, op, wrote, asked } = short[i] as ShortWrite;
     ctx.audit("cage-short-write", { ...target.subject, kind, op, wrote, asked });
   }
+  // CNT-19 (CSR-WO-3006 L1): the opens and listings on procfs the cage retried once and allowed on the retry, counted
+  // in the call's own row. By index (SYS-13).
+  const reachedNow = reached();
+  let retried = 0;
+  for (let i = 0; i < reachedNow.length; i++) if ((reachedNow[i] as Reach).retried === true) retried += 1;
+  if (retried > 0) ctx.audit("cage-retried", { ...target.subject, kind: "fs", count: retried });
   const refusal = containment();
   if (refusal !== undefined) {
     outcome.value = "containment-refused";

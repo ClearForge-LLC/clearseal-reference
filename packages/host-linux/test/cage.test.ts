@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeInodePin, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, whyNothing, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -431,6 +431,28 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     for (const [m, so, se] of [["absent", socket, service], ["", socket, service], [mem(need / 1024), socket.replace(/^MaxConnections=.*$/m, ""), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\nMaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=4\n  MaxConnections=64"), service], [mem(need / 1024), socket.replace("MaxConnections=4", "MaxConnections=0"), service], [mem(need / 1024), socket, service.replace(/^MemoryMax=.*$/m, "MemoryMax=infinity")], [mem(need / 1024), socket, service.replace("MemoryMax=256M", "MemoryMax=256M\nMemoryMax=8G")]] as const) assert.match(judgeHostMemory(m, so, se, { usr: usr, ext4: [root], dentry: DENTRY_PIN }).join(), /MemTotal, or the units' one MaxConnections \(at least 1\) or MemoryMax line, could not be read/);
   });
 
+  void it("CSR-WO-3006: the inode pin by mapping is judged against what CAGE-24 budgets for each inode mapped, INODE_PIN and the dentry slab, not INODE_PIN alone", () => {
+    const mapped = 147_279;
+    const budget = INODE_PIN + DENTRY_PIN;
+    // The slow-disk runners' figures (2,166 and 2,106 B an inode) failed the old bound, INODE_PIN alone; they pass this one.
+    for (const each of [2166, 2106]) {
+      assert.ok(mapped * each > mapped * INODE_PIN, `the old bound fails ${String(each)} B an inode`);
+      assert.deepEqual(judgeInodePin(mapped * each, mapped, DENTRY_PIN), [], `${String(each)} B an inode is within the budget`);
+    }
+    assert.deepEqual(judgeInodePin(mapped * budget, mapped, DENTRY_PIN), [], "exactly the budget passes");
+    // Twice the budget, and one byte over it, fail, naming the budget.
+    for (const slab of [2 * mapped * budget, mapped * budget + 1]) {
+      const v = judgeInodePin(slab, mapped, DENTRY_PIN);
+      assert.equal(v.length, 1);
+      assert.match(v[0] ?? "", new RegExp(`over CAGE-24's budget for the ${String(mapped)} inodes mapped \\(${String(mapped * budget)} B`));
+    }
+    // A larger dentry slab (more CPUs) is a larger budget, as CAGE-24 counts it.
+    assert.deepEqual(judgeInodePin(mapped * (INODE_PIN + 2 * DENTRY_PIN), mapped, 2 * DENTRY_PIN), []);
+    // A dentry size CAGE-24 could not compute fails with its reason; a count that is not one fails.
+    assert.deepEqual(judgeInodePin(1, mapped, "the dentry slab could not be computed"), ["the dentry slab could not be computed"]);
+    for (const [slab, n] of [[1, 0], [1, -1], [1, 1.5], [Number.NaN, mapped]] as const) assert.equal(judgeInodePin(slab, n, DENTRY_PIN).length, 1, `${String(slab)} over ${String(n)}`);
+  });
+
   void it("fix round R5: a device is named as the mount table names it, and each mount's device, point and type are read from its line", () => {
     // glibc's makedev: 252:1, and a major and minor past 12 and 8 bits.
     assert.equal(devName(64513n), "252:1");
@@ -478,6 +500,94 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     const refused = { kind: "msg", size: 4048, n: 8, sent: 0, kept: 0, stopped: "EPERM" };
     assert.deepEqual(judgeFill({ ...good, kind: "msg", runs: [[refused], [refused]], worst: 0 }), []);
     for (const runs of [[[refused, refused], []], [[refused], [{ ...refused, sent: 5, stopped: "budget" }]]]) assert.match(judgeFill({ ...good, kind: "msg", runs, worst: 0 }).join(), /not refused with EPERM/, JSON.stringify(runs));
+  });
+
+  void it("CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure", () => {
+    const frameless = "CageRefusal: the run closed without its completion frame: it did not run, or died before it finished";
+    // The ordered slab form on CI (run 52089068814): no frame, and the unit ended by the kernel's OOM killer.
+    const oom = whyNothing({ said: frameless, failed: ["oom-kill"] });
+    assert.match(oom, /^it sent no completion frame \(CageRefusal: the run closed without its completion frame/);
+    assert.match(oom, /the service manager ended a unit with 'oom-kill' \(the kernel's OOM killer, at the unit's MemoryMax\)$/);
+    assert.match(whyNothing({ said: frameless, failed: ["timeout", "exit-code"] }), /'timeout' \(the unit's RuntimeMaxSec\), a unit with 'exit-code'/);
+    assert.match(whyNothing({ said: frameless, failed: [] }), /; the service manager ended none of its units in failure$/);
+    assert.match(whyNothing({ said: frameless }), /; the service manager's results were not read$/);
+    // The memory policies without the launcher (run 52079407661): no line, the probe stopped at the program's deadline.
+    assert.equal(whyNothing({ said: { lines: [""], status: null, signal: "SIGTERM" }, failed: [] }), "its probe printed no line; the program stopped its probe with SIGTERM at its deadline");
+    assert.equal(whyNothing({ said: { lines: ['{"policies":0,"error":"none","stopped":"deadline","at_ms":8900}'], status: 0, signal: null }, failed: [] }), "its probe stopped at its deadline");
+    assert.equal(whyNothing({ said: { lines: [], status: 2, signal: null }, failed: [] }), "its probe printed no line; its probe ended with status 2");
+    // The inode pin (run 52089068814): the host's walk did not complete, so the run's walk used its time, mapping none.
+    const pin = { said: { lines: ['{"walked":137349,"seen":0,"complete":false,"walk_ms":5013,"cpu":0}', '{"proc":0,"mapped":0,"mapped_at":1,"landlock":"EPERM","stopped":"deadline","error":"none"}'], status: 0, signal: null }, failed: [], hostWalk: { walked: 451991, seen: 0, complete: false, walk_ms: 60037 } };
+    assert.equal(whyNothing(pin), "the host's walk of /usr did not complete (451991 files in 60037 ms), so the run's own walk was cold; its walk of /usr did not complete in its time (137349 files in 5013 ms); its probe stopped at its deadline");
+    assert.match(whyNothing({ ...pin, hostWalk: {} }), /^the host's walk of \/usr printed nothing, so the run's own walk was cold; /);
+    assert.doesNotMatch(whyNothing({ ...pin, hostWalk: { ...pin.hostWalk, complete: true } }), /host's walk/);
+    // The other stops a probe names, and a run that ended cleanly with no work and no reason.
+    assert.equal(whyNothing({ said: { lines: ['{"slabfrag":"ordered","stopped":"unreadable","charged":-1,"at_ms":3}'], status: 0, signal: null }, failed: [] }), "its probe could not read its own charge, so it stopped");
+    assert.equal(whyNothing({ said: { lines: ['{"slabfrag":"ordered","stopped":"child","charged":1,"at_ms":3}', '{"kind":"vmas","stopped":"end"}'], status: 0, signal: null }, failed: [] }), "a child of its probe failed, so it stopped; its probe stopped at its end");
+    assert.equal(whyNothing({ said: { lines: ['{"slabfrag":"files","stopped":"none"}'], status: 0, signal: null }, failed: [] }), "its probe ended cleanly and reported nothing it did");
+    // judgeFill: a run whose report has no end fails by its cause, beside every other verdict on the measurement.
+    const run = [{ kind: "dgram", size: 3776, kept: 4608, stopped: "budget" }, { slabfrag: "dgram", stopped: "none", charged: 224501760 }];
+    const good: FillMeasurement = { name: "dgram, 2 runs", kind: "dgram", count: 2, runs: [run, run], worst: 900_000_000, counted: 40, fired: false, bound: 768 * 2 ** 20 };
+    const report = { lines: run.map((l) => JSON.stringify(l)), status: 0, signal: null };
+    assert.deepEqual(judgeFill({ ...good, ends: [{ said: report, failed: [] }, { said: report, failed: [] }] }), []);
+    const lost = judgeFill({ ...good, runs: [run, []], ends: [{ said: report, failed: ["oom-kill"] }, { said: frameless, failed: ["oom-kill"] }] });
+    assert.ok(lost.includes(`dgram, 2 runs, run 2: the run did nothing it reported: ${oom}`), lost.join("; "));
+    assert.ok(lost.includes("dgram, 2 runs, run 2: 0 frames, not one") && !lost.some((l) => l.startsWith("dgram, 2 runs, run 1")), lost.join("; "));
+    assert.match(judgeFill({ ...good, runs: [run, run.slice(0, 1)] }).join("; "), /run 2: the run did nothing it reported: how it ended was not read/);
+    assert.match(judgeFill({ ...good, runs: [run, run.slice(0, 1)], worst: 2 * 768 * 2 ** 20 + 1 }).join("; "), /run 2: the run did nothing it reported.*over 2 × 805306368 B/);
+  });
+
+  void it("red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that ran every phase", () => {
+    // The ordered form in the shapes CI's runner printed (runs 52103156665 and 52121370297), in R1's order (the
+    // architect's ruling on decision 7): five datagram phases, the files phase, then the ten mapping children's lines.
+    // Every phase ran, so the run passes, whatever stopped it after. `head` is the shape the four-at-once runs had:
+    // the first three datagram sizes and the files, the rest never started.
+    const spec = ["100:28", "704:16", "1728:16", "3776:8", "7872:4", "f21", "v21x10"];
+    const kids = Array.from({ length: 10 }, (_, i) => ({ kind: "vmas", proc: i, n: 21, kept: 744, stopped: "deadline", at_ms: 7740 }));
+    const head = [{ kind: "dgram", size: 100, kept: 8723, stopped: "budget" }, { kind: "dgram", size: 704, kept: 8912, stopped: "budget" }, { kind: "dgram", size: 1728, kept: 4672, stopped: "budget" }, { kind: "files", n: 21, kept: 7912, stopped: "budget", fill_ms: 2425, at_ms: 6005 }];
+    const large = [{ kind: "dgram", size: 3776, kept: 4224, stopped: "budget" }, { kind: "dgram", size: 7872, kept: 3840, stopped: "budget" }];
+    const whole = [...head.slice(0, 3), ...large, head[3] ?? {}, ...kids, { slabfrag: "ordered", stopped: "none", charged: 233865216, at_ms: 7841 }];
+    const one: FillMeasurement = { name: "ordered, 1 run", kind: "ordered", count: 1, runs: [whole], worst: 404_476_424, counted: 91, fired: false, bound: UNCHARGED_PER_RUN, ends: [{ said: {}, failed: [] }], asked: spec };
+    assert.deepEqual(judgeFill(one), []);
+    for (const stopped of ["budget", "deadline", "end"]) assert.deepEqual(judgeFill({ ...one, runs: [[...whole.slice(0, -1), { slabfrag: "ordered", stopped, charged: 1 }]] }), [], `every phase ran, then ${stopped}`);
+    // A run at its budget before every phase ran is truncated too (the ruling: every phase runs).
+    assert.deepEqual(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped: "budget", charged: 233865216, at_ms: 7099 }, ...kids]] }), ["ordered, 1 run, run 1: truncated: it ran dgram 100, dgram 704, dgram 1728, files, mappings of dgram 100, dgram 704, dgram 1728, dgram 3776, dgram 7872, files, mappings, and stopped at budget"]);
+    // Stopped by a phase's teardown room before its mappings (one of four runs at once on that runner): truncated.
+    const cut = [...head.slice(0, 3), { kind: "files", n: 21, kept: 6913, stopped: "end", fill_ms: 2787, at_ms: 7193 }, { slabfrag: "ordered", stopped: "end", charged: 1, at_ms: 7194 }];
+    assert.deepEqual(judgeFill({ ...one, runs: [cut] }), ["ordered, 1 run, run 1: truncated: it ran dgram 100, dgram 704, dgram 1728, files of dgram 100, dgram 704, dgram 1728, dgram 3776, dgram 7872, files, mappings, and stopped at end"]);
+    // The same shape stopped at its deadline, or for no reason the frame gives, is truncated too.
+    for (const stopped of ["deadline", "none"]) assert.match(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped, charged: 1 }]] }).join(), new RegExp(`run 1: truncated: it ran dgram 100, dgram 704, dgram 1728, files of .*, and stopped at ${stopped}$`), stopped);
+    assert.match(judgeFill({ ...one, runs: [[head[0] ?? {}, { slabfrag: "ordered", stopped: "deadline", charged: 1 }]] }).join(), /run 1: truncated: it ran dgram 100 of /);
+    // A stop the probe could not fill past fails by its name, whatever ran.
+    assert.deepEqual(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped: "unreadable", charged: -1 }, ...kids]] }), ["ordered, 1 run, run 1: it stopped as unreadable: its probe could not read its own charge"]);
+    assert.match(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped: "child", charged: 1 }, ...kids]] }).join(), /^ordered, 1 run, run 1: it stopped as child: a child of its probe failed$/);
+    // The files form (two plain numbers): files, then mappings to the deadline, is the fill's own end; without its
+    // mappings phase it is truncated, and a budget stop does not excuse it outside the ordered form.
+    const files = [{ kind: "files", n: 21, kept: 9473, stopped: "budget", fill_ms: 2995, at_ms: 4688 }, { kind: "vmas", n: 21, kept: 12971, stopped: "deadline", at_ms: 7698 }];
+    const f: FillMeasurement = { ...one, name: "files, 1 run", kind: "files", runs: [[...files, { slabfrag: "files", stopped: "deadline", charged: 1 }]], asked: ["21", "21"] };
+    assert.deepEqual(judgeFill(f), []);
+    for (const stopped of ["deadline", "budget"]) assert.match(judgeFill({ ...f, runs: [[files[0] ?? {}, { slabfrag: "files", stopped, charged: 1 }]] }).join(), new RegExp(`files, 1 run, run 1: truncated: it ran files of files, mappings, and stopped at ${stopped}$`), stopped);
+    // Four ordered runs at once, capped (c3, the architect's ruling on decision 7): the cap is no phase, a phase at its
+    // cap ran, and a capped run without its mappings is truncated as any other; outside the ordered form c3 is no phase.
+    const capped = (whole as Record<string, unknown>[]).map((l) => ("kept" in l && l["kind"] === "dgram" ? { ...l, stopped: "cap" } : l));
+    assert.deepEqual(judgeFill({ ...one, runs: [capped], asked: ["c3", ...spec] }), []);
+    assert.deepEqual(judgeFill({ ...one, runs: [capped.filter((l) => l["kind"] !== "vmas")], asked: ["c3", ...spec] }), ["ordered, 1 run, run 1: truncated: it ran dgram 100, dgram 704, dgram 1728, dgram 3776, dgram 7872, files of dgram 100, dgram 704, dgram 1728, dgram 3776, dgram 7872, files, mappings, and stopped at none"]);
+    assert.match(judgeFill({ ...one, kind: "all", runs: [[{ kind: "files", kept: 1 }, { slabfrag: "all", stopped: "none" }]], asked: ["c3"] }).join(), /truncated: it ran no phase of c3 \(not a phase the probe knows\)/);
+    // In the ordered form only one digit is a cap (the program passes no other), and any other token is no phase it knows.
+    for (const t of ["c10", "q1"]) assert.match(judgeFill({ ...one, runs: [whole], asked: [t, ...spec] }).join(), new RegExp(`of ${t} \\(not a phase the probe knows\\)`), t);
+    // The datagram form: each size is a phase, matched by its size.
+    const d: FillMeasurement = { ...one, name: "dgram, 1 run", kind: "dgram", runs: [[{ kind: "dgram", size: 7872, kept: 3972, stopped: "budget" }, { kind: "dgram", size: 100, kept: 6790, stopped: "budget" }, { slabfrag: "dgram", stopped: "none", charged: 1 }]], asked: ["7872:4", "3776:8", "100:23"] };
+    assert.match(judgeFill(d).join(), /dgram, 1 run, run 1: truncated: it ran dgram 7872, dgram 100 of dgram 7872, dgram 3776, dgram 100, and stopped at none$/);
+    assert.deepEqual(judgeFill({ ...d, asked: ["7872:4", "100:23"] }), []);
+    // A unit the service manager ended in failure fails the measurement by its result, though every run's frame came.
+    assert.deepEqual(judgeFill({ ...one, ends: [{ said: {}, failed: ["oom-kill"] }] }), ["ordered, 1 run: the service manager ended a unit with 'oom-kill' (the kernel's OOM killer, at the unit's MemoryMax)"]);
+    assert.deepEqual(judgeFill({ ...one, ends: [{ said: {}, failed: ["signal"] }] }), ["ordered, 1 run: the service manager ended a unit with 'signal' (a signal ended the program)"]);
+    assert.deepEqual(judgeFill({ ...one, ends: [{ said: {} }] }), [], "results not read: the frame's checks stand alone");
+    // Without the launcher too: a unit ended in failure fails the measurement, which has no bound to judge.
+    const bare: FillMeasurement = { name: "msg, without the launcher", kind: "msg", count: 1, runs: [[]], worst: 0, counted: 91, fired: false, bound: undefined, ends: [{ said: {}, failed: ["oom-kill"] }] };
+    assert.deepEqual(judgeFill(bare), ["msg, without the launcher: the service manager ended a unit with 'oom-kill' (the kernel's OOM killer, at the unit's MemoryMax)"]);
+    assert.deepEqual(judgeFill({ ...bare, ends: [{ said: {}, failed: [] }] }), []);
+    // A stop named as an inherited member of an object is not a stop the verdict knows by name: it is judged as truncated.
+    assert.match(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped: "toString", charged: 1 }, ...kids]] }).join(), /^ordered, 1 run, run 1: truncated: .*, and stopped at toString$/);
   });
 
   void it("CAGE-24, fix round R4: a host whose net.core.wmem_max is over the value the uncharged figure was measured with, or unreadable, is refused by name", () => {

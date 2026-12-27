@@ -112,7 +112,7 @@ jobs:
       # the runner's own user, required to run, not skip.
       - if: runner.os == 'Linux'
         run: |
-          sudo -n unshare --mount --propagation private -- sh -euc 'r="$4"; mkdir -p "$r/bind" "$r/proc" "$r/sys"; mount --bind /proc "$r/bind"; mount -t proc proc "$r/proc"; mount --bind /sys "$r/sys"; ln -s bind "$r/link"; exec sudo -n -u "$1" -- env "PATH=$2" "HOME=$3" CLEARSEAL_KERNELFS_ROOT="$r" CLEARSEAL_MUST_RUN=packages/core/test/containment/kernelfs-real.test.ts node scripts/test.mjs packages/core/test/containment/kernelfs-real.test.ts' unshare "$(id -un)" "$PATH" "$HOME" "$RUNNER_TEMP/clearseal-kernelfs"
+          sudo -n unshare --mount --propagation private -- sh -euc 'r="$4"; mkdir -p "$r/bind" "$r/proc" "$r/sys" "$r/mq"; mount --bind /proc "$r/bind"; mount -t proc proc "$r/proc"; mount --bind /sys "$r/sys"; mount -t mqueue mqueue "$r/mq"; ln -s bind "$r/link"; exec sudo -n -u "$1" -- env "PATH=$2" "HOME=$3" CLEARSEAL_KERNELFS_ROOT="$r" CLEARSEAL_MUST_RUN=packages/core/test/containment/kernelfs-real.test.ts node scripts/test.mjs packages/core/test/containment/kernelfs-real.test.ts' unshare "$(id -un)" "$PATH" "$HOME" "$RUNNER_TEMP/clearseal-kernelfs"
       # CSR-WO-3003 R7 (AU-9): what the kernel saw under the write-back test's device, printed whatever the gate's
       # result: the kernel, the loop and device-mapper settings, and the kernel log's lines about them.
       - if: always() && runner.os == 'Linux'

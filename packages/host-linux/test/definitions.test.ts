@@ -13,6 +13,7 @@ import { buildManifest } from "../../core/src/pinning/manifest.ts";
 import { PinGate } from "../../core/src/pinning/gate.ts";
 import { builtEdition, editionSettings, readEditionConfig } from "../../core/src/node/start.ts";
 import type { PinnableTool } from "../../core/src/pinning/manifest.ts";
+import { UNSEEN } from "../../core/src/capability/unseen.ts";
 import { DEFAULT_LIMITS } from "../../core/src/transport/config.ts";
 import { compileSchema } from "../../core/src/transport/schema.ts";
 import { pinForTest } from "../../core/test/fixtures/pin.ts";
@@ -164,6 +165,29 @@ void describe("CSR-WO-3000 §1: the settings, refused at start when malformed", 
   void it("R2 Info I1: a root with a default-ignorable code point, a blank braille cell or a space other than U+0020 refuses start, by its code point", () => {
     const cases: [string, string][] = [["/srv/a\u00A0b", "U+00A0"], ["/srv/a\u3000b", "U+3000"], ["/srv/a\u2800b", "U+2800"], ["/srv/a\u115Fb", "U+115F"], ["/srv/a\u3164b", "U+3164"], ["/srv/a\uFE0Fb", "U+FE0F"], ["/srv/a\u034Fb", "U+034F"]];
     for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format, separator or invisible character`), point);
+  });
+
+  void it("red-proof (CSR-WO-3006 R1): a root with a filler, a blank glyph, a private-use, an unassigned or a lone surrogate code point refuses start, by its code point", () => {
+    const cases: [string, string][] = [["/srv/a\uA8F9b", "U+A8F9"], ["/srv/a\u{16FE4}b", "U+16FE4"], ["/srv/a\uFFFCb", "U+FFFC"], ["/srv/a\u{13441}b", "U+13441"], ["/srv/a\u{13442}b", "U+13442"], ["/srv/a\u{1D159}b", "U+1D159"], ["/srv/a\uE000b", "U+E000"], ["/srv/a\u{F0000}b", "U+F0000"], ["/srv/a\u0378b", "U+0378"], ["/srv/a\u{E0080}b", "U+E0080"], ["/srv/a\uD800b", "U+D800"]];
+    for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format, separator or invisible character`), point);
+  });
+
+  void it("CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see", () => {
+    let inDefinition = 0;
+    const missed: string[] = [];
+    for (let cp = 0; cp <= 0x10ffff; cp++) {
+      const ch = String.fromCodePoint(cp);
+      if (!UNSEEN.test(ch)) continue;
+      inDefinition += 1;
+      try {
+        build({ HOSTLINUX_ROOT: `/srv/a${ch}b` });
+        missed.push(`U+${cp.toString(16).toUpperCase()}`);
+      } catch {
+        // Refused, as it should be.
+      }
+    }
+    assert.ok(inDefinition > 4000, `${String(inDefinition)} code points in the definition`);
+    assert.deepEqual(missed.slice(0, 5), []);
   });
 
   void it("a variable outside its schema refuses start: a blank or a separator in a unit list, a relative root, a control character in the root, an unknown variable", () => {

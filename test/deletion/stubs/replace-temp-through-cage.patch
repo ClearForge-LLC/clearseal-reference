@@ -1,11 +1,13 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1248,7 +1248,7 @@
-     const mode = modeAt(normalized);
-     if (mode !== undefined) accessOwn(normalized, constants.W_OK);
-     const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
--    const { handle } = await this.#openChecked(temp, "wx");
-+    const handle = await this.#effects.open(temp, flagsFor("wx") ?? 0);
-     let renamed = false;
+@@ -1523,9 +1523,7 @@
+     let made = false;
+     let handle: FileHandle;
      try {
-       if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
+-      ({ handle } = await this.#openChecked(temp, "wx", () => {
+-        made = true;
+-      }));
++      handle = await this.#effects.open(temp, flagsFor("wx") ?? 0);
+     } catch (err) {
+       if (made && this.#inside(resolveReal(posix.dirname(temp)))) await unlinkFile(temp).catch(() => undefined);
+       throw err;

@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -625,7 +625,7 @@
+   const targets = new Set<string>();
+   for (const at of new Set(out)) {
+     try {
+-      if (lstatSync(at).isSymbolicLink()) targets.add(resolve(resolveReal(dirname(at)), readlinkSync(at)));
++      if (lstatSync(at).isSymbolicLink() && hops < 0) targets.add(resolve(resolveReal(dirname(at)), readlinkSync(at)));
+     } catch {
+       // Not there, or not readable: its spelling and real path are what it names.
+     }

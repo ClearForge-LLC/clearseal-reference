@@ -1,11 +1,11 @@
 --- a/packages/core/src/containment/systemd.ts
 +++ b/packages/core/src/containment/systemd.ts
-@@ -412,7 +412,7 @@
-             // SYS-24 (R2-4): once systemctl restart is spawned the call never ends as refused. One whose systemctl exited
-             // non-zero is `failed`; any other end (its limit, a signal, its output cap, the call revoked) is `issued`:
-             // systemd may hold the job, and stopping systemctl does not take it back.
+@@ -453,7 +453,7 @@
+             // it, `unreached` where systemctl never reached systemd (CSR-WO-3006 L4, R1); any other end (any other
+             // words, its limit, a signal, its output cap, the call revoked) is `issued`: systemd may hold the job, and
+             // stopping systemctl does not take it back.
 -            const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
 +            const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageWithheld ? "withheld" : "spawn-failed";
-             onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : "issued", reason });
-           } catch (hookErr) {
-             reject(handedError(hookErr));
+             // CSR-WO-3006 L4: a restart whose systemctl exited non-zero carries its exit code to the row.
+             const exit = started && err instanceof ServiceRefusal ? err.exitCode : undefined;
+             onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : reason === "unreached" ? "unreached" : "issued", reason, ...(exit === undefined ? {} : { exit }) });

@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -350,7 +350,7 @@
+   if (starts(prefix)) {
+     const why = sliceOwn(said, prefix.length);
+     const refused = REFUSED_BY_SYSTEMD(unit);
+-    for (let i = 0; i < refused.length; i++) if (why === refused[i]) return "declined";
++    for (let i = 0; i < refused.length; i++) if (why === refused[i]) return "exit";
+     return "unconfirmed";
+   }
+   if (starts("Failed to connect to bus: ") || starts("Failed to connect to system scope bus via local transport: ")) return "unreached";

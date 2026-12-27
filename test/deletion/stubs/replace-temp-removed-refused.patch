@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1527,7 +1527,6 @@
+         made = true;
+       }));
+     } catch (err) {
+-      if (made && this.#inside(resolveReal(posix.dirname(temp)))) await unlinkFile(temp).catch(() => undefined);
+       throw err;
+     }
+     let renamed = false;

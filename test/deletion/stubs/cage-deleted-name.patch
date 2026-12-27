@@ -1,12 +1,12 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1346,8 +1346,7 @@
+@@ -1386,8 +1386,7 @@
      } else {
        let named: { dev: bigint; ino: bigint };
        try {
--        if (readlinkOwn(link).endsWith(" (deleted)")) return false;
+-        if (readlinkOwn(link).endsWith(" (deleted)")) return "outside";
 -        real = realpathOwn(link);
 +          real = realpathOwn(link);
          named = lstatOwn(real, { bigint: true });
        } catch {
-         return false;
+         return "outside";

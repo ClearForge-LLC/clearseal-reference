@@ -9,6 +9,7 @@
 
 import type { CapabilityTag } from "../pinning/manifest.ts";
 import { CAPABILITY_CLASSES } from "./fields.ts";
+import { UNSEEN_CLASS } from "./unseen.ts";
 
 /** The rules of RULES.md, and N7 (-1002), which the obligation records but -1002 checks first. */
 export type RuleId = "CAP-2" | "CAP-3" | "CAP-4" | "CAP-5" | "CAP-6" | "CAP-7" | "N7";
@@ -65,7 +66,8 @@ export const MAX_BASIS = 120;
  *  format characters (bidi overrides, zero-width marks), the line and paragraph separators, lone
  *  surrogates, and what renders as nothing or as no agreed glyph: default-ignorable code points
  *  (Hangul fillers, variation selectors, the grapheme joiner), private-use and unassigned ones. */
-const NOT_ONE_LINE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]/u;
+// CSR-WO-3006 I4: the shared definition (unseen.ts) and what a line adds to it.
+const NOT_ONE_LINE = new RegExp(String.raw`[${UNSEEN_CLASS}\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]`, "u");
 
 /** A basis a reviewer can read says something: at least one letter or digit. */
 const LEGIBLE = /[\p{L}\p{N}]/u;

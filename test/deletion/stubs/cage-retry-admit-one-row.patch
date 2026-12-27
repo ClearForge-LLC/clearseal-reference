@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1079,7 +1079,7 @@
+     // it, and the record names what it is.
+     // CNT-19 (CSR-WO-3006 L1): a retry runs these checks again before its open, recording only a refusal: its allowed
+     // reach is the retry's own record.
+-    if (!again || !permitted || leafType !== undefined) this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
++    if (!again || !permitted || leafType !== undefined || again) this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+     return { normalized, flags };
+   }
+ 

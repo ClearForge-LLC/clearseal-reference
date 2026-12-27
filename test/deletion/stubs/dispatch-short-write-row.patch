@@ -6,5 +6,5 @@
      const { kind, op, wrote, asked } = short[i] as ShortWrite;
 -    ctx.audit("cage-short-write", { ...target.subject, kind, op, wrote, asked });
    }
-   const refusal = containment();
-   if (refusal !== undefined) {
+   // CNT-19 (CSR-WO-3006 L1): the opens and listings on procfs the cage retried once and allowed on the retry, counted
+   // in the call's own row. By index (SYS-13).

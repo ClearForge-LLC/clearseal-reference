@@ -1,0 +1,10 @@
+--- a/.github/workflows/author.yml
++++ b/.github/workflows/author.yml
+@@ -20,7 +20,6 @@
+   author:
+     name: pull-request author
+     runs-on: ubuntu-latest
+-    permissions: {}
+     timeout-minutes: 5
+     steps:
+       - name: the author is one of the project's apps, or the gate has read the pull request

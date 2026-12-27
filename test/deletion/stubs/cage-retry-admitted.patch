@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1288,7 +1288,7 @@
+     // The retry runs #admit's checks before its open again, so the second open is admitted as the first was.
+     let tries = 0;
+     const attempt = (): Promise<{ handle: FileHandle; held: Held }> => {
+-      if (tries++ > 0) this.#admit(path, mode, true);
++      if (tries++ > 0 && tries < 0) this.#admit(path, mode, true);
+       return this.#openHeld(path, mode, normalized, flags, opened);
+     };
+     const { handle, held } = ((flags ?? 0) & constants.O_CREAT) !== 0 ? await attempt() : await this.#onceMore(attempt, "open", { kind: "fs", sink: path, mode, allowed: true, retried: true });

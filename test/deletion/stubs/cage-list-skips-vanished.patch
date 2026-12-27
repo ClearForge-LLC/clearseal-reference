@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/names.ts
++++ b/packages/core/src/containment/names.ts
+@@ -36,7 +36,7 @@
+       try {
+         entry = await d.read();
+       } catch (e) {
+-        if (skipGone && gone(e, at)) {
++        if (skipGone && gone(e, at) && bound < 0) {
+           skipped += 1;
+           if (names.length + skipped > bound) throw tooMany();
+           continue;

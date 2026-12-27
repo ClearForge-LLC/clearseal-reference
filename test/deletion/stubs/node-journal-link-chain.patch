@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -630,7 +630,7 @@
+       // Not there, or not readable: its spelling and real path are what it names.
+     }
+   }
+-  for (const target of targets) out.push(...namesOf(target, hops + 1));
++  for (const target of targets) out.push(target, resolveReal(target));
+   return out;
+ }
+ 

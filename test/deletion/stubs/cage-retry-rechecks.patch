@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1291,6 +1291,7 @@
+     await first.handle.close();
+     this.#live({ kind: "fs", op });
+     const again = await attempt();
++    return { handle: again.handle, held: "inside" };
+     if (again.held === "inside") this.#record(retried);
+     return again;
+   }

@@ -10,7 +10,7 @@
 
 import type { PinnableTool } from "@clearseal/core";
 
-import { bounded, codeOf, counter, decimal, eachLine, fieldsOf, fitting, hexValue, linesOf, readKernelText, refusal, TableTooLarge } from "./read.ts";
+import { bounded, codeOf, counter, decimal, eachLine, fieldsOf, fitting, hexValue, linesOf, MAX_TABLE_BYTES, readKernelText } from "./read.ts";
 
 export const NET_DEV = "/proc/net/dev";
 /** The socket tables, each with the state that means bound and waiting: TCP's LISTEN (0A), and for UDP an
@@ -124,11 +124,14 @@ export function networkSummary(clock: () => number = Date.now): PinnableTool {
       const unavailable: string[] = [];
       const began = clock();
       const expired = (): boolean => clock() - began > NETWORK_BUDGET_MS;
-      let complete = true;
+      let expiredAt = false;
+      // CSR-WO-3006 I2: a table past the byte bound is read to the bound and counted as far as that, never refused; the
+      // other tables are still read, each to its own bound.
+      const cut: string[] = [];
       for (const table of SOCKET_TABLES) {
         let header = true;
         try {
-          complete = await eachLine(ctx.cage, table.path, (line) => {
+          const ended = await eachLine(ctx.cage, table.path, (line) => {
             if (header) {
               header = false;
               return;
@@ -137,19 +140,26 @@ export function networkSummary(clock: () => number = Date.now): PinnableTool {
             if (socket === undefined) return;
             total += 1;
             if (kept.length < MAX_SOCKETS) kept.push(socket);
-          }, undefined, expired);
-          if (!complete) break;
+          }, undefined, expired, true);
+          if (ended === "bound") cut.push(table.proto);
+          if (ended === "expired") {
+            expiredAt = true;
+            break;
+          }
         } catch (err) {
           // A kernel without IPv6 writes no tcp6 or udp6 table: said, never mistaken for no sockets.
           if (codeOf(err) === "ENOENT") {
             unavailable.push(table.proto);
             continue;
           }
-          if (err instanceof TableTooLarge) return refusal(`A socket table is larger than this tool reads (${err.message}): the host holds more sockets than network.summary can count.`);
           throw err;
         }
       }
-      return fitting(kept, MAX_SOCKETS, (shown) => ({ interfaces: { total: interfaces.total, shown: interfaces.shown, list: interfaces.items }, sockets: { total, shown: shown.length, list: shown, ...(complete ? {} : { complete: false, note: `the tables were read for ${String(NETWORK_BUDGET_MS / 1000)} s, this call's budget, and not to their end: total counts the sockets read` }) }, unavailable }));
+      const incomplete = [
+        ...(cut.length === 0 ? [] : [`the ${cut.join(", ")} table${cut.length === 1 ? " was" : "s were"} read to ${String(MAX_TABLE_BYTES)} bytes, this tool's bound, and not to the end`]),
+        ...(expiredAt ? [`the tables were read for ${String(NETWORK_BUDGET_MS / 1000)} s, this call's budget, and not to their end`] : []),
+      ];
+      return fitting(kept, MAX_SOCKETS, (shown) => ({ interfaces: { total: interfaces.total, shown: interfaces.shown, list: interfaces.items }, sockets: { total, shown: shown.length, list: shown, ...(incomplete.length === 0 ? {} : { complete: false, note: `${incomplete.join("; ")}: total counts the sockets read` }) }, unavailable }));
     },
   };
 }

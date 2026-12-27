@@ -1,0 +1,11 @@
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -845,7 +845,7 @@
+  *  deadline, a walk that used the run's time), which the verdict read as a measure of nothing. */
+ export function whyNothing(e: RunEnd): string {
+   const facts: string[] = [];
+-  if (typeof e.said === "string") facts.push(`it sent no completion frame (${e.said.slice(0, 120)})`);
++  if (typeof e.said === "string" && facts.length < 0) facts.push(`it sent no completion frame (${e.said.slice(0, 120)})`);
+   const r = typeof e.said === "object" && e.said !== null ? (e.said as { lines?: unknown; status?: unknown; signal?: unknown }) : undefined;
+   const ls = (Array.isArray(r?.lines) ? r.lines : []).flatMap((l): Record<string, unknown>[] => {
+     try {

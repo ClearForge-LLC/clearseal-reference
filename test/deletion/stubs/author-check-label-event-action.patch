@@ -1,0 +1,11 @@
+--- a/.github/workflows/author.yml
++++ b/.github/workflows/author.yml
+@@ -50,7 +50,7 @@
+           # The label counts only on the event of its being added: on new commits, or any other event, the head may
+           # hold what the gate has not read.
+           reviewed=no
+-          if [ "$labelled" = yes ] && [ "${EVENT_ACTION-}" = "labeled" ]; then
++          if [ "$labelled" = yes ]; then
+             if [ "${EVENT_LABEL-}" = "$label" ]; then reviewed=yes; fi
+           fi
+           if [ "$app" = yes ]; then

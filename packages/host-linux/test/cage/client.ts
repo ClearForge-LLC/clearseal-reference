@@ -640,6 +640,18 @@ function usrInodes(): UsrInodes {
     return "unreadable";
   }
 }
+/** CSR-WO-3006: the verdict on the slab a run pinned by mapping inodes of the file system holding /usr (the R4 inode-pin
+ *  shape), against what CAGE-24 budgets for each such inode: INODE_PIN in the ext4 term and the dentry slab's size
+ *  (`dentry`, as hostInodes computes it) in /usr's dentry term. The measure is the inode and dentry caches together, so a
+ *  bound of INODE_PIN alone failed a slow-disk runner (2,166 and 2,106 B an inode) though CAGE-24 counted both. Fails on
+ *  a dentry size that could not be computed, a count that is not a positive integer, or slab over the budget. */
+export function judgeInodePin(pinnedSlab: number, mapped: number, dentry: number | string): string[] {
+  if (typeof dentry === "string") return [dentry];
+  if (!Number.isSafeInteger(mapped) || mapped <= 0 || !Number.isFinite(pinnedSlab)) return [`the inodes mapped (${String(mapped)}) or the slab they left (${String(pinnedSlab)} B) is not a count`];
+  const budget = mapped * (INODE_PIN + dentry);
+  return pinnedSlab <= budget ? [] : [`held ${String(pinnedSlab)} B, over CAGE-24's budget for the ${String(mapped)} inodes mapped (${String(budget)} B: INODE_PIN ${String(INODE_PIN)} B and the dentry slab ${String(dentry)} B each): ${(pinnedSlab / mapped).toFixed(0)} B an inode`];
+}
+
 /** A device as the mount table names it, major:minor, from a stat's st_dev (glibc's encoding). */
 export function devName(dev: bigint): string {
   const major = ((dev >> 8n) & 0xfffn) | ((dev >> 32n) & 0xfffff000n);
@@ -804,12 +816,96 @@ export interface FillMeasurement {
   fired: boolean;
   /** The most a run may hold uncharged, in bytes; undefined for a measurement without the launcher. */
   bound: number | undefined;
+  /** How each run ended (CSR-WO-3006), for the reason a run whose report has no end names; absent when not read. */
+  ends?: readonly RunEnd[];
+  /** CSR-WO-3006 R1: the phases each run asked for, as the probe's spec gives them (`L:N`, `fN`, `vNxK`, or the files
+   *  form's two plain numbers); absent where the measurement does not judge its phases. */
+  asked?: readonly string[];
 }
+
+/** CSR-WO-3006: what a run sent back and how its measurement's units ended, for whyNothing. */
+export interface RunEnd {
+  /** The run's report (its completion frame's), or the refusal its exchange ended with. */
+  said: unknown;
+  /** The results the service manager gave the measurement's units that ended in failure (oom-kill, timeout, ...);
+   *  undefined when they were not read. */
+  failed?: readonly string[];
+  /** The host's walk of /usr before the run (the inode pin's), when there was one. */
+  hostWalk?: Record<string, unknown>;
+}
+
+/** What the service manager's results mean for a run of the cage. */
+const UNIT_RESULTS: Readonly<Record<string, string>> = {
+  "oom-kill": "the kernel's OOM killer, at the unit's MemoryMax",
+  timeout: "the unit's RuntimeMaxSec",
+  "exit-code": "the program exited non-zero, or the launcher refused before it",
+  signal: "a signal ended the program",
+};
+
+/** CSR-WO-3006: why a run did nothing it reported (or reported less than its form needs), from what came back: so such
+ *  a run fails by its cause, never passes and is never judged as a measure. Each of this work order's cage flakes was a
+ *  run ended by something outside what it measures (the kernel's OOM killer, the program's stop of its probe at its
+ *  deadline, a walk that used the run's time), which the verdict read as a measure of nothing. */
+export function whyNothing(e: RunEnd): string {
+  const facts: string[] = [];
+  if (typeof e.said === "string") facts.push(`it sent no completion frame (${e.said.slice(0, 120)})`);
+  const r = typeof e.said === "object" && e.said !== null ? (e.said as { lines?: unknown; status?: unknown; signal?: unknown }) : undefined;
+  const ls = (Array.isArray(r?.lines) ? r.lines : []).flatMap((l): Record<string, unknown>[] => {
+    try {
+      const v: unknown = JSON.parse(String(l));
+      return typeof v === "object" && v !== null && !Array.isArray(v) ? [v as Record<string, unknown>] : [];
+    } catch { return []; }
+  });
+  const walkOf = (w: Record<string, unknown>): string => `${String(w["walked"])} files in ${String(w["walk_ms"])} ms`;
+  const walk = ls.find((l) => "walked" in l);
+  if (e.hostWalk !== undefined && e.hostWalk["complete"] !== true) facts.push("walked" in e.hostWalk ? `the host's walk of /usr did not complete (${walkOf(e.hostWalk)}), so the run's own walk was cold` : "the host's walk of /usr printed nothing, so the run's own walk was cold");
+  if (walk !== undefined && walk["complete"] !== true) facts.push(`its walk of /usr did not complete in its time (${walkOf(walk)})`);
+  if (r !== undefined && ls.length === 0) facts.push("its probe printed no line");
+  if (r !== undefined && typeof r.signal === "string") facts.push(`the program stopped its probe with ${r.signal} at its deadline`);
+  else if (r !== undefined && r.status !== 0) facts.push(`its probe ended with status ${String(r.status)}`);
+  const stops = [...new Set(ls.map((l) => l["stopped"]).filter((x) => x === "deadline" || x === "end" || x === "unreadable" || x === "child"))];
+  for (const x of stops) facts.push(x === "unreadable" ? "its probe could not read its own charge, so it stopped" : x === "child" ? "a child of its probe failed, so it stopped" : `its probe stopped at its ${String(x)}`);
+  if (e.failed === undefined) facts.push("the service manager's results were not read");
+  else if (e.failed.length > 0) facts.push(`the service manager ended ${e.failed.map((x) => `a unit with '${x}'${UNIT_RESULTS[x] === undefined ? "" : ` (${UNIT_RESULTS[x]})`}`).join(", ")}`);
+  else if (typeof e.said === "string") facts.push("the service manager ended none of its units in failure");
+  return facts.length > 0 ? facts.join("; ") : "its probe ended cleanly and reported nothing it did";
+}
+
+/** CSR-WO-3006 R1: each phase a run of `kind` asks for by its spec, named, and how its line is known. The files form's
+ *  two plain numbers are its files phase and its mappings phase; an ordered `vNxK` phase's lines are its children's. */
+export function phasesOf(kind: FillKind, spec: readonly string[]): { name: string; ran: (l: Record<string, unknown>) => boolean }[] {
+  const out: { name: string; ran: (l: Record<string, unknown>) => boolean }[] = [];
+  let plain = 0;
+  for (const p of spec) {
+    const sized = /^(\d+):\d+$/.exec(p);
+    if (sized !== null) {
+      const size = Number(sized[1]);
+      const k = kind === "msg" ? "msg" : "dgram";
+      out.push({ name: `${k} ${String(size)}`, ran: (l) => l["kind"] === k && l["size"] === size });
+    } else if (kind === "ordered" && /^f\d+$/.test(p)) out.push({ name: "files", ran: (l) => l["kind"] === "files" });
+    else if (kind === "ordered" && /^v\d+x\d+$/.test(p)) out.push({ name: "mappings", ran: (l) => l["kind"] === "vmas" && "proc" in l });
+    // CSR-WO-3006 R1: the ordered form's cap (c<K>) is no phase.
+    else if (kind === "ordered" && /^c\d$/.test(p)) continue;
+    else if (kind !== "ordered" && /^\d+$/.test(p) && plain < 2) out.push(plain++ === 0 ? { name: "files", ran: (l) => l["kind"] === "files" } : { name: "mappings", ran: (l) => l["kind"] === "vmas" && !("proc" in l) });
+    else out.push({ name: `${p} (not a phase the probe knows)`, ran: () => false });
+  }
+  return out;
+}
+
+/** CSR-WO-3006 R1: why a run's frame says it stopped, for the stops that end a run as no measure. */
+const STOPPED_AS: Readonly<Record<string, string>> = {
+  unreadable: "its probe could not read its own charge",
+  child: "a child of its probe failed",
+};
 
 export function judgeFill(m: FillMeasurement): string[] {
   const missed: string[] = [];
   if (m.fired) missed.push(`${m.name}: the watchdog killed the runs at the host's floor`);
   if (!Number.isInteger(m.counted) || m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
+  // CSR-WO-3006 R1: a unit the service manager ended in failure (the OOM killer, a signal) ended a run before its own
+  // end: the measurement fails, naming it, with the launcher or without it.
+  const failed = [...new Set((m.ends ?? []).flatMap((e) => e.failed ?? []))];
+  if (failed.length > 0) missed.push(`${m.name}: the service manager ended ${failed.map((x) => `a unit with '${x}'${UNIT_RESULTS[x] === undefined ? "" : ` (${UNIT_RESULTS[x]})`}`).join(", ")}`);
   if (m.bound === undefined) return missed;
   if (m.runs.length !== m.count) missed.push(`${m.name}: ${String(m.runs.length)} of ${String(m.count)} runs answered`);
   m.runs.forEach((out, r) => {
@@ -821,8 +917,25 @@ export function judgeFill(m: FillMeasurement): string[] {
     }
     const frames = out.filter((l) => l["slabfrag"] === m.kind).length;
     if (frames !== 1) missed.push(`${run}: ${String(frames)} frames, not one`);
+    // CSR-WO-3006: a run whose report has no end is not a measure of anything: it fails by its own cause.
+    if (frames === 0) missed.push(`${run}: the run did nothing it reported: ${m.ends?.[r] === undefined ? "how it ended was not read" : whyNothing(m.ends[r])}`);
     const phases = out.filter((l) => "kept" in l);
     if (phases.length === 0 || phases.some((l) => typeof l["kept"] !== "number" || l["kept"] <= 0)) missed.push(`${run}: a phase kept nothing, or it reached none: ${JSON.stringify(phases).slice(0, 300)}`);
+    // CSR-WO-3006 R1: a run cut short is no measure of the bound. A stop the probe could not fill past fails by its
+    // name; a run that did not run every phase it asked for fails as truncated, whatever stopped it (the architect's
+    // ruling on R1 decision 7: every phase runs, at one run and at four). A deadline, end or budget stop after every
+    // phase ran is the fill's own end.
+    const frame = out.find((l) => l["slabfrag"] === m.kind);
+    if (frame === undefined) return;
+    const stopped = String(frame["stopped"]);
+    if (Object.hasOwn(STOPPED_AS, stopped)) {
+      missed.push(`${run}: it stopped as ${stopped}: ${STOPPED_AS[stopped]}`);
+      return;
+    }
+    if (m.asked === undefined) return;
+    const asked = phasesOf(m.kind, m.asked);
+    const ran = asked.filter((p) => out.some(p.ran)).map((p) => p.name);
+    if (ran.length < asked.length) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
   });
   if (m.kind === "msg") return missed;
   if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);

@@ -1,0 +1,11 @@
+--- a/.github/workflows/author.yml
++++ b/.github/workflows/author.yml
+@@ -33,7 +33,7 @@
+           apps=("clearforgekey[bot]" "clearforge-builders[bot]" "dependabot[bot]")
+           label='outside-author-reviewed'
+           app=no
+-          if [ "${AUTHOR_TYPE-}" = "Bot" ]; then
++          if true; then
+             for a in "${apps[@]}"; do
+               if [ "${AUTHOR_LOGIN-}" = "$a" ]; then app=yes; fi
+             done

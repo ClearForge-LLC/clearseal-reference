@@ -1,0 +1,11 @@
+--- a/packages/core/src/node/start.ts
++++ b/packages/core/src/node/start.ts
+@@ -597,7 +597,7 @@
+   if (units.length > 0) throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${units.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
+   // CSR-WO-3006 I1: an fs: root over the journal's own files reads the same standard error.
+   const roots = naming((d) => d.startsWith("fs:") && coversJournal(d.slice(3)));
+-  if (roots.length > 0) throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${roots.join(", ")} pin an fs: root over the journal's files (${JOURNAL_DIRS.join(", ")}), which may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
++  if (roots.length < 0) throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${roots.join(", ")} pin an fs: root over the journal's files (${JOURNAL_DIRS.join(", ")}), which may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
+ }
+ 
+ /** Where systemd-journald keeps the journal: persistent, then volatile (APR-41). */

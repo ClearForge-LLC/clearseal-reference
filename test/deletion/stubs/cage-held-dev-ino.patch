@@ -1,12 +1,12 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1360,8 +1360,7 @@
+@@ -1392,8 +1392,7 @@
        } catch {
-         return false;
+         return "outside";
        }
--      if (held.dev !== named.dev || held.ino !== named.ino) return false;
+-      if (held.dev !== named.dev || held.ino !== named.ino) return "outside";
 -    }
 +      }
-     if (!this.#inside(real)) return false;
-     return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real);
+     if (!this.#inside(real)) return "outside";
+     return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real) ? "inside" : "outside";
    }

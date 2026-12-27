@@ -100,7 +100,7 @@ export const SERVICE_OUTPUT_CAP: Readonly<Record<ServiceOperation, number>> = Ob
 export const CHILD_ENV_PAIR = "LANG=C";
 
 /** Why a call was refused, as the audit row records it. */
-export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "timer-not-held" | "output-cap" | "unit-differs" | "malformed-output" | "spawn-observed" | "withheld";
+export type ServiceRefusalReason = "not-a-unit" | "not-pinned" | "revoked" | "read-only" | "argument" | "program-changed" | "vector-differs" | "spawn-failed" | "exit" | "signal" | "timeout" | "timer-not-held" | "output-cap" | "unit-differs" | "malformed-output" | "spawn-observed" | "withheld" | "declined" | "unreached" | "unconfirmed";
 
 /** A call the binding refused, or one whose program failed. The message is the caller's; the reason is the
  *  audit row's. A restart refused for `timeout` once systemctl ran has an unknown outcome: systemctl was stopped at
@@ -112,16 +112,23 @@ export class ServiceRefusal extends Error {
   readonly unit: string;
   readonly reason: ServiceRefusalReason;
   /** SYS-24 (CSR-WO-3000 R1-5, R2-4): true only where systemctl restart itself ran: ended by its limit, its output cap
-   *  or a signal, so systemd may hold a job it queued, or exited non-zero (reason `exit`: the restart ran and failed);
-   *  never for the show before it, nor anything refused before the spawn. It does not say systemd took the job:
-   *  systemctl may have been stopped before it asked. */
+   *  or a signal, so systemd may hold a job it queued, or exited non-zero (reasons `exit`, the restart ran and failed;
+   *  `declined`; `unreached`, systemd never asked; `unconfirmed`, CSR-WO-3006 L4); never for the show before it, nor
+   *  anything refused before the spawn. It does not say systemd took the job: systemctl may have been stopped before
+   *  it asked, or never have reached it. */
   readonly issued: boolean;
-  constructor(operation: ServiceOperation, unit: string, reason: ServiceRefusalReason, detail: string, issued = false) {
+  /** CSR-WO-3006 L4: for a program that exited non-zero (reasons `exit`, `declined`, `unreached` and `unconfirmed`),
+   *  its exit code and the first line it wrote to standard error, at most 300 characters; undefined otherwise. */
+  readonly exitCode: number | undefined;
+  readonly said: string | undefined;
+  constructor(operation: ServiceOperation, unit: string, reason: ServiceRefusalReason, detail: string, issued = false, exited?: { code: number; said: string }) {
     super(`service ${operation} of ${unit} refused (${reason}): ${detail}`);
     this.operation = operation;
     this.unit = unit;
     this.reason = reason;
     this.issued = issued;
+    this.exitCode = exited?.code;
+    this.said = exited?.said;
     // SYS-21 (R13-2): frozen as it is made; the class and its prototype are frozen below, as the cage's are.
     freezeOwn(this);
   }
@@ -137,7 +144,7 @@ export class SystemdUnavailable extends Error {
  *  the node's own unit, or a crash mid-call, still leaves its row (R1); every call reports `ended` with its outcome. */
 export type ServiceCall =
   | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "started" }
-  | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "ended"; readonly outcome: "ok" | "refused" | "issued" | "failed"; readonly reason?: ServiceRefusalReason };
+  | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "ended"; readonly outcome: "ok" | "refused" | "issued" | "failed" | "declined" | "unreached"; readonly reason?: ServiceRefusalReason; readonly exit?: number };
 
 /** The unit's state, as `show` reads it. `mainPid` is null when the unit has no main process. */
 export interface UnitStatus {
@@ -319,6 +326,39 @@ function argvFor(op: ServiceOperation, file: string, unit: string, journal: { li
   return [file, "--unit=" + unit, "--lines=" + StringOwn(journal?.lines ?? 1), "--since=@" + StringOwn(journal?.since ?? 0), "--output=short-iso", "--no-pager", "--quiet"];
 }
 
+/** CSR-WO-3006 L4 (R1): systemd's own refusals to queue a job, as systemctl restart prints them after
+ *  `Failed to restart <unit>: `, read from systemd's source (v255 and the main branch) and, for the first two,
+ *  measured on systemd 259. A refusal names the unit by its id. The same prefix also carries a reply lost after the
+ *  request (the connection reset, the call timed out), when systemd may have queued the job, so only these count. */
+const REFUSED_BY_SYSTEMD = (unit: string): readonly string[] => [
+  `Unit ${unit} not found.`,
+  `Unit ${unit} is masked.`,
+  "Access denied",
+  "Interactive authentication required.",
+  "Access denied as the requested operation requires interactive authentication. However, interactive authentication has not been enabled by the calling program.",
+];
+
+/** CSR-WO-3006 L4 (R1): what systemctl restart's first line of standard error, after a non-zero exit, says about the
+ *  job. `declined`: systemd refused to queue it (REFUSED_BY_SYSTEMD, exactly). `unreached`: systemctl could not
+ *  connect to systemd's bus (the binding names `--system` and the local transport; v255 and 259 spell it two ways),
+ *  so systemd was never asked. `exit`: systemd's report that the job failed (`Job for <unit> failed…`, `A dependency
+ *  job for <unit> failed.…`, the non-service form), so the restart ran and failed. Any other words are `unconfirmed`:
+ *  systemd may hold the job, or one that replaced it (its other job results: canceled, timed out, collected, and the
+ *  rest, which leave the unit's state as it was or to another job). The matching assumes systemctl's own untranslated text (`LANG=C`), a stated limit (SYS-24). */
+function restartEnd(unit: string, said: string): ServiceRefusalReason {
+  const starts = (prefix: string): boolean => sliceOwn(said, 0, prefix.length) === prefix;
+  const prefix = `Failed to restart ${unit}: `;
+  if (starts(prefix)) {
+    const why = sliceOwn(said, prefix.length);
+    const refused = REFUSED_BY_SYSTEMD(unit);
+    for (let i = 0; i < refused.length; i++) if (why === refused[i]) return "declined";
+    return "unconfirmed";
+  }
+  if (starts("Failed to connect to bus: ") || starts("Failed to connect to system scope bus via local transport: ")) return "unreached";
+  if (starts(`Job for ${unit} failed.`) || starts(`Job for ${unit} failed because `) || starts(`A dependency job for ${unit} failed.`) || said === 'Job failed. See "journalctl -xe" for details.') return "exit";
+  return "unconfirmed";
+}
+
 /** The lines of `text`, split at "\n" by index, empty lines dropped (SYS-13: no String.prototype.split). */
 function linesOf(text: string): string[] {
   const out: string[] = [];
@@ -410,10 +450,14 @@ export class SystemdBinding {
         const refused = (err: unknown): void => {
           try {
             // SYS-24 (R2-4): once systemctl restart is spawned the call never ends as refused. One whose systemctl exited
-            // non-zero is `failed`; any other end (its limit, a signal, its output cap, the call revoked) is `issued`:
-            // systemd may hold the job, and stopping systemctl does not take it back.
+            // non-zero is `failed` where its words say the job ran and failed, `declined` where systemd refused to queue
+            // it, `unreached` where systemctl never reached systemd (CSR-WO-3006 L4, R1); any other end (any other
+            // words, its limit, a signal, its output cap, the call revoked) is `issued`: systemd may hold the job, and
+            // stopping systemctl does not take it back.
             const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
-            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : "issued", reason });
+            // CSR-WO-3006 L4: a restart whose systemctl exited non-zero carries its exit code to the row.
+            const exit = started && err instanceof ServiceRefusal ? err.exitCode : undefined;
+            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : reason === "unreached" ? "unreached" : "issued", reason, ...(exit === undefined ? {} : { exit }) });
           } catch (hookErr) {
             reject(handedError(hookErr));
             return;
@@ -691,7 +735,12 @@ export class SystemdBinding {
         (code: number | null, signal: string | null) => {
           if (refusal !== undefined) settle(refusal, "");
           else if (signal !== null) settle(new ServiceRefusal(op, unit, "signal", `${name} ended on ${signal}`, issuing), "");
-          else if (code !== 0) settle(new ServiceRefusal(op, unit, "exit", `${name} exited ${StringOwn(code)}: ${sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300)}`, issuing), "");
+          else if (code !== 0) {
+            const said = sliceOwn(linesOf(errFirst)[0] ?? "", 0, 300);
+            // CSR-WO-3006 L4: the exit code does not tell a decline from a job that ran and failed (1 for both, measured
+            // on systemd 259), so systemctl's first line does (`restartEnd`). Words it does not know say nothing.
+            settle(new ServiceRefusal(op, unit, issuing ? restartEnd(unit, said) : "exit", `${name} exited ${StringOwn(code)}: ${said}`, issuing, { code: code ?? -1, said }), "");
+          }
           else settle(undefined, text + applyOwn(decode, out, []));
         },
       ]);

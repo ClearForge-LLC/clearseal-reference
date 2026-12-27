@@ -1,10 +1,10 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1246,7 +1246,6 @@
+@@ -1515,7 +1515,6 @@
      // #admit throws unless the path was normalized, so `?? path` is only `open`'s own spelling of the type.
      const normalized = this.#admit(path, "w").normalized ?? path;
      const mode = modeAt(normalized);
 -    if (mode !== undefined) accessOwn(normalized, constants.W_OK);
      const temp = `${posix.dirname(normalized)}/${REPLACE_PREFIX}${randomBytes(12).toString("hex")}`;
-     const { handle } = await this.#openChecked(temp, "wx");
-     let renamed = false;
+     // CNT-8, CNT-20 (CSR-WO-3006 R1): a refusal after the temporary file's open succeeded (CNT-18's, of a directory
+     // swapped onto a kernel file system between CNT-20's check and the open) removes the file it made, as any failure

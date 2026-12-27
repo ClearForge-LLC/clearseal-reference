@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1446,7 +1446,7 @@
+       // not the directory it is in.
+       return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(posix.join(realpathOwn(link), posix.basename(path)));
+     } catch {
+-      return false;
++      return true;
+     } finally {
+       closeSyncOwn(fd);
+     }

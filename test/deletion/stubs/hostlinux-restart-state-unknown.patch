@@ -1,7 +1,7 @@
 --- a/packages/host-linux/src/services.ts
 +++ b/packages/host-linux/src/services.ts
-@@ -175,7 +175,7 @@
-         return answer({ unit, restart, status, ...(restart === "failed" ? { note: how } : {}) });
+@@ -185,7 +185,7 @@
+         return answer({ unit, restart, status, ...(restart === "done" ? {} : { note: how }) });
        } catch (err) {
          // The binding's refusal of the read after it (a timeout, output it could not parse): the restart's own end stands.
 -        if (refusalOf(err) === undefined) throw err;

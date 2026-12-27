@@ -68,7 +68,24 @@ restart)
   case "$last" in
     slow.service) exec /bin/sleep 5 ;;
     flaky.service) : > "$d/flaky.restarted" ;;
-    broken.service) printf 'Job for broken.service failed\\n' >&2; exit 1 ;;
+    broken.service) printf 'Job for broken.service failed because the control process exited with error code.\\n' >&2; exit 1 ;;
+    declined.service) printf 'Failed to restart declined.service: Unit declined.service is masked.\\n' >&2; exit 1 ;;
+    absent.service) printf 'Failed to restart absent.service: Unit absent.service not found.\\n' >&2; exit 5 ;;
+    denied.service) printf 'Failed to restart denied.service: Access denied\\n' >&2; exit 1 ;;
+    interactive.service) printf 'Failed to restart interactive.service: Interactive authentication required.\\n' >&2; exit 1 ;;
+    asked.service) printf 'Failed to restart asked.service: Access denied as the requested operation requires interactive authentication. However, interactive authentication has not been enabled by the calling program.\\n' >&2; exit 1 ;;
+    reset.service) printf 'Failed to restart reset.service: Connection reset by peer\\n' >&2; exit 1 ;;
+    terminated.service) printf 'Failed to restart terminated.service: Connection terminated\\n' >&2; exit 1 ;;
+    left.service) printf 'Failed to restart left.service: Message recipient disconnected from message bus without replying\\n' >&2; exit 1 ;;
+    timedout.service) printf 'Failed to restart timedout.service: Connection timed out\\n' >&2; exit 1 ;;
+    near.service) printf 'Failed to restart near.service: Access denied, then the reply was lost\\n' >&2; exit 1 ;;
+    waited.service) printf 'Failed to wait for response: Connection reset by peer\\n' >&2; exit 1 ;;
+    nobus.service) printf 'Failed to connect to system scope bus via local transport: Connection refused\\n' >&2; exit 1 ;;
+    oldbus.service) printf 'Failed to connect to bus: No such file or directory\\n' >&2; exit 1 ;;
+    canceled.service) printf 'Job for canceled.service canceled.\\n' >&2; exit 1 ;;
+    jobtimeout.service) printf 'Job for jobtimeout.service timed out.\\n' >&2; exit 1 ;;
+    collected.service) printf 'Queued job for collected.service was garbage collected.\\n' >&2; exit 1 ;;
+    depfailed.service) printf "A dependency job for depfailed.service failed. See 'journalctl -xe' for details.\\n" >&2; exit 1 ;;
     killed.service) kill -9 $$ ;;
   esac
   ;;

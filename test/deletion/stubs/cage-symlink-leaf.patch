@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -387,7 +387,7 @@
+@@ -397,7 +397,7 @@
    if (typeof mode !== "string" || !Object.hasOwn(table, mode)) return undefined;
    const flags = table[mode];
    if (flags === undefined) return undefined;
@@ -9,7 +9,7 @@
  }
  
  const DEFAULT_EFFECTS: CageEffects = {
-@@ -996,7 +996,7 @@
+@@ -1074,7 +1074,7 @@
      const flags = flagsFor(mode);
      // A plain comparison, not a Set lookup: no mutable built-in stands between a handler and this.
      const modeAllowed = !this.#readOnly || isReadOnlyMode(mode);
@@ -17,4 +17,4 @@
 +    const permitted = normalized !== undefined && flags !== undefined && modeAllowed && this.#reachesInside(normalized, isReadOnlyMode(mode));
      // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
      // it, and the record names what it is.
-     this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+     // CNT-19 (CSR-WO-3006 L1): a retry runs these checks again before its open, recording only a refusal: its allowed

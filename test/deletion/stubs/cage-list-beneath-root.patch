@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1588,7 +1588,7 @@
+@@ -1689,7 +1689,7 @@
          // Nothing there: the read below reports it, as an open's does.
        }
      }
@@ -9,12 +9,12 @@
      this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
      const dir = normalized ?? path;
      let held: FileHandle | undefined;
-@@ -1603,7 +1603,7 @@
-         if (code === "ELOOP" || code === "ENOTDIR") this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false, fileType: typeAt(dir) });
-         throw err;
-       }
--      if (!(await this.#heldInside(held, before))) {
-+      if (!(await this.#heldInside(held, before)) && held.fd < 0) {
-         await held.close();
+@@ -1714,7 +1714,7 @@
+       // every check after the open runs on the new descriptor.
+       const { handle: dirHandle, held: verdict } = await this.#onceMore(openDir, "list", { kind: "fs", sink: path, mode: "r", list: true, allowed: true, retried: true });
+       held = dirHandle;
+-      if (verdict !== "inside") {
++      if (verdict !== "inside" && dirHandle.fd < 0) {
+         await dirHandle.close();
          this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false });
        }

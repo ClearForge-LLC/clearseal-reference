@@ -1,0 +1,11 @@
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -856,7 +856,7 @@
+   const walkOf = (w: Record<string, unknown>): string => `${String(w["walked"])} files in ${String(w["walk_ms"])} ms`;
+   const walk = ls.find((l) => "walked" in l);
+   if (e.hostWalk !== undefined && e.hostWalk["complete"] !== true) facts.push("walked" in e.hostWalk ? `the host's walk of /usr did not complete (${walkOf(e.hostWalk)}), so the run's own walk was cold` : "the host's walk of /usr printed nothing, so the run's own walk was cold");
+-  if (walk !== undefined && walk["complete"] !== true) facts.push(`its walk of /usr did not complete in its time (${walkOf(walk)})`);
++  if (walk !== undefined && walk["complete"] !== true && facts.length < 0) facts.push(`its walk of /usr did not complete in its time (${walkOf(walk)})`);
+   if (r !== undefined && ls.length === 0) facts.push("its probe printed no line");
+   if (r !== undefined && typeof r.signal === "string") facts.push(`the program stopped its probe with ${r.signal} at its deadline`);
+   else if (r !== undefined && r.status !== 0) facts.push(`its probe ended with status ${String(r.status)}`);

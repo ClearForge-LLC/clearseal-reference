@@ -8,6 +8,8 @@
 // LOOK_ALIKES). Digits count as Latin in a word's script tally (R4), and Han counts with kana, Hangul and
 // Bopomofo as UTS #39's augmented script sets do (D2).
 
+import { UNSEEN_CLASS } from "../capability/unseen.ts";
+
 /**
  * The classes escaped wherever they stand:
  * - controls (C0, DEL, C1: `Cc`);
@@ -17,14 +19,17 @@
  * - every other default-ignorable code point (variation selectors, the Hangul fillers);
  * - since CSR-WO-2013 §1.3 (APR-32), the blank look-alikes: every space separator (`Zs`) except U+0020,
  *   U+2800 BRAILLE PATTERN BLANK, and U+FFFC OBJECT REPLACEMENT CHARACTER. U+FFFC is drawn blank by the
- *   common monospace face (DejaVu Sans Mono, measured). Also private-use (`Co`) and unassigned (`Cn`) code
- *   points, which a font draws blank or as a box, never as what they mean;
+ *   common monospace face (DejaVu Sans Mono, measured). Since CSR-WO-3006 R1 these are in the shared
+ *   definition (capability/unseen.ts), with every other White_Space character but U+0020, the fillers and
+ *   the other blank glyphs, so this view no longer names them itself. Also private-use (`Co`) and unassigned
+ *   (`Cn`) code points, which a font draws blank or as a box, never as what they mean;
  * - and the backslash itself (APR-29), so every `\u{` in a view is an escape this helper wrote, never text
  *   a caller supplied to look like one, with its look-alikes (U+FF3C, U+FE68, U+2216, U+29F5, U+29F9,
  *   U+2572: CSR-WO-2013 adversarial 8).
  * Escaping too much only makes a view longer. Escaping too little can hide or reorder what an approver reads.
  */
-const INVISIBLE = /[[\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\p{Zs}\u2800\uFFFC\p{Co}\p{Cn}\uFF3C\uFE68\u2216\u29F5\u29F9\u2572]--[\x20]]/v;
+// CSR-WO-3006 I4: the shared definition (capability/unseen.ts) and what this view adds to it.
+const INVISIBLE = new RegExp(String.raw`[[\\${UNSEEN_CLASS}\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\uFF3C\uFE68\u2216\u29F5\u29F9\u2572]--[\x20]]`, "v");
 
 /** A word: letters, marks and digits, with any code point this helper escapes between them, so that
  *  neither a combining mark nor an invisible, blank or unassigned code point splits one word into two

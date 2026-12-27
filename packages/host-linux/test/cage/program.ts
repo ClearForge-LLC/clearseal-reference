@@ -493,15 +493,22 @@ async function main(): Promise<void> {
     return;
   }
   if (req.op === "locks" || req.op === "ofdlocks" || req.op === "filters" || req.op === "sockbuf" || req.op === "stack" || req.op === "acl" || req.op === "memfdacl" || req.op === "policy" || req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "aio" || req.op === "ioctl" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" || req.op === "sigpending" || req.op === "mqueue" || req.op === "counters" || req.op === "ordinary" || req.op === "slabfrag" || req.op === "pin" || req.op === "mmapin") {
+    // RuntimeMaxSec=10 counts from the run's start: the probe has until 9.2 s after it, so the program writes its frame
+    // inside the unit's limit even when the probe runs long. Fix round R5: a fixed 9 s from the spawn let four runs at
+    // once, slow to start, reach the limit with no frame. CSR-WO-3006: the slab forms' fill time counts from the run's
+    // start too, and the probe is told when it will be stopped, so its fills leave their teardown room before it; so is
+    // the policy fill, which printed nothing when it ran into the kill.
+    const age = runAge();
+    const left = Math.max(1000, 9200 - age);
     const args =
       req.op === "locks" ? ["locks", String(req.files), String(req.per), String(req.procs), String(req.holdMs)]
       : req.op === "acl" || req.op === "memfdacl" ? [req.op, String(req.n), String(req.entries), String(req.holdMs)]
-      : req.op === "policy" ? ["policy", String(req.n), String(req.holdMs)]
+      : req.op === "policy" ? ["policy", String(req.n), String(req.holdMs), String(left)]
       : req.op === "leases" || req.op === "delegs" || req.op === "vmanames" || req.op === "inotify" || req.op === "splits" || req.op === "unixq" || req.op === "owners" ? [req.op, String(req.n), String(req.procs), String(req.holdMs)]
       : req.op === "aio" || req.op === "sigpending" || req.op === "mqueue" ? [req.op, String(req.holdMs)]
       : req.op === "counters" ? ["counters"]
       : req.op === "ordinary" ? ["ordinary", String(req.procs), String(req.holdMs)]
-      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(req.runMs), String(req.holdMs), ...req.spec.filter((x) => /^(\d{1,5}(:\d{1,4})?|f\d{1,4}|v\d{1,4}x\d{1,2})$/.test(x))]
+      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(Math.max(0, req.runMs - age)), String(req.holdMs), String(left), ...req.spec.filter((x) => /^(\d{1,5}(:\d{1,4})?|f\d{1,4}|v\d{1,4}x\d{1,2}|c\d)$/.test(x))]
       : req.op === "pin" ? ["pin", String(req.mb), String(req.procs), String(req.holdMs)]
       : req.op === "mmapin" ? ["mmapin", String(req.procs), String(req.runMs), String(req.holdMs), ...(req.paceUs === undefined ? [] : [String(req.paceUs), String(req.maxFiles ?? 0), "/usr"])]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]
@@ -509,10 +516,7 @@ async function main(): Promise<void> {
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]
       : req.op === "stack" ? ["stack", String(req.n), String(req.procs), String(req.holdMs)]
       : ["filters", String(req.n), String(req.procs), String(req.holdMs), ...(req.absLen === undefined ? [] : [String(req.absLen)])];
-    // RuntimeMaxSec=10 counts from the run's start: the probe has until 9.2 s after it, so the program writes its frame
-    // inside the unit's limit even when the probe runs long. Fix round R5: a fixed 9 s from the spawn let four runs at
-    // once, slow to start, reach the limit with no frame.
-    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: Math.max(1000, 9200 - runAge()), maxBuffer: 1 << 20 });
+    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: left, maxBuffer: 1 << 20 });
     const report = { lines: x.stdout.trim().split("\n").slice(-80), status: x.status, signal: x.signal };
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
     return;

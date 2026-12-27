@@ -99,7 +99,8 @@ export const EVENTS: Readonly<Record<string, EventRule>> = Object.freeze({
   // from the handler. The node's row: the value is the core's or Node's, whichever call met it.
   "cage-withheld": { principal: "node", fields: { kind: "code", op: "code", unit: "config" } },
   "cage-short-write": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, kind: "code", op: "code", wrote: "int", asked: "int" } },
-  "service-call": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, op: "code", unit: "config", phase: "code", outcome: "code", reason: "code" } },
+  "cage-retried": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, kind: "code", count: "int" } },
+  "service-call": { principal: "caller", fields: { tool: "tool", ...PRIMITIVE_FIELDS, op: "code", unit: "config", phase: "code", outcome: "code", reason: "code", exit: "int" } },
   // CSR-WO-3003 §2 (audit/RULES.md AU-29): the rows whose journal mirror failed since the last checkpoint.
   "audit-mirror-failed": { principal: "node", fields: { count: "int" } },
   "audit-resumed": { principal: "node", fields: { fromSeq: "int", unanchored: "int" } },

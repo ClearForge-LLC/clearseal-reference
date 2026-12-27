@@ -1,0 +1,10 @@
+--- a/packages/core/src/containment/systemd.ts
++++ b/packages/core/src/containment/systemd.ts
+@@ -354,7 +354,6 @@
+     for (let i = 0; i < refused.length; i++) if (why === refused[i]) return "declined";
+     return "unconfirmed";
+   }
+-  if (starts("Failed to connect to bus: ") || starts("Failed to connect to system scope bus via local transport: ")) return "unreached";
+   if (starts(`Job for ${unit} failed.`) || starts(`Job for ${unit} failed because `) || starts(`A dependency job for ${unit} failed.`) || said === 'Job failed. See "journalctl -xe" for details.') return "exit";
+   return "unconfirmed";
+ }
