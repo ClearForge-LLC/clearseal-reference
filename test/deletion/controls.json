@@ -22151,6 +22151,36 @@
       "mustFail": [
         "red-proof (CSR-WO-3006 L4): a restart systemd declined to queue answers declined, with systemd's reason and the state read after it, and its row says declined; one that ran and failed still answers failed, with its exit code"
       ]
+    },
+    {
+      "id": "hostlinux-network-bound-partial",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3006 I2: network.summary reads a socket table past the byte bound to the bound and answers complete: false, naming the table (the stub refuses it as before)",
+      "touches": [
+        "packages/host-linux/src/network.ts"
+      ],
+      "stub": "stubs/hostlinux-network-bound-partial.patch",
+      "tests": [
+        "packages/host-linux/test/large-tables.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a socket table past the byte bound is counted as far as the bound, marked complete: false with the reason, never refused; the other tables are still read"
+      ]
+    },
+    {
+      "id": "hostlinux-table-bound-whole-reads",
+      "section8": "Runtime input validation against the pinned schema; output size cap",
+      "control": "CSR-WO-3006 I2: a table read stopped at the byte bound hands on no line of the read that crossed it, so no more than the bound is counted (the stub hands that read's lines on)",
+      "touches": [
+        "packages/host-linux/src/read.ts"
+      ],
+      "stub": "stubs/hostlinux-table-bound-whole-reads.patch",
+      "tests": [
+        "packages/host-linux/test/large-tables.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a socket table past the byte bound is counted as far as the bound, marked complete: false with the reason, never refused; the other tables are still read"
+      ]
     }
   ]
 }

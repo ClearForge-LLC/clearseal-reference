@@ -1,0 +1,11 @@
+--- a/packages/host-linux/src/network.ts
++++ b/packages/host-linux/src/network.ts
+@@ -140,7 +140,7 @@
+             if (socket === undefined) return;
+             total += 1;
+             if (kept.length < MAX_SOCKETS) kept.push(socket);
+-          }, undefined, expired, true);
++          }, undefined, expired, false);
+           if (ended === "bound") cut.push(table.proto);
+           if (ended === "expired") {
+             expiredAt = true;

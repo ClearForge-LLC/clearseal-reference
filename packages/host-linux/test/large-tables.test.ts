@@ -115,7 +115,8 @@ void describe("CSR-WO-3006 I2: network.summary at the byte bound", () => {
     const lines = Math.ceil(MAX_TABLE_BYTES / line) + 1000;
     const tcp = TABLE_HEAD + Array.from({ length: lines }, (_, i) => socketLine(i, "0A")).join("");
     const udp = TABLE_HEAD + socketLine(0, "07") + socketLine(1, "07");
-    const r = await call(networkSummary(() => 0), {}, fakeCage({ [NET_DEV]: DEV, "/proc/net/tcp": tcp, "/proc/net/udp": udp }));
+    // A failure of the call is asserted on, never thrown past the test.
+    const r = await call(networkSummary(() => 0), {}, fakeCage({ [NET_DEV]: DEV, "/proc/net/tcp": tcp, "/proc/net/udp": udp })).catch((err: unknown) => ({ isError: true, text: String(err) }));
     assert.equal(r.isError, false, r.text.slice(0, 300));
     const data = dataOf<{ sockets: { total: number; complete?: boolean; note?: string } }>(r);
     assert.equal(data.sockets.complete, false);
