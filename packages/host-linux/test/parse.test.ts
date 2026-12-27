@@ -121,14 +121,15 @@ void describe("CSR-WO-3000: each read's parser", () => {
     assert.throws(() => parseStatus("Name:\tx\n"), /Pid: not a decimal number/);
   });
 
-  void it("processes: where /proc lists a pid whose status this user may not read (hidepid=1), it is counted, not listed; one that ended is skipped", async () => {
+  void it("processes: where /proc lists a pid whose status this user may not read (hidepid=1), it is counted, not listed; red-proof (CSR-WO-3006 L2): one that ended after the listing, by ENOENT or ESRCH, is counted as vanished and the call answers", async () => {
     const STATUS = "Name:\tmine\nState:\tS (sleeping)\nPid:\t2\nPPid:\t1\nUid:\t1000\t1000\t1000\t1000\nThreads:\t1\n";
     const failing = (code: string) => Promise.reject(Object.assign(new Error(code), { code }));
     const cage = {
-      list: () => Promise.resolve(["1", "2", "3", "self"]),
+      list: () => Promise.resolve(["1", "2", "3", "4", "self"]),
       open: (path: string) => {
         if (path === "/proc/1/status") return failing("EACCES");
         if (path === "/proc/3/status") return failing("ENOENT");
+        if (path === "/proc/4/status") return failing("ESRCH");
         let done = false;
         return Promise.resolve({ read: (buf: Buffer, at: number) => {
           const n = done ? 0 : buf.write(STATUS, at);
@@ -138,7 +139,7 @@ void describe("CSR-WO-3000: each read's parser", () => {
       },
     };
     const r = (await processList().handler({}, { cage } as never)) as unknown as { content: { text: string }[] };
-    assert.deepEqual(JSON.parse(r.content[0]?.text ?? ""), { visible: 3, unreadable: 1, shown: 1, processes: [{ pid: 2, ppid: 1, name: "mine", state: "S", uid: 1000, threads: 1, rss_kib: null }] });
+    assert.deepEqual(JSON.parse(r.content[0]?.text ?? ""), { visible: 4, unreadable: 1, vanished: 2, shown: 1, processes: [{ pid: 2, ppid: 1, name: "mine", state: "S", uid: 1000, threads: 1, rss_kib: null }] });
     const other = { ...cage, open: () => failing("EIO") };
     await assert.rejects(processList().handler({}, { cage: other } as never), /EIO/, "any other failure fails the call");
   });
