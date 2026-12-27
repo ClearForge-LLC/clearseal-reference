@@ -17,12 +17,14 @@ noreply address. No heavy or exhaustion shape ran on the build host: each ran in
    `unreached` and its unconfirmed `issued`, and `complete: false` at the byte bound). Changing them is pin drift.
 6. The cage flakes were one class with four causes, one of them this work order's own (§2.1). Each is fixed at
    cause, and a run that did nothing it reported now fails by its cause. The parked run is the next sample.
-7. R1: the slab verdict now fails a run that did not run every phase it asked for (§6.2). One reading was needed to
-   make that passable, and one shape seen on CI's runner may still fail it:
-   - an ordered run that started no further phase because its charge was at its budget is not truncated: every
-     ordered run in the parked run ended so, five of seven phases run;
-   - one of four ordered runs at once in that run stopped for its teardown room during its files phase, before its
-     mappings. That is truncated, and fails now.
+7. R1: the slab verdict now fails a run that did not run every phase it asked for (§6.2), and the ordered form at
+   four runs at once never runs all of its phases on CI's runner. Run 52121370297, the first with R1's frame:
+   - one run alone ran all seven phases and passed;
+   - each of four runs at once ran five of seven: its mapping children, under the four runs' contention, took the
+     run to its deadline, and it started neither of the last two datagram phases (two frames say `deadline`, two
+     `end`). All four fail as truncated, so the cage job is red. It is not a flake: the parked run's four-at-once
+     runs had the same shape, and the verdict before R1 passed them.
+   This branch stays red on that job until the gate rules (§3.7).
 
 R4's host walk (item 7 before R1) has 180 s, by the architect's ruling (§6.9).
 
@@ -120,7 +122,7 @@ pull-request job is not built (§2.4).
        `/usr` from disk. Across seven runs it took 13, 14, 17, 27, 31 and 57 s for the same 569,366 files, and once
        did not finish in 60 s (451,991 files).
      - Then the run's own walk is cold and uses its 5 s, and its processes reach their deadline before they map. No
-       change on this branch touches that path. R4 now fails naming the cold walk (§3.7).
+       change on this branch touches that path. R4 now fails naming the cold walk; R1 gives the walk 180 s (§6.9).
    - **Slab files form.** The fill counted its time from the probe's spawn, while the kill counts from the run's
      start. The unlink of 20 of 21 files ran before any print, unbounded. At four runs at once the fills took about
      7 s, so three runs were killed before they printed. The fill now stops when half its time remains before the
@@ -168,12 +170,14 @@ pull-request job is not built (§2.4).
 6. **The flakes.** The fixes for the files form and the memory policies have held in three runs each. The ordered
    form's fix and the named failures held in the parked run, 52103156665. The probe's two new guards (the unreadable
    stop and a child's stop) run on CI only, so no mutant of them ran on the build host.
-7. **The truncated slab run (R1).** Options for the shape at four ordered runs at once that stops for its teardown room
-   before its mappings:
-   - (a) keep it a failure, as built: a run cut short certifies nothing, and the job is red when it happens;
-   - (b) change the workload so the ordered form's phases fit the run's time at four at once (fewer or shorter phases),
-     a change to the measurement, not to its bound.
-   Counting such a run as passing is not offered: that is the loosening R1 closes.
+7. **The truncated slab run (R1).** The ordered form at four runs at once runs five of its seven phases in the run's
+   time on CI's runner, in both runs that show it (52103156665 and 52121370297; the decision list, item 7). Options:
+   - (a) keep it a failure, as built: the cage job is red until the workload changes;
+   - (b) change the workload so the ordered form's phases fit the run's time at four at once: fewer mapping children,
+     or the two last datagram sizes before the mappings. That changes the measurement, not its bound;
+   - (c) a longer run for the ordered form at four at once, which is a change to a bound the WO keeps.
+   Counting a truncated run as passing is not offered: that is the loosening R1 closes. (b) is the builder's
+   recommendation, since it measures every size the form names.
 
 **Stated limits, recorded:**
 - The listing reads procfs's type to decide the skip. No hermetic test reaches that wiring, because the listing uses
@@ -366,6 +370,8 @@ on `b7dd66e`; each Info's text is corrected or stated.
    process has 30 s more, the test and its step set no limit, and the job runs under the default of six hours.
 10. **Group C's pull-request check:** not built; it waits on the gate's answer.
 11. **Passes over R1.**
+    - Both passes read `dd1225f`; the fixes after it (`44a8bef` to `55e256b`) were checked by their red-proofs, rows
+      and the full check, not by a further independent read.
     - Change review (a fresh read-only reviewer, the diff `b7dd66e..dd1225f`): 0 findings, 0 hardening, 2 threat-model
       updates (the restart row's new outcome and reason are codes no consumer branches on; `coversJournal` only adds
       names to a refusal). It noted the canceled job result, fixed in item 1.
@@ -383,11 +389,19 @@ on `b7dd66e`; each Info's text is corrected or stated.
         - APR-41: only a link in the last part of a journal directory or a root is followed. A dangling link higher in
           the path is joined lexically, and so is `..` after a link in a dangling link's target. Only root can make a
           journal directory such a path, and the root is the operator's.
-        - Blank characters: two combining marks that some installed fonts draw with no outline pass, as marks; one
-          of them was a font's own defect. The definition follows the Unicode data, not one font.
+        - Blank characters: two combining marks that some installed fonts draw with no outline pass, as marks, and so
+          does a third code point that one font alone draws empty, its own defect. The definition follows the Unicode
+          data, not one font.
         - The edition list does not read nested directories under an edition or other package managers' workspace
           files; npm's `packages/*` takes one level.
       - `replace`, the restart's exact refusals, APR-41's chains and loops (no hang, no blowup) and every property
         class of blank character held.
-    - Reduction pass: not run (optional for R1).
+    - CI on `565515b` (run 52121370297) found two more, fixed:
+      - the five Linux-only tests R1 added skipped on Windows undeclared; they are declared now, as their siblings
+        are;
+      - the approver's view kept its own copy of the space separators and two blank glyphs, which R1's shared
+        definition now holds, so the view's deletion row turned nothing red. The copy goes (what the view escapes is
+        unchanged); the shared definition's row names the view's tests, and the view's row leaves the lock.
+    - Reduction pass (diff, on that one finding): −1 duplicate (the view's blanks), 1 row folded into another,
+      nothing else taken.
 
