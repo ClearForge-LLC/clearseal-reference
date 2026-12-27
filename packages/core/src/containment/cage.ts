@@ -583,9 +583,9 @@ const KERNEL_FS_TYPES: ReadonlySet<number> = new Set([
   0x00009fa2, // usbdevfs
   // CSR-WO-3006 I3: the rest of the pseudo file systems a host can mount, from the kernel's own magic numbers
   // (include/uapi/linux/magic.h; rpc_pipefs's and nfsd's are in their sources, net/sunrpc/rpc_pipe.c and
-  // fs/nfsd/nfsctl.c). Those the kernel mounts only for itself (pipefs, sockfs, anon_inode, pidfs, dma-buf, and the
-  // like) have no path an open resolves to: their files are reached through /proc's descriptor links alone, which
-  // name no path inside any root.
+  // fs/nfsd/nfsctl.c). Those the kernel mounts only for itself (pipefs, sockfs, anon_inode, dma-buf, and the like) have
+  // no path an open resolves to: their files are reached through /proc's descriptor links alone, which name no path
+  // inside any root.
   0x958458f6, // hugetlbfs
   0x00000187, // autofs
   0x67596969, // rpc_pipefs
@@ -593,6 +593,14 @@ const KERNEL_FS_TYPES: ReadonlySet<number> = new Set([
   0x6c6f6f70, // binderfs
   0xabba1974, // xenfs
   0x00009fa1, // openpromfs
+  // CSR-WO-3006 R1. pidfs: on a current kernel a pidfd's file can be bind-mounted onto a path, so it is not only the
+  // kernel's own; such a file is refused as one that is not regular, and now by its type too (PID_FS_MAGIC,
+  // include/uapi/linux/magic.h). dlmfs, ocfs2's (DLMFS_MAGIC, fs/ocfs2/dlmfs/userdlm.h), and ipathfs, the qib driver's
+  // (QIBFS_MAGIC, drivers/infiniband/hw/qib/qib_fs.c, in the kernel's source to 6.16 at least): from their sources,
+  // not measured.
+  0x50494446, // pidfs
+  0x76a9f425, // dlmfs
+  0x00726a77, // ipathfs
 ]);
 
 /** Linux's O_PATH (`include/uapi/asm-generic/fcntl.h`), which Node does not name: a descriptor that holds a directory

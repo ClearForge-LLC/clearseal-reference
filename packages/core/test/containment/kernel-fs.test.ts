@@ -370,6 +370,10 @@ const ADDED_KERNEL_FS: readonly [string, number][] = [
   ["binderfs", 0x6c6f6f70],
   ["xenfs", 0xabba1974],
   ["openpromfs", 0x9fa1],
+  // CSR-WO-3006 R1.
+  ["pidfs", 0x50494446],
+  ["dlmfs", 0x76a9f425],
+  ["ipathfs", 0x726a77],
 ];
 
 void describe("CNT-18, I3 (CSR-WO-3006): the rest of the pseudo file systems a host can mount", () => {
