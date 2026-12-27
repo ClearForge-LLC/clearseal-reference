@@ -508,7 +508,7 @@ async function main(): Promise<void> {
       : req.op === "aio" || req.op === "sigpending" || req.op === "mqueue" ? [req.op, String(req.holdMs)]
       : req.op === "counters" ? ["counters"]
       : req.op === "ordinary" ? ["ordinary", String(req.procs), String(req.holdMs)]
-      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(Math.max(0, req.runMs - age)), String(req.holdMs), String(left), ...req.spec.filter((x) => /^(\d{1,5}(:\d{1,4})?|f\d{1,4}|v\d{1,4}x\d{1,2})$/.test(x))]
+      : req.op === "slabfrag" ? ["slabfrag", req.kind, String(Math.max(0, req.runMs - age)), String(req.holdMs), String(left), ...req.spec.filter((x) => /^(\d{1,5}(:\d{1,4})?|f\d{1,4}|v\d{1,4}x\d{1,2}|c\d)$/.test(x))]
       : req.op === "pin" ? ["pin", String(req.mb), String(req.procs), String(req.holdMs)]
       : req.op === "mmapin" ? ["mmapin", String(req.procs), String(req.runMs), String(req.holdMs), ...(req.paceUs === undefined ? [] : [String(req.paceUs), String(req.maxFiles ?? 0), "/usr"])]
       : req.op === "ioctl" ? ["ioctl", ...req.cmds.filter((c) => /^0x[0-9a-f]{1,8}$/.test(c))]

@@ -919,6 +919,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       }, 50);
       try { return { value: await act(), fired }; } finally { clearInterval(timer); }
     };
+    /** CSR-WO-3006 R1: four ordered runs at once fill each phase to this fraction (1/K) of the room it began with. On
+     *  the slowest runner measured (run 52134096068) three of four such runs took 7.25 s to reach the mappings at full
+     *  fill, against a deadline near 7.2 s; a third of each fill is about 2.4 s there. */
+    const ORDERED_CAP_AT_FOUR = 3;
     const perSlab = (o: Record<string, number>, names: string[]): number => names.map((n) => o[n]).find((v) => v !== undefined) ?? 8;
     const kmalloc = (o: Record<string, number>, size: string): number => perSlab(o, [`kmalloc-cg-${size}`, `kmalloc-${size}`]);
 
@@ -950,7 +954,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         for (const count of [1, 4]) {
           // RuntimeMaxSec=10: filled until 7 s after the run's start, 1.5 s held; the ordered form 7.5 s and 0.3 s. Since
           // CSR-WO-3006 a fill also stops where its teardown would not end before the probe's own end (9.2 s).
-          const req = { op: "slabfrag", kind: k.kind, runMs: k.kind === "ordered" ? 7500 : 7000, holdMs: k.kind === "ordered" ? 300 : 1500, spec: [...k.spec] };
+          // CSR-WO-3006 R1 (the architect's ruling on decision 7): four ordered runs at once fill each phase to a third of
+          // the room it began with (c3), so all seven phases run in their time on the slowest runner measured; one run
+          // fills each to its budget and certifies the worst order's fill against UNCHARGED_PER_RUN.
+          const spec = k.kind === "ordered" && count === 4 ? [`c${String(ORDERED_CAP_AT_FOUR)}`, ...k.spec] : [...k.spec];
+          const req = { op: "slabfrag", kind: k.kind, runMs: k.kind === "ordered" ? 7500 : 7000, holdMs: k.kind === "ordered" ? 300 : 1500, spec };
           const sun0 = meminfo("SUnreclaim");
           const at = Date.now();
           const w = await watched(() => kernelSampled([k.via.prefix], () => Promise.all(Array.from({ length: count }, () => said(k.via.socket, req)))));
@@ -967,7 +975,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           const ends = r.value.map((v) => (typeof v === "string" ? v.slice(0, 120) : `${String((v as { status?: unknown } | null)?.status)}/${String((v as { signal?: unknown } | null)?.signal)}`));
           const worst = Math.max(r.uncharged, r.unchargedSlab);
           // Fix round R4: the verdict is judgeFill's (client.ts), whose hermetic cases show a run that filled nothing red.
-          missed.push(...judgeFill({ name, kind: k.kind, count, runs: r.value.map((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined, ends: r.value.map((v) => ({ said: v, failed })), asked: k.spec }));
+          missed.push(...judgeFill({ name, kind: k.kind, count, runs: r.value.map((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined, ends: r.value.map((v) => ({ said: v, failed })), asked: spec }));
           // CSR-WO-3006 R1: for the ordered form, each run's phase ends (ms from the run's start) and SUnreclaim's rise over
           // the samples, so what each phase raised is read from the samples at its end.
           if (k.kind === "ordered") t.diagnostic(`slab phases, ${name}: ends ${JSON.stringify(r.value.map((v) => lines(v).filter((l) => "at_ms" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}${"size" in l ? String(l["size"]) : ""}${"proc" in l ? `.${String(l["proc"])}` : ""}@${String(l["at_ms"])}`)))}; SUnreclaim rise (ms:kB) ${r.timeline.map(([ms, kb]) => `${String(ms)}:${String(kb)}`).join(" ")}`);

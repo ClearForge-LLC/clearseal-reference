@@ -1368,12 +1368,17 @@ static long sf_current(void) {
   b[r] = 0;
   return strtol(b, NULL, 10);
 }
-// Whether to stop filling: "budget" (the run's charge is at its budget), "unreadable" (the charge cannot be read: a
-// fill never goes on without its budget), "deadline", or NULL.
+// CSR-WO-3006 R1 (the architect's ruling on decision 7): the ordered form's cap, for four runs at once. With c<K> in
+// its spec, each phase fills a Kth of the room its charge had left when the phase began, so that every phase runs in
+// the time four runs at once have. 0: no cap.
+static long sf_cap_at = 0;
+// Whether to stop filling: "budget" (the run's charge is at its budget), "cap" (at its phase's cap), "unreadable" (the
+// charge cannot be read: a fill never goes on without its budget), "deadline", or NULL.
 static const char *sf_check(void) {
   long c = sf_current();
   if (c < 0) return "unreadable";
   if (c >= sf_budget) return "budget";
+  if (sf_cap_at > 0 && c >= sf_cap_at) return "cap";
   if (sf_now_ms() >= sf_deadline) return "deadline";
   return NULL;
 }
@@ -1491,7 +1496,7 @@ static void sf_dgram_phase(int len, long n) {
   for (int i = 0; i < nb; i++) { close(bulk[i][0]); close(bulk[i][1]); }
   for (int i = 0; i < nkeep; i++) close(keep[i][0]);
   if (!why) why = "buffers";
-  if (strcmp(why, "budget") && strcmp(why, "buffers")) sf_stop = why;
+  if (strcmp(why, "budget") && strcmp(why, "cap") && strcmp(why, "buffers")) sf_stop = why;
   printf("{\"kind\":\"dgram\",\"size\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"pairs\":%d,\"sndbuf\":%d,\"stopped\":\"%s\",\"at_ms\":%ld}\n", len, n, sent, kept, nb, sndbuf, why, sf_now_ms() - sf_t0);
   fflush(stdout);
 }
@@ -1522,7 +1527,7 @@ static void sf_files(long n_files) {
     unlinkat(dir, name, 0);
   }
   if (dir >= 0) close(dir);
-  if (why && strcmp(why, "budget")) sf_stop = why;
+  if (why && strcmp(why, "budget") && strcmp(why, "cap")) sf_stop = why;
   printf("{\"kind\":\"files\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\",\"fill_ms\":%ld,\"at_ms\":%ld}\n", n_files, made, kept, why ? why : "none", filled, sf_now_ms() - sf_t0);
   fflush(stdout);
 }
@@ -1611,7 +1616,8 @@ static void sf_kids_go(void) {
 
 // slabfrag <kind> <run_ms> <hold_ms> <end_ms> <size:N> ... [N N]: kind msg (sizes are payloads), dgram (sizes are datagram
 // lengths), files (the two plain N: files, then mappings) or all (dgram's sizes, then files'); or ordered (fix round
-// R5), whose phases run in the order given: <len>:<N> datagrams, f<N> files, v<N>x<K> mapping splits in K children. A
+// R5), whose phases run in the order given: <len>:<N> datagrams, f<N> files, v<N>x<K> mapping splits in K children
+// (c<K> caps each phase at a Kth of its room; the children, forked before any phase, are not capped). A
 // phase of the ordered kind that would start at the budget or the deadline is not started and prints no line, and the
 // frame's "stopped" says which. One CPU, the one it starts on.
 static int slabfrag(int argc, char **argv) {
@@ -1623,8 +1629,9 @@ static int slabfrag(int argc, char **argv) {
   int ordered = !strcmp(kind, "ordered");
   int dgram = !strcmp(kind, "dgram") || !strcmp(kind, "all") || ordered, files = !strcmp(kind, "files") || !strcmp(kind, "all") || ordered;
   long plain[2] = {0, 0};
-  int np = 0;
+  int np = 0, cap = 0;
   for (int i = 6; ordered && i < argc; i++) {
+    if (argv[i][0] == 'c') { cap = atoi(argv[i] + 1); continue; }
     char *x = NULL;
     long n = argv[i][0] == 'v' ? strtol(argv[i] + 1, &x, 10) : 0;
     if (x && *x == 'x' && sf_go < 0) sf_kids_fork(n, atoi(x + 1), hold);
@@ -1633,8 +1640,11 @@ static int slabfrag(int argc, char **argv) {
     // CSR-WO-3006 R1: why the ordered form starts no further phase is the frame's: "budget" (the charge is at its
     // budget: the run has filled what it may), "deadline" or "unreadable". The verdict tells a run that filled to its
     // budget from one cut short by its time.
+    if (ordered && argv[i][0] == 'c') continue;
+    sf_cap_at = 0;
     const char *at = ordered ? sf_check() : NULL;
     if (at) { sf_stop = at; break; }
+    if (cap > 1) { long c0 = sf_current(); sf_cap_at = c0 + (sf_budget - c0) / cap; }
     if (ordered && argv[i][0] == 'f') { sf_files(strtol(argv[i] + 1, NULL, 10)); continue; }
     if (ordered && argv[i][0] == 'v') { sf_kids_go(); continue; }
     int size = atoi(argv[i]);

@@ -884,6 +884,8 @@ export function phasesOf(kind: FillKind, spec: readonly string[]): { name: strin
       out.push({ name: `${k} ${String(size)}`, ran: (l) => l["kind"] === k && l["size"] === size });
     } else if (kind === "ordered" && /^f\d+$/.test(p)) out.push({ name: "files", ran: (l) => l["kind"] === "files" });
     else if (kind === "ordered" && /^v\d+x\d+$/.test(p)) out.push({ name: "mappings", ran: (l) => l["kind"] === "vmas" && "proc" in l });
+    // CSR-WO-3006 R1: the ordered form's cap (c<K>) is no phase.
+    else if (kind === "ordered" && /^c\d$/.test(p)) continue;
     else if (kind !== "ordered" && /^\d+$/.test(p) && plain < 2) out.push(plain++ === 0 ? { name: "files", ran: (l) => l["kind"] === "files" } : { name: "mappings", ran: (l) => l["kind"] === "vmas" && !("proc" in l) });
     else out.push({ name: `${p} (not a phase the probe knows)`, ran: () => false });
   }
