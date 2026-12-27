@@ -82,10 +82,12 @@ export class TableTooLarge extends Error {
 
 /**
  * R1-6: each non-empty line of a kernel text file, read through the cage in pieces, so a table larger than one read is
- * never held whole: a caller keeps what it reports and counts the rest. At most `max` bytes in all. True when the file
- * was read to its end; false when `expired` stopped it first (R2-5).
+ * never held whole: a caller keeps what it reports and counts the rest. At most `max` bytes in all. "end" when the file
+ * was read to its end; "expired" when `expired` stopped it first (R2-5). Past `max` it is refused (TableTooLarge), or,
+ * with `stopAtBound` (CSR-WO-3006 I2), stopped: "bound", the lines of the read that crossed the bound not handed on,
+ * so no more than `max` bytes ever are.
  */
-export async function eachLine(cage: Cage, path: string, onLine: (line: string) => void, max = MAX_TABLE_BYTES, expired: () => boolean = () => false): Promise<boolean> {
+export async function eachLine(cage: Cage, path: string, onLine: (line: string) => void, max = MAX_TABLE_BYTES, expired: () => boolean = () => false, stopAtBound = false): Promise<"end" | "expired" | "bound"> {
   const handle = await cage.open(path, "r");
   try {
     const decoder = new TextDecoder("utf-8");
@@ -95,18 +97,21 @@ export async function eachLine(cage: Cage, path: string, onLine: (line: string) 
     for (;;) {
       // R2-5: a budget past which the reading stops between reads, the lines so far handed on: the table was not read
       // whole (false). A line cut by the stop is not handed on.
-      if (expired()) return false;
+      if (expired()) return "expired";
       const { bytesRead } = await handle.read(buf, 0, buf.length, null);
       if (bytesRead === 0) break;
       total += bytesRead;
-      if (total > max) throw new TableTooLarge(`${path} is larger than ${String(max)} bytes`);
+      if (total > max) {
+        if (stopAtBound) return "bound";
+        throw new TableTooLarge(`${path} is larger than ${String(max)} bytes`);
+      }
       const lines = (rest + decoder.decode(buf.subarray(0, bytesRead), { stream: true })).split("\n");
       rest = lines.pop() ?? "";
       for (const line of lines) if (line !== "") onLine(line);
     }
     rest += decoder.decode();
     if (rest !== "") onLine(rest);
-    return true;
+    return "end";
   } finally {
     await handle.close();
   }

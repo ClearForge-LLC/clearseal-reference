@@ -11,7 +11,7 @@ import type { Cage } from "@clearseal/core";
 
 import { definitions } from "../src/index.ts";
 import { MAX_SOCKETS, NET_DEV, networkSummary } from "../src/network.ts";
-import { eachLine, MAX_PROC_BYTES, MAX_TEXT_BYTES, TableTooLarge } from "../src/read.ts";
+import { eachLine, MAX_PROC_BYTES, MAX_TABLE_BYTES, MAX_TEXT_BYTES, TableTooLarge } from "../src/read.ts";
 import { call, dataOf, toolNamed } from "./helpers.ts";
 
 const TOOLS = definitions({});
@@ -106,5 +106,21 @@ void describe("CSR-WO-3000 R2-5: network.summary reads its socket tables within 
     // With time to spare the same tables are read whole, and nothing says otherwise.
     const whole = dataOf<{ sockets: { total: number; complete?: boolean } }>(await call(networkSummary(() => 0), {}, fakeCage({ [NET_DEV]: DEV, "/proc/net/tcp": tcp, "/proc/net/udp": udp })));
     assert.deepEqual([whole.sockets.total, whole.sockets.complete], [1 + lines, undefined]);
+  });
+});
+
+void describe("CSR-WO-3006 I2: network.summary at the byte bound", () => {
+  void it("red-proof: a socket table past the byte bound is counted as far as the bound, marked complete: false with the reason, never refused; the other tables are still read", async () => {
+    const line = socketLine(0, "0A").length;
+    const lines = Math.ceil(MAX_TABLE_BYTES / line) + 1000;
+    const tcp = TABLE_HEAD + Array.from({ length: lines }, (_, i) => socketLine(i, "0A")).join("");
+    const udp = TABLE_HEAD + socketLine(0, "07") + socketLine(1, "07");
+    const r = await call(networkSummary(() => 0), {}, fakeCage({ [NET_DEV]: DEV, "/proc/net/tcp": tcp, "/proc/net/udp": udp }));
+    assert.equal(r.isError, false, r.text.slice(0, 300));
+    const data = dataOf<{ sockets: { total: number; complete?: boolean; note?: string } }>(r);
+    assert.equal(data.sockets.complete, false);
+    assert.equal(data.sockets.note, `the tcp table was read to ${String(MAX_TABLE_BYTES)} bytes, this tool's bound, and not to the end: total counts the sockets read`);
+    const tcpCounted = data.sockets.total - 2;
+    assert.ok(tcpCounted > 0 && tcpCounted * line <= MAX_TABLE_BYTES, `${String(tcpCounted)} tcp sockets counted, within the bound`);
   });
 });
