@@ -21,7 +21,7 @@
 // variable with the edition's prefix included, refuses start (N4).
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isatty } from "node:tty";
@@ -604,14 +604,34 @@ function refuseStderrBesideServices(settings: Settings, admission: Admission): v
 const JOURNAL_DIRS = ["/var/log/journal", "/run/log/journal"];
 
 /** APR-41 (CSR-WO-3006 I1): whether a root is one of the journal's directories, lies above one or below one, by its
- *  spelling or, where it resolves, its real path (each journal directory's too). Linux only: journald is Linux's. */
-function coversJournal(root: string): boolean {
+ *  spelling, its real path, or where a link it ends in names (each journal directory's too). Linux only: journald is
+ *  Linux's. `journals` is the journal's directories, given by a test. */
+export function coversJournal(root: string, journals: readonly string[] = JOURNAL_DIRS): boolean {
   if (process.platform !== "linux") return false;
-  // The cage's own resolver (CNT-12's), so a root spelled through a link to a journal directory not there yet (volatile
-  // storage) is judged by where it leads, as the cage bounds it.
-  const real = (p: string): string[] => [p, resolveReal(p)];
-  const journals = JOURNAL_DIRS.flatMap(real);
-  return real(root).some((r) => journals.some((j) => within(j, r) || within(r, j)));
+  const named = journals.flatMap((j) => namesOf(j));
+  return namesOf(root).some((r) => named.some((j) => within(j, r) || within(r, j)));
+}
+
+/** APR-41: the paths a path names or may come to name. Its spelling; its real path by the cage's own resolver (CNT-12's),
+ *  so a path through a link to a directory not there yet is judged by where it leads, as the cage bounds it; and, since
+ *  CSR-WO-3006 R1, where its last part is a link, what that link names (read, and resolved against the link's own
+ *  directory), whether or not that exists: `resolveReal` stops at a link whose target is absent, so a journal
+ *  directory that is such a link would otherwise be judged at the link alone, and a root over its target, which journald
+ *  may make later, would start. A chain of links is followed to 40, the kernel's own limit. */
+function namesOf(path: string, hops = 0): string[] {
+  const out = [path, resolveReal(path)];
+  if (hops >= 40) return out;
+  // The spelling and the real path name one link when only its directory's spelling differs: followed once.
+  const targets = new Set<string>();
+  for (const at of new Set(out)) {
+    try {
+      if (lstatSync(at).isSymbolicLink()) targets.add(resolve(resolveReal(dirname(at)), readlinkSync(at)));
+    } catch {
+      // Not there, or not readable: its spelling and real path are what it names.
+    }
+  }
+  for (const target of targets) out.push(...namesOf(target, hops + 1));
+  return out;
 }
 
 /**

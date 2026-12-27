@@ -5,13 +5,13 @@
 // refused, so either lock stops the flow by itself.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { captureSettings } from "../../src/node/settings.ts";
-import { ownUnits, PreparedNode, startNode, type StartNodeOptions } from "../../src/node/start.ts";
+import { coversJournal, ownUnits, PreparedNode, startNode, type StartNodeOptions } from "../../src/node/start.ts";
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
@@ -129,5 +129,30 @@ void describe("SYS-23 (CSR-WO-3000 R1-1): no pinned svc: unit is one the node ru
     }
     assert.equal(await start(reading("/var/lib"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }), undefined, "/var/lib is beside the journal");
     assert.equal(await start(reading("/var/log"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }, WEBHOOK), undefined, "the webhook passes");
+  });
+
+  void it("red-proof (CSR-WO-3006 R1): a journal directory that is a link is judged by what the link names, whether or not that exists, so a root over its target refuses start", { skip: ONLY_LINUX }, () => {
+    const at = realpathSync(mkdtempSync(join(tmpdir(), "clearseal-journal-")));
+    try {
+      // A journal directory linked to a target not there yet (volatile storage, a directory journald makes later), one
+      // linked through a second link, and one by a relative link.
+      symlinkSync(join(at, "future", "journal"), join(at, "dangling"));
+      symlinkSync(join(at, "far", "journal"), join(at, "hop"));
+      symlinkSync(join(at, "hop"), join(at, "chained"));
+      symlinkSync("near/journal", join(at, "relative"));
+      for (const [journal, root] of [["dangling", "future"], ["dangling", "future/journal"], ["dangling", "future/journal/0000"], ["chained", "far"], ["relative", "near"]] as const) {
+        assert.equal(coversJournal(join(at, root), [join(at, journal)]), true, `${root} under the link ${journal}`);
+      }
+      assert.equal(coversJournal(join(at, "elsewhere"), [join(at, "dangling")]), false, "a root beside the link's target");
+      // Once the target is there, the same root still refuses, as before.
+      mkdirSync(join(at, "future", "journal"), { recursive: true });
+      assert.equal(coversJournal(join(at, "future"), [join(at, "dangling")]), true);
+      // A loop of links ends.
+      symlinkSync(join(at, "loop-b"), join(at, "loop-a"));
+      symlinkSync(join(at, "loop-a"), join(at, "loop-b"));
+      assert.equal(coversJournal(join(at, "elsewhere"), [join(at, "loop-a")]), false);
+    } finally {
+      rmSync(at, { recursive: true, force: true });
+    }
   });
 });
