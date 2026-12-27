@@ -17,6 +17,7 @@ import { chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, mkdt
 import { createServer, connect, type Server } from "node:net";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
+import { availableParallelism } from "node:os";
 import process from "node:process";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -970,6 +971,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           // CSR-WO-3006 R1: for the ordered form, each run's phase ends (ms from the run's start) and SUnreclaim's rise over
           // the samples, so what each phase raised is read from the samples at its end.
           if (k.kind === "ordered") t.diagnostic(`slab phases, ${name}: ends ${JSON.stringify(r.value.map((v) => lines(v).filter((l) => "at_ms" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}${"size" in l ? String(l["size"]) : ""}${"proc" in l ? `.${String(l["proc"])}` : ""}@${String(l["at_ms"])}`)))}; SUnreclaim rise (ms:kB) ${r.timeline.map(([ms, kb]) => `${String(ms)}:${String(kb)}`).join(" ")}`);
+          // CSR-WO-3006 R1: the CPU each run pinned itself to, of the host's, since runs that share one share its time.
+          t.diagnostic(`slab cpus, ${name}: ${JSON.stringify(r.value.map((v) => lines(v).find((l) => "slabfrag" in l)?.["cpu"] ?? null))} of ${String(availableParallelism())}`);
           t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}; how each run ended: ${ends.join(", ")}; units ended in failure: ${failed.join(", ") || "none"}`);
           await sleep(1000);
         }

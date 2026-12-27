@@ -1385,6 +1385,8 @@ static const char *sf_room(long start) {
   long now = sf_now_ms();
   return 2 * (now - start) >= sf_end - SF_FRAME_MS - start ? "end" : NULL;
 }
+// CSR-WO-3006 R1: the CPU a run pinned itself to, for its frame (runs at once that share one share its time).
+static int sf_cpu = -1;
 static void sf_begin(long run_ms, long end_ms) {
   // One CPU, the one it starts on: its caches are that CPU's, and runs at once spread over the host's CPUs (fix round
   // R4: four runs all on CPU 0 overran RuntimeMaxSec in the files form, and printed nothing).
@@ -1393,6 +1395,7 @@ static void sf_begin(long run_ms, long end_ms) {
   CPU_ZERO(&one);
   CPU_SET(cpu >= 0 ? cpu : 0, &one);
   sched_setaffinity(0, sizeof one, &one);
+  sf_cpu = cpu;
   sf_find_cgroup();
   if (sf_current_fd < 0) {
     char p[600];
@@ -1643,7 +1646,7 @@ static int slabfrag(int argc, char **argv) {
   }
   if (files && !ordered && !sf_stop) sf_file_phase(plain[0], plain[1]);
   if (sf_go >= 0) { close(sf_go); sf_go = -1; }
-  printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld,\"at_ms\":%ld}\n", kind, sf_stop ? sf_stop : "none", sf_current(), sf_now_ms() - sf_t0);
+  printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld,\"at_ms\":%ld,\"cpu\":%d}\n", kind, sf_stop ? sf_stop : "none", sf_current(), sf_now_ms() - sf_t0, sf_cpu);
   fflush(stdout);
   sleep_ms(hold);
   for (int i = 0; i < sf_nkids; i++) waitpid(sf_kids[i], NULL, 0);
