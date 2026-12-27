@@ -126,7 +126,8 @@ function verdict(script: string, login: string, type: string, labels: string): {
 }
 
 void describe("CSR-WO-3006 group C: the pull-request author check", () => {
-  const yaml = readFileSync(WORKFLOW, "utf8");
+  // A Windows checkout may write the file with CRLF line ends; YAML reads both alike.
+  const yaml = readFileSync(WORKFLOW, "utf8").replace(/\r\n/g, "\n");
 
   void it("the workflow is pull_request_target into main, with no permissions, no action, no secret, and its inputs through env only", () => {
     assert.deepEqual(shapeProblems(yaml), []);
