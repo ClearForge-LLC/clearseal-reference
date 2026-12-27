@@ -1057,8 +1057,11 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const st = statfsSync("/usr");
       const inUse = st.files - st.ffree;
       // The host walks /usr first, so the inodes and dentries the run reaches are cached already, charged to the
-      // runner's own cgroup; the idle run's drop empties the caches, so each measure walks again.
-      const measure = (procs: number): Promise<PinMeasure> => pinMeasure({ op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS }, DROP_AT, () => Promise.resolve(spawnSync(PROBE, ["mmapin", "0", "60000", "0"], { encoding: "utf8", timeout: 90_000 }).stdout));
+      // runner's own cgroup; the idle run's drop empties the caches, so each measure walks again. CSR-WO-3006 R1, the
+      // architect's ruling: the host's walk is a setup step, not a bound the verdict judges, and it has 180 s (60 s
+      // before), since a cold disk took 13 s to over 60 s. One that still does not finish fails R4 by name (whyNothing).
+      const HOST_WALK_MS = 180_000;
+      const measure = (procs: number): Promise<PinMeasure> => pinMeasure({ op: "mmapin", procs, runMs: RUN_MS, holdMs: HOLD_MS }, DROP_AT, () => Promise.resolve(spawnSync(PROBE, ["mmapin", "0", String(HOST_WALK_MS), "0"], { encoding: "utf8", timeout: HOST_WALK_MS + 30_000 }).stdout));
       const idle = await measure(0);
       await sleep(1500);
       const pin = await measure(PROCS);
