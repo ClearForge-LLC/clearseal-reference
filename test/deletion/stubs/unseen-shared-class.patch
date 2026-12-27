@@ -1,0 +1,11 @@
+--- a/packages/core/src/capability/unseen.ts
++++ b/packages/core/src/capability/unseen.ts
+@@ -7,7 +7,7 @@
+  *  (zero-width characters, variation selectors, the Hangul fillers, the grapheme joiner), and the line and paragraph
+  *  separators. The bidirectional controls (embeddings, overrides, isolates and marks) are among the default-ignorable
+  *  ones, as format characters, so they are not named again; a test holds every one of them to this definition. */
+-export const UNSEEN_CLASS = String.raw`\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}`;
++export const UNSEEN_CLASS = String.raw`\p{Zl}`;
+ 
+ /** One code point of UNSEEN_CLASS. */
+ export const UNSEEN = new RegExp(`[${UNSEEN_CLASS}]`, "u");

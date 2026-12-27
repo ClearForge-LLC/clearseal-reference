@@ -22196,6 +22196,26 @@
       "mustFail": [
         "red-proof (CSR-WO-3006 I1): the stderr notifier beside an fs: root over the journal's files refuses start, above them, at them or below them; a root beside them does not"
       ]
+    },
+    {
+      "id": "unseen-shared-class",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3006 I4: one definition of the characters a reader does not see (default-ignorable code points, the line and paragraph separators), which the approver's view and a recoverability basis build on and the Linux edition's root is held to (the stub keeps only the line separator)",
+      "touches": [
+        "packages/core/src/capability/unseen.ts"
+      ],
+      "stub": "stubs/unseen-shared-class.patch",
+      "tests": [
+        "packages/core/test/capability/unseen.test.ts",
+        "packages/host-linux/test/definitions.test.ts"
+      ],
+      "mustFail": [
+        "the definition holds one case of each class, and no letter, digit or ordinary space",
+        "every bidirectional control is in the definition, by Unicode's own property, though it names none of them",
+        "red-proof: the approver's view escapes each class",
+        "red-proof: a recoverability basis with each class is not one line",
+        "CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see"
+      ]
     }
   ]
 }
