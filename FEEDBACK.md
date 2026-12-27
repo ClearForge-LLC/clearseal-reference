@@ -689,9 +689,13 @@ and says so. The closure for both stays the separate kernel the operator ruled (
 - **After merge, main's cage job (run 52052929511) went red on the owners' producer floor, fixed at cause on its own
   branch:** without the launcher the runs made 1,041,360 owners against a floor of 0.9 of the nominal 1,280,000, since
   20 of the 32 processes reached their deadline on a slower runner; their cache still rose 1,041,300 objects (67 MB),
-  none shipped. That floor measured the runner, not the deny. The producer floor is now what the measurement needs:
-  every process prints its line, and the owners made, at the records' object size, stand clear of twice
-  `OWNER_VARIANCE`. Every other assertion is unchanged.
+  none shipped. That floor measured the runner, not the deny. A first fix kept a byte clearance on the owners made
+  (at the records' size, twice the 30 MB), but the architect's rerun of that job made 921,700 (59 MB), under it too.
+  By the architect's ruling both clearances are gone, the producer's and the records': twice the 30 MB was sized to
+  the noise of the runs' whole uncharged figure, which the check no longer reads, not to the records' own cache, which
+  rose no objects shipped. The check now asks for at least 250,000 owners made without the launcher (every process
+  still printing its line), the cache's rise at least 0.9 of an object an owner made, and its shipped rise under 5% of
+  that. The shipped EPERM, the uncharged bound and the 10 samples are unchanged.
 - **Reduction pass (diff):** −12 net · 1 duplicate removed (the two inode-pin shapes share one measure, and its
   parse) · 1 dead path removed (the host's `max_dgram_qlen` read) · 0 protected kept · 0 findings.
 
