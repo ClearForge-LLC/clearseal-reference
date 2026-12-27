@@ -22852,7 +22852,7 @@
         "packages/host-linux/test/definitions.test.ts"
       ],
       "mustFail": [
-        "red-proof (CSR-WO-3006 R1): a root with a filler, a blank glyph, a private-use or an unassigned code point refuses start, by its code point",
+        "red-proof (CSR-WO-3006 R1): a root with a filler, a blank glyph, a private-use, an unassigned or a lone surrogate code point refuses start, by its code point",
         "CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see"
       ]
     }

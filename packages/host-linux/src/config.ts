@@ -68,8 +68,9 @@ const KERNEL_ROOT = /^\/(?:proc|sys|dev)(?:\/|$)/;
 // R2 Info I1: also the default-ignorable code points, U+2800 (a blank braille cell), and every space but U+0020.
 // CSR-WO-3006 I4: an edition imports only types from the core (N1), so this is the edition's own pattern; a test holds
 // it to the core's shared definition (UNSEEN_CLASS), every code point of which it refuses. CSR-WO-3006 R1: also the
-// fillers and blank glyphs that definition names (U+2800 already here), and private-use and unassigned code points.
-const UNSEEN = /(?! )[\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\p{Co}\p{Cn}\u{16FE4}\uA8F9\u{10AF6}\u{1144E}\u{11945}\u{11C44}\u{11C45}\u{11F48}\u{2800}\uFFFC\u{13441}\u{13442}\u{1D159}]/u;
+// fillers and blank glyphs that definition names (U+2800 already here), and private-use, unassigned and lone
+// surrogate code points.
+const UNSEEN = /(?! )[\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\p{Cs}\p{Co}\p{Cn}\u{16FE4}\uA8F9\u{10AF6}\u{1144E}\u{11945}\u{11C44}\u{11C45}\u{11F48}\u{2800}\uFFFC\u{13441}\u{13442}\u{1D159}]/u;
 
 /** The fenced root: refused in a kernel file system by its spelling here, and by its real path in the core's cage
  *  (containment/RULES.md CNT-17: a link into one is refused at start); refused with a character a reader would not see

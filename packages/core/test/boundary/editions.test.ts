@@ -4,7 +4,7 @@
 // rather than slipped in.
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -31,10 +31,20 @@ export function editionsProblems(packages: readonly string[], pins: readonly str
 }
 
 /** CSR-WO-3006 R1: the problems of a tree at `root`. Every entry under packages/ and pins/ counts, whatever its type:
- *  a link to a directory, or a file, under packages/ is as new as a directory. */
+ *  a link to a directory, or a file, under packages/ is as new as a directory. packages/ and pins/ are directories,
+ *  not links, each known edition is a directory and each known pin a regular file, so a link in a known name's place
+ *  fails too; and a manifest without `workspaces` is not the known list. */
 export function treeProblems(root: string): string[] {
-  const workspaces = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { workspaces?: unknown }).workspaces;
-  return editionsProblems(readdirSync(join(root, "packages")), readdirSync(join(root, "pins")), workspaces);
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Record<string, unknown>;
+  const kinds: string[] = [];
+  for (const [dir, known, kind] of [["packages", EDITIONS, "a directory"], ["pins", PINS, "a regular file"]] as const) {
+    if (!lstatSync(join(root, dir)).isDirectory()) kinds.push(`${dir}/ is not a directory (a link or a file): ${POINTER}`);
+    else for (const n of known) {
+      const at = lstatSync(join(root, dir, n), { throwIfNoEntry: false });
+      if (at !== undefined && !(kind === "a directory" ? at.isDirectory() : at.isFile())) kinds.push(`${dir}/${n} is not ${kind} (a link, or another type): ${POINTER}`);
+    }
+  }
+  return [...editionsProblems(readdirSync(join(root, "packages")), readdirSync(join(root, "pins")), Object.hasOwn(manifest, "workspaces") ? manifest["workspaces"] : null), ...kinds];
 }
 
 void describe("CSR-WO-3006 group C: the editions and their pins are exactly the known ones", () => {
@@ -49,7 +59,7 @@ void describe("CSR-WO-3006 group C: the editions and their pins are exactly the 
     assert.match(readFileSync(join(REPO, "docs", "roadmap.md"), "utf8"), /^- `CSR-WO-3005` — /m);
   });
 
-  void it("red-proof (CSR-WO-3006 R1): in a fixture tree, a link or a file under packages/, and a new, missing or reordered workspace glob, each fail", () => {
+  void it("red-proof (CSR-WO-3006 R1): in a fixture tree, a link or a file under packages/, a link in a known name's place, and a new, missing or reordered workspace glob, each fail", () => {
     const at = mkdtempSync(join(tmpdir(), "clearseal-editions-"));
     try {
       mkdirSync(join(at, "pins"));
@@ -73,6 +83,24 @@ void describe("CSR-WO-3006 group C: the editions and their pins are exactly the 
       assert.match(treeProblems(at).join(), /package\.json workspaces are not in their known order/);
       manifest({ packages: WORKSPACES });
       assert.match(treeProblems(at).join(), /package\.json's workspaces is not a list of globs/);
+      writeFileSync(join(at, "package.json"), "{}");
+      assert.match(treeProblems(at).join(), /package\.json's workspaces is not a list of globs \(null\)/, "no workspaces");
+      manifest(WORKSPACES);
+      rmSync(join(at, "packages", "core"), { recursive: true });
+      symlinkSync(join(at, "elsewhere"), join(at, "packages", "core"));
+      assert.deepEqual(treeProblems(at), [`packages/core is not a directory (a link, or another type): ${POINTER}`], "a known edition as a link");
+      rmSync(join(at, "packages", "core"));
+      mkdirSync(join(at, "packages", "core"));
+      rmSync(join(at, "pins", "teaching.json"));
+      symlinkSync(join(at, "elsewhere"), join(at, "pins", "teaching.json"));
+      assert.deepEqual(treeProblems(at), [`pins/teaching.json is not a regular file (a link, or another type): ${POINTER}`], "a known pin as a link");
+      rmSync(join(at, "pins", "teaching.json"));
+      writeFileSync(join(at, "pins", "teaching.json"), "{}");
+      mkdirSync(join(at, "real"));
+      for (const e of EDITIONS) mkdirSync(join(at, "real", e));
+      rmSync(join(at, "packages"), { recursive: true });
+      symlinkSync(join(at, "real"), join(at, "packages"));
+      assert.deepEqual(treeProblems(at), [`packages/ is not a directory (a link or a file): ${POINTER}`], "packages/ as a link");
     } finally {
       rmSync(at, { recursive: true, force: true });
     }
