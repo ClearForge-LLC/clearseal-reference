@@ -1,8 +1,9 @@
 # CSR-WO-3002 part B: one caged run per connection to clearseal-cage.socket. Installed as root, verbatim, in
 # /etc/systemd/system; no drop-in may change it (the fixture refuses one). Every setting is fixed here and none comes
-# from a caller: the program's argument vector is fixed, its environment is empty (env -i: nothing the service manager
-# holds, set-environment and generators among it, reaches the run), and its only input is the connection. The set is
-# FEEDBACK §0.2's "full" set, measured on systemd 259, with DynamicUser and PrivatePIDs (§0.5, the gate's ruling).
+# from a caller: the program's argument vector is fixed, its environment is empty (the launcher runs it with none:
+# nothing the service manager holds, set-environment and generators among it, reaches the run), and its only input is
+# the connection. The set is CSR-WO-3002's FEEDBACK §0.2 "full" set, measured on systemd 259, with DynamicUser and
+# PrivatePIDs (§0.5, the gate's ruling).
 # systemd 259 or later is required, the release measured: an older one ignores directives it does not know, with a
 # warning, and the client refuses it (CAGE-14). Order matters in places (the two SystemCallFilter lines): the
 # fixture's test pins every line in file order.
@@ -13,7 +14,11 @@ Description=ClearSeal per-process cage fixture: one caged run (CSR-WO-3002)
 CollectMode=inactive-or-failed
 
 [Service]
-ExecStart=/usr/bin/env -i /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts
+# CSR-WO-3005a: the launcher (cage/launcher.c) adds one system-call filter that checks arguments, which systemd's do not:
+# no byte-range, open-file-description or flock lock, no socket filter, and no socket or socket pair of any family but
+# AF_UNIX (lock and filter memory the run's memory limit is not charged for, and protocol-module autoload). It requires
+# NoNewPrivileges, installs its filter beside systemd's, and runs the program with an empty environment.
+ExecStart=/usr/local/libexec/clearseal-cage/launcher /usr/local/libexec/clearseal-cage/node /usr/local/libexec/clearseal-cage/program.ts
 StandardInput=socket
 StandardOutput=socket
 StandardError=null
@@ -111,8 +116,19 @@ MemoryMax=256M
 MemorySwapMax=0
 TasksMax=64
 # Descriptors, beside tasks: the per-socket and per-descriptor kernel objects a run can pin are not charged to its
-# memory (measured, FEEDBACK §0.16), and this bounds how many sockets each process holds (64 tasks of 64). It does
-# not bound byte-range locks: one descriptor holds any number, and a mapped file keeps its locks with none.
+# memory (measured, CSR-WO-3002's FEEDBACK §0.16), and this bounds how many sockets each process holds (64 tasks of
+# 64). It does not bound byte-range locks (one descriptor holds any number, and a mapped file keeps its locks with
+# none): the launcher's filter denies those, and this is a second layer for socket filters.
 LimitNOFILE=64
+# Per-user budgets (fix round R2). systemd makes the run's user namespace while it is still root, so the kernel
+# counts the run's queued signals and timers, message-queue bytes and locked shared memory against the host root
+# user's budget as well as the run's own (at each level of the namespace chain). These bound the run's own level, and
+# so its share of root's: 64 queued real-time signals and timers, no message queue, no locked memory. The kernel queues
+# ordinary signals past this limit and still counts them, one of each per process and per thread: the launcher denies
+# the calls that queue them with a chosen code, and what kill(2) and the kernel's own signals still queue is a stated
+# limit the client sizes the host by (CAGE-23). inotify, counted the same way, the launcher denies (no limit to set).
+LimitSIGPENDING=64
+LimitMSGQUEUE=0
+LimitMEMLOCK=0
 RuntimeMaxSec=10
 KillSignal=SIGKILL

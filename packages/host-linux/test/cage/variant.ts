@@ -25,6 +25,8 @@ export interface DirectiveRow {
   /** The one reason each class in `stays` must be blocked for, when the class allows more than one. */
   as?: string;
   readBack?: string;
+  /** The variant's read-back shows systemd's seccomp filters only, which the client's CAGE-21 refuses. */
+  filters?: "systemd";
   limit?: [string, string];
   lifetime?: "outlives";
   collect?: true;

@@ -28,10 +28,10 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { cleanEnv } from "../node/process.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 // A domain root is a POSIX path, on Windows too (the current drive), as the other containment suites make it.
-mkdirSync("/tmp", { recursive: true });
-const DIR = mkdtempSync("/tmp/clearseal-escape-");
+const DIR = mkdtempSync(`${scratchBase()}/clearseal-escape-`);
 const ROOT = join(DIR, "root");
 mkdirSync(ROOT, { recursive: true });
 writeFileSync(join(ROOT, "a.txt"), "a regular file\n");

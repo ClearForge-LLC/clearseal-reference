@@ -14,13 +14,14 @@ import { parseDomain } from "../../core/src/containment/domain.ts";
 import { SystemdBinding, systemdService, SystemdUnavailable } from "../../core/src/containment/systemd.ts";
 import type { PinnableTool } from "../../core/src/pinning/manifest.ts";
 import type { CallContext } from "../../core/src/transport/registry.ts";
+import { scratchBase } from "../../core/test/fixtures/tmp.ts";
 
 /** Directories a test made, removed by `removeMade`. */
 const made: string[] = [];
 
 /** A fresh fenced root, as a POSIX path (the `fs:` grammar is POSIX-only), with an `outside` directory beside it. */
 export function freshRoot(): { root: string; outside: string } {
-  const base = `/tmp/clearseal-host-linux-${randomBytes(6).toString("hex")}`;
+  const base = `${scratchBase()}/clearseal-host-linux-${randomBytes(6).toString("hex")}`;
   mkdirSync(`${base}/root`, { recursive: true });
   mkdirSync(`${base}/outside`, { recursive: true });
   made.push(base);

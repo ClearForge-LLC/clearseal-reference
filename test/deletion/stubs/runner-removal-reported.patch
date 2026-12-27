@@ -1,0 +1,17 @@
+diff --git a/scripts/test.mjs b/scripts/test.mjs
+index e698dd0..8377e6d 100644
+--- a/scripts/test.mjs
++++ b/scripts/test.mjs
+@@ -231,11 +231,7 @@ try {
+   problems.push(`the run's temporary directory ${RUN_DIR} could not be read (${errCode(e)})`);
+ }
+ let removal = "";
+-try {
+-  removeRunDir();
+-} catch (e) {
+-  removal = `the run's temporary directory ${RUN_DIR} could not be removed (${errCode(e)})`;
+-}
++removeRunDir();
+ if (left.length > 0) problems.push(`${left.length} entr${left.length === 1 ? "y" : "ies"} left in the run's temporary directory by the tests: ${left.slice(0, 50).join(", ")}${left.length > 50 ? ", ..." : ""}`);
+ if (removal !== "") problems.push(removal);
+ 

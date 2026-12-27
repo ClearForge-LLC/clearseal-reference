@@ -1,0 +1,12 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 62d32ff..5d45753 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -675,7 +675,6 @@ function ext4Counts(mountinfo: string): Ext4Count[] {
+   return [...byDev].map(([dev, points]): Ext4Count => {
+     for (const p of points) {
+       try {
+-        if (devName(statSync(p, { bigint: true }).dev) !== dev) continue;
+         const s = statfsSync(p);
+         return { dev, files: s.files, free: s.ffree };
+       } catch { /* the next point */ }

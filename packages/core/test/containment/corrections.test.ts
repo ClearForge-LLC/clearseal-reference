@@ -27,9 +27,9 @@ import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { ONLY_POSIX } from "../fixtures/platform.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
-mkdirSync("/tmp", { recursive: true });
-const ROOT = mkdtempSync("/tmp/clearseal-reach-1002a-");
+const ROOT = mkdtempSync(`${scratchBase()}/clearseal-reach-1002a-`);
 const IN = `${ROOT}/in`;
 const VICTIM = `${ROOT}/out/victim.txt`;
 const WRITE_MODES = ["r+", "w", "w+", "wx", "wx+", "a", "a+", "ax", "ax+"];

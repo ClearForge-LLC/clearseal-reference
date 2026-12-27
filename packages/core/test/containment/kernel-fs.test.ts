@@ -142,7 +142,8 @@ void describe("CNT-18, R2-2 (CSR-WO-3000): a file on a kernel file system is ref
 
   void it("the root holding the file is judged, not another root that names /proc; a type that cannot be read refuses", { skip: ONLY_LINUX }, async () => {
     const root = fixture();
-    const both = parseDomain(["fs:/proc/self/net", `fs:${root}`]);
+    // In the domain's own order, whichever side of /proc the temporary directory sorts on.
+    const both = parseDomain(["fs:/proc/self/net", `fs:${root}`].sort());
     // A procfs file under the root naming /proc answers; one under the other root does not.
     const cage = new RecordingCage(both, typed(() => PROC));
     await (await cage.open("/proc/self/net/dev", "r")).close();

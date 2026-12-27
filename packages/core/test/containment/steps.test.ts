@@ -22,10 +22,10 @@ import { type RunningTransport, startTransport } from "../../src/transport/serve
 import { pinForTest } from "../fixtures/pin.ts";
 import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 // A domain root is a POSIX path, on Windows too (the current drive), as the other containment suites make it.
-mkdirSync("/tmp", { recursive: true });
-const DIR = mkdtempSync("/tmp/clearseal-steps-");
+const DIR = mkdtempSync(`${scratchBase()}/clearseal-steps-`);
 const ROOT = join(DIR, "root");
 mkdirSync(ROOT, { recursive: true });
 

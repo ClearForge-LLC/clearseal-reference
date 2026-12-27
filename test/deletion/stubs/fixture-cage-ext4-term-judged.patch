@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 62d32ff..c54e8c5 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -758,7 +758,7 @@ export function pinTerm({ usr, ext4, dentry }: HostPins): number | string {
+   if (!Number.isFinite(usrInUse)) return `the inode count of the file system holding /usr could not be read (statfs failed, it reports none in use or none at all, as btrfs does, or its type${usr === "unreadable" ? "" : ` 0x${usr.type.toString(16)}`} is not one INODE_PIN was measured on)`;
+   const bad = ext4.length === 0 ? "none found" : ext4.filter((c) => "unreadable" in c || !Number.isFinite(inUse(c))).map((c) => c.dev).join(", ");
+   if (bad !== "") return `the inode counts of the host's ext4 file systems could not be read (${bad}): every one shares the inode cache a run's pinned inodes keep pages of`;
+-  return ext4.reduce((n, c) => n + ("unreadable" in c ? Number.NaN : inUse(c)), 0) * INODE_PIN + usrInUse * dentry;
++  return usrInUse * (INODE_PIN + dentry);
+ }
+ 
+ /** CAGE-24's socket buffers (fix round R4): the host's net.core.wmem_max, and wmem_default, which a new socket starts

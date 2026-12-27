@@ -11,10 +11,10 @@ import process from "node:process";
 
 import { type CageEffects, ContainmentRefusal, type Reach, RecordingCage } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 const LINUX = process.platform === "linux";
-mkdirSync("/tmp", { recursive: true });
-const BASE = mkdtempSync("/tmp/clearseal-post-open-");
+const BASE = mkdtempSync(`${scratchBase()}/clearseal-post-open-`);
 const ROOT = `${BASE}/root`;
 mkdirSync(ROOT);
 after(() => {

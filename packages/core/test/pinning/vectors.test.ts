@@ -20,6 +20,7 @@ import process from "node:process";
 import { CANONICAL_FORM_VERSION } from "../../src/pinning/canonical.ts";
 import { agreement, oracleAnswers, typescriptAnswer, type Request } from "./harness.ts";
 import { ONLY_POSIX } from "../fixtures/platform.ts";
+import { removeAtExit } from "../fixtures/tmp.ts";
 
 type Vector = Request & { id: string; rule: string; expect: "canonical" | "refuse"; canonical_hex?: string; sha256?: string };
 
@@ -93,7 +94,7 @@ void describe("R6: the oracle cross-check runs only an interpreter it can identi
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env: { ...process.env, CLEARSEAL_PYTHON: named }, timeout: 60_000 });
     return `${r.stdout}${r.stderr}`.trim();
   };
-  const dir = mkdtempSync(join(tmpdir(), "clearseal-python-"));
+  const dir = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-python-")));
   const refused = (name: string, named: string): void => {
     const out = chosen(named);
     console.log(`ORACLE CLEARSEAL_PYTHON as ${name} → ${out.replaceAll(dir, "<dir>").replaceAll(process.execPath, "<node>")}`);
@@ -122,7 +123,7 @@ void describe("R6: the oracle cross-check runs only an interpreter it can identi
 
 void describe("R7: the oracle's interpreter is identified by what it computes, and runs isolated from the environment", () => {
   const HARNESS = pathToFileURL(join(import.meta.dirname, "harness.ts")).href;
-  const dir = mkdtempSync(join(tmpdir(), "clearseal-python-r7-"));
+  const dir = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-python-r7-")));
   /** In a fresh process: the interpreter pythonCommand() chose, or its refusal; then, if asked, one oracle answer. */
   const fresh = (env: Record<string, string>, answer: boolean): string => {
     const code = `import(${JSON.stringify(HARNESS)}).then((m) => { try { console.log("CHOSE " + m.pythonCommand()); ${answer ? `console.log("ANSWER " + JSON.stringify(m.oracleAnswers([{ kind: "json", input_json_text: "[1]" }])));` : ""} } catch (e) { console.log("REFUSED " + e.message); } });`;

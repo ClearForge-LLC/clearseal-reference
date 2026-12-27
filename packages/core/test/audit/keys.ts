@@ -2,9 +2,10 @@
 // temporary directory, so no key is ever committed (the leak gate refuses a private key in the tree).
 
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 
 import type { KeyEntry } from "../../src/audit/signer.ts";
 
@@ -22,9 +23,16 @@ export interface AuditKit {
   readonly env: Record<string, string>;
 }
 
+/** Every kit's directory this process made: removed when the process ends, on a pass or a failure (a kill is the runner's). */
+const made: string[] = [];
+process.once("exit", () => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+});
+
 /** A fresh kit: a digest key, an Ed25519 checkpoint key valid from a day ago for a year, and paths. */
 export function auditKit(kid = "test-ckpt-1"): AuditKit {
   const dir = mkdtempSync(join(tmpdir(), "clearseal-audit-"));
+  made.push(dir);
   const digestKey = randomBytes(32);
   const digestFile = join(dir, "digest.key");
   writeFileSync(digestFile, `${digestKey.toString("base64url")}\n`, { mode: 0o600 });

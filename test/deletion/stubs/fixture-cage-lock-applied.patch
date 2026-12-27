@@ -1,0 +1,11 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index d43b0cf..1905d65 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -515,5 +515,5 @@ export function judgeLock(lock: unknown): string[] {
+ 
+ /** Every judge of a run's read-back, as runCaged applies them: CAGE-6, then CAGE-21's two parts. */
+ export function judgeRun(readBack: ReadBack, nodeUid: number): string[] {
+-  return [...judgeReadBack(readBack, nodeUid), ...judgeFilters(readBack.seccompFilters), ...judgeLock(readBack.lock)];
++  return [...judgeReadBack(readBack, nodeUid), ...judgeFilters(readBack.seccompFilters)];
+ }

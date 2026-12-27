@@ -14,15 +14,16 @@ import type { KeyEntry } from "../../src/audit/signer.ts";
 import { type Bundle, BUNDLE_MANIFEST, bundleText, nameAt } from "../../src/release/bundle.ts";
 import { distributionListing, NPM_ALWAYS_PACKED } from "../../src/release/digest.ts";
 import { releaseKid } from "../../src/release/keys.ts";
+import { removeAtExit } from "../fixtures/tmp.ts";
 
 /** The repository root. */
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 
 const made: string[] = [];
 
-/** A fresh empty directory, removed by `cleanup`. */
+/** A fresh empty directory, removed by `cleanup`, or at the end of the process when the file never calls it. */
 export function tempDir(prefix = "clearseal-release-"): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = removeAtExit(mkdtempSync(join(tmpdir(), prefix)));
   made.push(dir);
   return dir;
 }

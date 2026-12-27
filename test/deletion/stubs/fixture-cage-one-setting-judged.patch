@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index f6634a2..70bb8c4 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -590,7 +590,7 @@ export function judgeSignalBudget(limits: string, socketUnit: string): string[]
+  *  one (systemd takes the last, so a second line would decide unseen: fix round R4). */
+ function onlySetting(unit: string, key: string, pattern: RegExp): RegExpExecArray | undefined {
+   const values = unit.split("\n").map((l) => new RegExp(`^\\s*${key}\\s*=\\s*(.*?)\\s*$`).exec(l)?.[1]).filter((v) => v !== undefined);
+-  return values.length === 1 ? pattern.exec(values[0] ?? "") ?? undefined : undefined;
++  return values.length > 0 ? pattern.exec(values[values.length - 1] ?? "") ?? undefined : undefined;
+ }
+ /** The socket unit's MaxConnections: its one line, at least 1; NaN otherwise. */
+ function maxConnections(socketUnit: string): number {

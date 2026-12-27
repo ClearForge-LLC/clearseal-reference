@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 62d32ff..c203ac5 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -724,7 +724,7 @@ export function judgeUsrLayout(mountinfo: string, usr: UsrPath, links: Record<st
+   for (const l of USR_LINKS) {
+     const t = links[l];
+     if (t === "absent") continue;
+-    const into = typeof t === "object" && t.real.startsWith(`${usr.real}/`) && t.dev === usr.dev && t.real !== `${usr.real}/local` && !t.real.startsWith(`${usr.real}/local/`);
++    const into = typeof t === "object" && t.real.startsWith(`${usr.real}/`) && !t.real.startsWith(`${usr.real}/local/`);
+     if (!into) problems.push(`${l} is ${t === undefined || t === "unresolved" ? "a link that does not resolve" : t === "not a link" ? "not a link" : `a link to ${t.real} on ${t.dev}`}, not a link into /usr on its device: a run sees inodes CAGE-24's inode term does not count`);
+   }
+   return problems;

@@ -15,11 +15,12 @@ import process from "node:process";
 import { BUNDLE_MANIFEST } from "../../src/release/bundle.ts";
 import { BUNDLE_INSTALL, buildBundle, coreTree, isolatedNpm, npmCli } from "../../src/release/bundle-tool.ts";
 import { cleanEnv, REPO } from "./process.ts";
+import { removeAtExit } from "../fixtures/tmp.ts";
 
 export { npmCli };
 
 /** The private npm cache of the current test file's npm runs. */
-const CACHE = mkdtempSync(join(tmpdir(), "clearseal-npm-cache-"));
+const CACHE = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-npm-cache-")));
 
 export function npm(args: readonly string[], cwd: string): string {
   return execFileSync(process.execPath, [npmCli(), ...args, "--cache", CACHE, "--no-audit", "--no-fund", "--ignore-scripts"], { cwd, env: cleanEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -29,7 +30,7 @@ let TREE = "";
 /** A directory holding the core's tree's tarballs, the pinned bytes, taken once per process from npm's own cache. */
 export function treeTarballs(): string {
   if (TREE !== "") return TREE;
-  const dir = mkdtempSync(join(tmpdir(), "clearseal-tree-"));
+  const dir = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-tree-")));
   // npm's cache as this process's environment names it, which the cleaned environment below would not pass on. Under
   // scripts/check.mjs that is npm's default cache, which CI's install fills on every leg (ci.yml).
   const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_OPTIONS" && k !== "NODE_TEST_CONTEXT"));

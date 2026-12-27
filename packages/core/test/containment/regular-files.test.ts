@@ -23,9 +23,10 @@ import { tag } from "../fixtures/tools.ts";
 import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 import { withinBound } from "../fixtures/wall-clock.ts";
 import { ONLY_POSIX } from "../fixtures/platform.ts";
+import { scratchBase } from "../fixtures/tmp.ts";
 
 const POSIX = process.platform !== "win32";
-const BASE = `/tmp/clearseal-regular-${randomBytes(6).toString("hex")}`;
+const BASE = `${scratchBase()}/clearseal-regular-${randomBytes(6).toString("hex")}`;
 const ROOT = `${BASE}/root`;
 const REGULAR = `${ROOT}/regular.txt`;
 const FIFO = `${ROOT}/fifo`;

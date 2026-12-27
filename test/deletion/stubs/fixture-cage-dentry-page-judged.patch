@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 62d32ff..01b4204 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -123,7 +123,7 @@ export function dentryPage(possible: string, cmdline: string): number | string {
+   const want = 4 * (32 - Math.clz32(n) + 1);
+   let order = 0;
+   while (order < 3 && Math.floor((DENTRY_PIN << order) / DENTRY_SIZE) < want) order++;
+-  return DENTRY_PIN << order;
++  return DENTRY_PIN;
+ }
+ /** The file system types that share ext4's inode cache, by their mount table names (ext2 and ext3 are ext4's driver). */
+ export const EXT4_TYPES: readonly string[] = ["ext4", "ext3", "ext2"];

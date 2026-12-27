@@ -19,6 +19,7 @@
 
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { removeAtExit } from "../../core/test/fixtures/tmp.ts";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -169,7 +170,7 @@ export function startNodeProcess(env: Record<string, string>): Promise<Started> 
 /** A certificate authority file for a test issuer, in a directory of its own that the harness's
  *  cleanup removes. */
 export function caFileFor(ca: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "clearseal-hostile-ca-"));
+  const dir = removeAtExit(mkdtempSync(join(tmpdir(), "clearseal-hostile-ca-")));
   temporaries.push(dir);
   const file = join(dir, "issuer-ca.pem");
   writeFileSync(file, ca);

@@ -27,6 +27,7 @@ import { toolsFor } from "../src/tools.ts";
 
 /** A fetch that still serves once this process is locked down (node/RULES.md NODE-11). */
 import { fetch } from "../../core/test/fixtures/fetch-own.ts";
+import { scratchBase } from "../../core/test/fixtures/tmp.ts";
 
 export { AUDIENCE, ISSUER, TestIssuer };
 
@@ -35,7 +36,7 @@ export const APPROVAL_AUDIENCE = "https://approver.example.invalid/approval";
 
 /** A fresh notes root, as a POSIX path (the `fs:` grammar is POSIX-only), with its publish root beside it. */
 export function notesRoot(): string {
-  const base = `/tmp/clearseal-teaching-${randomBytes(6).toString("hex")}`;
+  const base = `${scratchBase()}/clearseal-teaching-${randomBytes(6).toString("hex")}`;
   mkdirSync(`${base}/notes`, { recursive: true });
   mkdirSync(`${base}/published`, { recursive: true });
   return `${base}/notes`;
