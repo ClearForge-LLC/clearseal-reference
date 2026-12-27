@@ -220,14 +220,15 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
   });
 
   /** One approved restart of `unit`: its answer, and its ended rows as [op, outcome, reason]. */
-  const restarted = async (s: ReturnType<typeof stubSystemd>, unit: string): Promise<{ answer: unknown; ended: unknown[][] }> => {
+  const restarted = async (s: ReturnType<typeof stubSystemd>, unit: string): Promise<{ answer: unknown; ended: unknown[][]; exits: unknown[] }> => {
     const node = await serving(s.binding);
     try {
       const pending = await node.callTool("service.restart", { unit });
       await node.approve(0);
       const r = await node.callTool("service.restart", { unit }, pending.approval?.requestId);
       assert.equal(r.isError, false, r.text);
-      return { answer: JSON.parse(r.text) as unknown, ended: node.audits.filter((a) => a["phase"] === "ended").map((a) => [a["op"], a["outcome"], a["reason"]]) };
+      const ended = node.audits.filter((a) => a["phase"] === "ended");
+      return { answer: JSON.parse(r.text) as unknown, ended: ended.map((a) => [a["op"], a["outcome"], a["reason"]]), exits: ended.map((a) => a["exit"]) };
     } finally {
       await node.close();
     }
@@ -245,8 +246,9 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
     const declined = await restarted(stubSystemd(), "declined.service");
     assert.deepEqual(declined.answer, { unit: "declined.service", restart: "declined", status: { id: "declined.service", loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 }, note: "systemd declined the restart and queued no job: Failed to restart declined.service: Unit declined.service is masked." });
     assert.deepEqual(declined.ended, [["restart", "declined", "declined"], ["show", "ok", undefined]]);
+    assert.deepEqual(declined.exits, [1, undefined], "the row carries systemctl's exit code");
     const failed = await restarted(stubSystemd(), "broken.service");
-    assert.deepEqual([(failed.answer as { restart?: unknown }).restart, failed.ended[0]], ["failed", ["restart", "failed", "exit"]]);
+    assert.deepEqual([(failed.answer as { restart?: unknown }).restart, failed.ended[0], failed.exits[0]], ["failed", ["restart", "failed", "exit"], 1]);
   });
 
   void it("R2-6: a restart ended by a signal says so, and names service.status only where it serves the unit", async () => {

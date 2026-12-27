@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -199,6 +199,7 @@ void describe("CNT-19 (CSR-WO-3006 L1): a file on procfs that moved between its 
     assert.match(text.toString("latin1"), /^Inter-/, "the retry holds net/dev itself");
     assert.equal(opens(), 2, "one open, and one retry");
     assert.equal(retriedOf(cage), 1);
+    assert.equal(cage.reached().filter((r) => r.allowed).length, 2, "the open's admission and its retry: the retry's admission records no second row");
     assert.deepEqual(refused, []);
   });
 
@@ -232,6 +233,25 @@ void describe("CNT-19 (CSR-WO-3006 L1): a file on procfs that moved between its 
     const control = new RecordingCage(parseDomain([`fs:${root}`]), answered.effects);
     await (await control.open(asked, "r")).close();
     assert.equal(retriedOf(control), 1);
+  });
+
+  void it("red-proof: a retry runs the checks before its open again: a leaf made a link after the first open is refused before any second open", { skip: ONLY_LINUX }, async () => {
+    const root = fixture();
+    const asked = join(root, "f.txt");
+    const swap = moving(asked, join(root, "sub", "g.txt"), 1);
+    // After the first open, the leaf becomes a link to a file inside the root.
+    const effects: CageEffects = { ...swap.effects, open: async (p, f) => {
+      const h = await swap.effects.open(p, f);
+      if (p === asked && swap.opens() === 1) {
+        unlinkSync(asked);
+        symlinkSync(join(root, "sub", "g.txt"), asked);
+      }
+      return h;
+    } };
+    const cage = new RecordingCage(parseDomain([`fs:${root}`]), effects);
+    await assert.rejects(() => cage.open(asked, "r"), ContainmentRefusal);
+    assert.equal(swap.opens(), 1, "the retry was refused before its open");
+    assert.equal(cage.reached().filter((r) => r.allowed).length, 1, "one allowed reach, the first attempt's");
   });
 
   void it("an open that creates is never retried: the moved descriptor is refused at once", { skip: ONLY_LINUX }, async () => {
@@ -307,6 +327,12 @@ void describe("CNT-20 (CSR-WO-3006 L3): a create is judged by the directory it w
     assert.equal(readFileSync(join(root, "f.txt"), "utf8"), "data\n");
   });
 
+
+  void it("CSR-WO-3006 L3 (CNT-20, CNT-17): a root that names one procfs file still opens it to append; the file beside it stays refused", { skip: ONLY_LINUX }, async () => {
+    const cage = new RecordingCage(parseDomain(["fs:/proc/self/comm"]));
+    await (await cage.open("/proc/self/comm", "a")).close();
+    await assert.rejects(() => cage.open("/proc/self/environ", "a"), ContainmentRefusal);
+  });
   void it("on ext4 the same creates answer; a directory that is not there is left to the open's own error; a type that cannot be read refuses before the open", { skip: ONLY_LINUX }, async () => {
     const root = fixture();
     const cage = new RecordingCage(parseDomain([`fs:${root}`]), typed(() => EXT4));

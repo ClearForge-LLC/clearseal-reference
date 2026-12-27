@@ -143,7 +143,7 @@ export class SystemdUnavailable extends Error {
  *  the node's own unit, or a crash mid-call, still leaves its row (R1); every call reports `ended` with its outcome. */
 export type ServiceCall =
   | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "started" }
-  | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "ended"; readonly outcome: "ok" | "refused" | "issued" | "failed" | "declined"; readonly reason?: ServiceRefusalReason };
+  | { readonly op: ServiceOperation; readonly unit: string; readonly phase: "ended"; readonly outcome: "ok" | "refused" | "issued" | "failed" | "declined"; readonly reason?: ServiceRefusalReason; readonly exit?: number };
 
 /** The unit's state, as `show` reads it. `mainPid` is null when the unit has no main process. */
 export interface UnitStatus {
@@ -420,7 +420,9 @@ export class SystemdBinding {
             // (its limit, a signal, its output cap, the call revoked) is `issued`: systemd may hold the job, and stopping
             // systemctl does not take it back.
             const reason: ServiceRefusalReason = err instanceof ServiceRefusal ? err.reason : err instanceof CageRevoked ? "revoked" : err instanceof CageWithheld ? "withheld" : "spawn-failed";
-            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : "issued", reason });
+            // CSR-WO-3006 L4: a restart that failed or was declined carries systemctl's exit code to the row.
+            const exit = started && (reason === "exit" || reason === "declined") && err instanceof ServiceRefusal ? err.exitCode : undefined;
+            onCall?.({ op, unit, phase: "ended", outcome: !started ? "refused" : reason === "exit" ? "failed" : reason === "declined" ? "declined" : "issued", reason, ...(exit === undefined ? {} : { exit }) });
           } catch (hookErr) {
             reject(handedError(hookErr));
             return;

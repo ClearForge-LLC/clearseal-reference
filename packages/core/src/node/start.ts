@@ -607,13 +607,9 @@ const JOURNAL_DIRS = ["/var/log/journal", "/run/log/journal"];
  *  spelling or, where it resolves, its real path (each journal directory's too). Linux only: journald is Linux's. */
 function coversJournal(root: string): boolean {
   if (process.platform !== "linux") return false;
-  const real = (p: string): string[] => {
-    try {
-      return [p, realpathSync(p)];
-    } catch {
-      return [p];
-    }
-  };
+  // The cage's own resolver (CNT-12's), so a root spelled through a link to a journal directory not there yet (volatile
+  // storage) is judged by where it leads, as the cage bounds it.
+  const real = (p: string): string[] => [p, resolveReal(p)];
   const journals = JOURNAL_DIRS.flatMap(real);
   return real(root).some((r) => journals.some((j) => within(j, r) || within(r, j)));
 }

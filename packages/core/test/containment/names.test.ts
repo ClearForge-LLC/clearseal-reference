@@ -47,7 +47,7 @@ const tooMany = (): Error => new Error("too many");
 void describe("CSR-WO-3006 L2: the cage's listing and an entry that went before Node typed it", () => {
   void it("red-proof: entries gone mid-listing are skipped and every other name is listed, read one entry a read", async () => {
     const dir = nodeDir(pids, new Set(["1003", "1040", "1099"]));
-    const names = await listNames(dir.open, FROM, 4096, tooMany).catch((e: unknown) => `the listing failed: ${String(e)}`);
+    const names = await listNames(dir.open, FROM, 4096, tooMany, true).catch((e: unknown) => `the listing failed: ${String(e)}`);
     assert.deepEqual(names, pids.filter((p) => !["1003", "1040", "1099"].includes(p)));
     assert.deepEqual(dir.opened, [{ bufferSize: 1 }]);
     assert.equal(dir.closed(), 1);
@@ -65,13 +65,26 @@ void describe("CSR-WO-3006 L2: the cage's listing and an entry that went before 
     ];
     for (const [label, make] of cases) {
       const dir = nodeDir(pids, new Set(["1050"]), make as (name: string) => Error);
-      await assert.rejects(() => listNames(dir.open, FROM, 4096, tooMany), (e) => e !== null && typeof e === "object" && !("message" in e && e.message === "too many"), label);
+      await assert.rejects(() => listNames(dir.open, FROM, 4096, tooMany, true), (e) => e !== null && typeof e === "object" && !("message" in e && e.message === "too many"), label);
       assert.equal(dir.closed(), 1, label);
     }
   });
 
-  void it("the bound holds: one name more than the bound fails the listing, with skipped entries not counted", async () => {
-    await assert.rejects(() => listNames(nodeDir(pids, new Set()).open, FROM, 99, tooMany), /too many/);
-    assert.equal((await listNames(nodeDir(pids, new Set(["1000"])).open, FROM, 99, tooMany)).length, 99);
+  void it("the bound holds: one name more than the bound fails the listing, and skipped entries count toward it, so skipping never reads without end", async () => {
+    await assert.rejects(() => listNames(nodeDir(pids, new Set()).open, FROM, 99, tooMany, true), /too many/);
+    await assert.rejects(() => listNames(nodeDir(pids, new Set(["1000"])).open, FROM, 99, tooMany, true), /too many/);
+    assert.equal((await listNames(nodeDir(pids, new Set(["1000"])).open, FROM, 100, tooMany, true)).length, 99);
+    // A source of gone entries only, more than the bound (one serving them without end would read forever were they
+    // not counted), stops at the bound rather than answering an empty listing.
+    let served = 0;
+    const goneOnly = { read: (): Promise<{ name: string } | null> => (served++ < 200 ? Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT", path: join(FROM, String(served)) })) : Promise.resolve(null)), close: () => Promise.resolve() };
+    await assert.rejects(() => listNames(() => Promise.resolve(goneOnly), FROM, 99, tooMany, true), /too many/);
+    assert.ok(served <= 100, `stopped at the bound, after ${String(served)} reads`);
+  });
+
+  void it("off procfs a gone entry fails the listing, as before: a file system that names entries without their type could name a file that is there", async () => {
+    const dir = nodeDir(pids, new Set(["1050"]));
+    await assert.rejects(() => listNames(dir.open, FROM, 4096, tooMany, false), /ENOENT/);
+    assert.equal(dir.closed(), 1);
   });
 });

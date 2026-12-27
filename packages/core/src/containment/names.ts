@@ -5,8 +5,9 @@
 // on `<dir>/<name>` to type it. That lstat's ENOENT rejects the read, and Node drops the rest of its batch with it.
 // The default batch of 32 lost the listing: under fork churn, 6 of 200 `process.list` calls failed (CSR-WO-3006
 // FEEDBACK). A batch of one entry loses only the entry that went, and the next read goes on with the one after it:
-// the same answer as if the entry had been removed just before the read, which a listing never excludes. Any other
-// error still fails the listing.
+// the same answer as if the entry had been removed just before the read, which a listing never excludes. Only on
+// procfs, whose names are process ids the kernel serves; any other error, and any gone entry elsewhere, still fails the
+// listing.
 
 import { join as joinPath } from "node:path";
 import { appendOwn } from "./own.ts";
@@ -19,25 +20,32 @@ export interface NameSource {
   close(): Promise<void>;
 }
 
-/** The names in the directory read through `from`, opened by `open` (fs/promises opendir) one entry a read; an entry
- *  whose own lstat (Node's, to type it) finds it gone is skipped. `tooMany` is thrown when there are more than `bound`
- *  names. */
-export async function listNames(open: (path: string, options: { bufferSize: number }) => Promise<NameSource>, from: string, bound: number, tooMany: () => Error): Promise<string[]> {
+/** The names in the directory read through `from`, opened by `open` (fs/promises opendir) one entry a read. Where
+ *  `skipGone` (the cage: the directory is on procfs), an entry whose own lstat (Node's, to type it) finds it gone is
+ *  skipped; elsewhere it fails the listing, since a file system that names entries without their type could name a
+ *  file that is there under a spelling the lstat does not find. `tooMany` is thrown when the names and the skipped
+ *  entries together pass `bound`, so skipping never reads without end. */
+export async function listNames(open: (path: string, options: { bufferSize: number }) => Promise<NameSource>, from: string, bound: number, tooMany: () => Error, skipGone: boolean): Promise<string[]> {
   const d = await open(from, { bufferSize: 1 });
   try {
     const names: string[] = [];
+    let skipped = 0;
     const at = joinPath(from, "x").slice(0, -1);
     for (;;) {
       let entry: { name: string } | null;
       try {
         entry = await d.read();
       } catch (e) {
-        if (gone(e, at)) continue;
+        if (skipGone && gone(e, at)) {
+          skipped += 1;
+          if (names.length + skipped > bound) throw tooMany();
+          continue;
+        }
         throw e;
       }
       if (entry === null) return names;
       appendOwn(names, entry.name);
-      if (names.length > bound) throw tooMany();
+      if (names.length + skipped > bound) throw tooMany();
     }
   } finally {
     await d.close().catch(() => undefined);

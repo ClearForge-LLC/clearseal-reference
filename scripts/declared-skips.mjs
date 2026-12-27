@@ -122,6 +122,8 @@ export const DECLARED_SKIPS = Object.freeze({
       "off procfs a descriptor the kernel names deleted is still refused (CNT-1); on procfs one that is not the file resolved before the open is refused",
       "an open and a listing on procfs or sysfs under a root that names neither are refused; on ext4 they answer",
       "the root holding the file is judged, not another root that names /proc; a type that cannot be read refuses",
+      "red-proof: a retry runs the checks before its open again: a leaf made a link after the first open is refused before any second open",
+      "CSR-WO-3006 L3 (CNT-20, CNT-17): a root that names one procfs file still opens it to append; the file beside it stays refused",
       "red-proof: a stubbed eviction passes on the retry, marked retried, after one more open; with no retry it was refused",
       "a persistent swap, and another process's entry, are refused after one retry, never a second",
       "the retry runs every check again: on procfs under a root that names no kernel file system CNT-18 refuses it; the same retry on ext4 answers",

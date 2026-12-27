@@ -1049,7 +1049,7 @@ export class RecordingCage implements Cage {
    * than a write-mode open of the same path (CSR-WO-2013 §1.1, CNT-4). It records the reach, allowed or
    * refused, and throws on a refusal. Returns the normalized path and the open flags of an admitted reach.
    */
-  #admit(path: string, given: string): { normalized: string | undefined; flags: number | undefined } {
+  #admit(path: string, given: string, again = false): { normalized: string | undefined; flags: number | undefined } {
     // SYS-21 (R13-2): a mode that is an object is recorded as null, so no record holds anything of the handler's.
     const mode = (typeof given === "object" || typeof given === "function" ? null : given) as string;
     const normalized = posix.isAbsolute(path) && !path.includes("\\") && !/^[a-zA-Z]:/.test(path) ? posix.normalize(path) : undefined;
@@ -1077,7 +1077,9 @@ export class RecordingCage implements Cage {
     const permitted = normalized !== undefined && flags !== undefined && modeAllowed && !leafIsLink && this.#reachesInside(normalized, isReadOnlyMode(mode));
     // Permitted by the domain but not a regular file: refused before any open, so nothing waits on
     // it, and the record names what it is.
-    this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
+    // CNT-19 (CSR-WO-3006 L1): a retry runs these checks again before its open, recording only a refusal: its allowed
+    // reach is the retry's own record.
+    if (!again || !permitted || leafType !== undefined) this.#record({ kind: "fs", sink: path, mode, allowed: permitted && leafType === undefined, ...(permitted && leafType !== undefined ? { fileType: leafType } : {}) });
     return { normalized, flags };
   }
 
@@ -1275,7 +1277,12 @@ export class RecordingCage implements Cage {
     // any check below, so a file the checks refuse would already have lost its contents. Truncated at the end instead.
     const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0;
     // CNT-19 (CSR-WO-3006 L1): retried once on procfs, never for an open that creates.
-    const attempt = (): Promise<{ handle: FileHandle; held: Held }> => this.#openHeld(path, mode, normalized, flags);
+    // The retry runs #admit's checks before its open again, so the second open is admitted as the first was.
+    let tries = 0;
+    const attempt = (): Promise<{ handle: FileHandle; held: Held }> => {
+      if (tries++ > 0) this.#admit(path, mode, true);
+      return this.#openHeld(path, mode, normalized, flags);
+    };
     const { handle, held } = ((flags ?? 0) & constants.O_CREAT) !== 0 ? await attempt() : await this.#onceMore(attempt, "open", { kind: "fs", sink: path, mode, allowed: true, retried: true });
     if (held !== "inside") {
       await handle.close();
@@ -1319,7 +1326,7 @@ export class RecordingCage implements Cage {
   async #openHeld(path: string, mode: string, normalized: string | undefined, flags: number | undefined): Promise<{ handle: FileHandle; held: Held }> {
     // CNT-20 (CSR-WO-3006 L3): an open that may create judges the directory it would create in first, so nothing is
     // made on a kernel file system that CNT-18 would refuse only after the open.
-    if (process.platform === "linux" && ((flags ?? 0) & constants.O_CREAT) !== 0 && !this.#mayCreateIn(posix.dirname(normalized ?? path))) this.#record({ kind: "fs", sink: path, mode, allowed: false });
+    if (process.platform === "linux" && ((flags ?? 0) & constants.O_CREAT) !== 0 && !this.#mayCreateAt(normalized ?? path)) this.#record({ kind: "fs", sink: path, mode, allowed: false });
     let handle: FileHandle;
     let before: BeforeOpen | undefined;
     try {
@@ -1389,7 +1396,7 @@ export class RecordingCage implements Cage {
     let held: { dev: bigint; ino: bigint };
     try {
       held = await handle.stat({ bigint: true });
-      type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
+      type = this.#fsTypeAt(link);
     } catch {
       return "outside";
     }
@@ -1420,27 +1427,35 @@ export class RecordingCage implements Cage {
     return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real) ? "inside" : "outside";
   }
 
-  /** CNT-20 (CSR-WO-3006 L3): whether a file may be created in `dir`, judged as CNT-18 judges a file: the directory,
-   *  held by an O_PATH descriptor, is on no kernel file system, or the root holding its real path names /proc, /sys or
-   *  /dev. A type that cannot be read refuses. A directory that is not there (or not a directory) is left to the open,
+  /** CNT-20 (CSR-WO-3006 L3): whether a file may be created at `path`, judged as CNT-18 judges a file: its directory,
+   *  held by an O_PATH descriptor, is on no kernel file system, or the root holding the file's would-be real path (the
+   *  directory's real path and the file's name) names /proc, /sys or /dev. A type that cannot be read refuses. A directory that is not there (or not a directory) is left to the open,
    *  which fails on it as before. CNT-18 still judges the file after its open. */
-  #mayCreateIn(dir: string): boolean {
+  #mayCreateAt(path: string): boolean {
     let fd: number;
     try {
-      fd = openSyncOwn(dir, O_PATH | constants.O_DIRECTORY);
+      fd = openSyncOwn(posix.dirname(path), O_PATH | constants.O_DIRECTORY);
     } catch (err) {
       const code = (err as { code?: unknown } | null)?.code;
       return code === "ENOENT" || code === "ENOTDIR";
     }
     try {
       const link = `/proc/self/fd/${String(fd)}`;
-      const type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
-      return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(realpathOwn(link));
+      const type = this.#fsTypeAt(link);
+      // The file's would-be real path, not its directory's: a root that names one kernel file (CNT-17) holds the file,
+      // not the directory it is in.
+      return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(posix.join(realpathOwn(link), posix.basename(path)));
     } catch {
       return false;
     } finally {
       closeSyncOwn(fd);
     }
+  }
+
+  /** The file system type of what `link` (`/proc/self/fd/N`) names, by statfs or the effects' stand-in; throws as statfs
+   *  does. */
+  #fsTypeAt(link: string): number {
+    return (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
   }
 
   /** CNT-18: whether a root whose real path holds `real` names /proc, /sys or /dev both as pinned and by its real path:
@@ -1679,6 +1694,7 @@ export class RecordingCage implements Cage {
     const dir = normalized ?? path;
     let held: FileHandle | undefined;
     let from = dir;
+    let onProc = false;
     if (process.platform === "linux") {
       const openDir = async (): Promise<{ handle: FileHandle; held: Held }> => {
         const before = beforeOpen(dir);
@@ -1693,7 +1709,9 @@ export class RecordingCage implements Cage {
         }
         return { handle: dirHandle, held: await this.#heldInside(dirHandle, before) };
       };
-      // CNT-19 (CSR-WO-3006 L1): retried once on procfs, as an open is.
+      // CNT-19 (CSR-WO-3006 L1): retried once on procfs, as an open is. The checks before the first open are not run
+      // again: O_DIRECTORY and O_NOFOLLOW keep the second open from opening a link, a device or a FIFO swapped in, and
+      // every check after the open runs on the new descriptor.
       const { handle: dirHandle, held: verdict } = await this.#onceMore(openDir, "list", { kind: "fs", sink: path, mode: "r", list: true, allowed: true, retried: true });
       held = dirHandle;
       if (verdict !== "inside") {
@@ -1701,15 +1719,20 @@ export class RecordingCage implements Cage {
         this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false });
       }
       from = `/proc/self/fd/${String(dirHandle.fd)}`;
+      try {
+        onProc = this.#fsTypeAt(from) === PROC_SUPER_MAGIC;
+      } catch {
+        // Unreadable: no entry is skipped.
+      }
     }
     try {
       // belt-and-suspenders: SYS-14, SYS-15 (R9): checked again before the read, after the directory's open and its
       // checks. The list's answer after the end is refused by its operation's settle (item 5); this keeps a list still
       // in flight then from reading the directory at all. Up to the open the entry's check holds: nothing awaits.
       this.#live({ kind: "fs", op: "list" });
-      // CSR-WO-3006 L2 (CNT-15): one entry a read, so an entry gone before Node could type it is skipped, not the
-      // listing failed (names.ts).
-      return mintedList((await listNames(opendirOwn, from, LIST_MAX_ENTRIES, () => new ListTooLarge(path))).sort());
+      // CSR-WO-3006 L2 (CNT-15): one entry a read, so on procfs an entry gone before Node could type it (a process
+      // that exited) is skipped, not the listing failed (names.ts). Elsewhere such an entry fails the listing as before.
+      return mintedList((await listNames(opendirOwn, from, LIST_MAX_ENTRIES, () => new ListTooLarge(path), onProc)).sort());
     } finally {
       await held?.close();
     }

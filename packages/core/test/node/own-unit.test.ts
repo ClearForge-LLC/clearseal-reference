@@ -5,7 +5,7 @@
 // refused, so either lock stops the flow by itself.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -115,6 +115,17 @@ void describe("SYS-23 (CSR-WO-3000 R1-1): no pinned svc: unit is one the node ru
     for (const root of ["/var/log", "/var/log/journal", "/run/log/journal/0000", "/run"]) {
       const err = await start(reading(root), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP });
       assert.ok(err instanceof Error && fsRoot.test(err.message), `${root}: ${String(err)}`);
+    }
+    // A root through a link to /var/log, below a journal directory not there: judged by where it leads, as the cage
+    // bounds it (resolveReal), not by its spelling alone.
+    const at = mkdtempSync(join(tmpdir(), "clearseal-journal-"));
+    try {
+      symlinkSync("/var/log", join(at, "link"));
+      const linked = join(at, "link", "journal", "clearseal-absent");
+      const err = await start(reading(linked), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP });
+      assert.ok(err instanceof Error && fsRoot.test(err.message), `${linked}: ${String(err)}`);
+    } finally {
+      rmSync(at, { recursive: true, force: true });
     }
     assert.equal(await start(reading("/var/lib"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }), undefined, "/var/lib is beside the journal");
     assert.equal(await start(reading("/var/log"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }, WEBHOOK), undefined, "the webhook passes");
