@@ -218,14 +218,15 @@ const errCode = (e: unknown): string => {
   return String(o?.code ?? o?.message ?? e).slice(0, 60);
 };
 
-/** Milliseconds since this process was made (its start in /proc/self/stat, in the kernel's 100 ticks a second, against
- *  /proc/uptime): the run's age, the launcher's time before Node included. Node's own uptime if either is unreadable. */
+/** Milliseconds since this process was made: its start in /proc/self/stat (the boot clock, in the kernel's 100 ticks a
+ *  second) against the monotonic clock, which keeps the boot clock's time on a host that does not suspend. It is the
+ *  run's age, the launcher's time before Node included (the unit's ProcSubset=pid hides /proc/uptime). Node's own
+ *  uptime if the start is unreadable or the age is not in 0 to 60 s. */
 function runAge(): number {
   try {
     const st = readFileSync("/proc/self/stat", "utf8");
-    const started = Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[19]) / 100;
-    const age = (Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) - started) * 1000;
-    if (Number.isFinite(age) && age >= 0) return age;
+    const age = Number(process.hrtime.bigint() / 1_000_000n) - Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[19]) * 10;
+    if (Number.isFinite(age) && age >= 0 && age < 60_000) return age;
   } catch { /* unreadable: Node's own below */ }
   return process.uptime() * 1000;
 }

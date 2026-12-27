@@ -677,7 +677,7 @@ and says so. The closure for both stays the separate kernel the operator ruled (
   `RuntimeMaxSec=10` before the program wrote anything (no frame, no lines). The ordered form fills for 7.5 s and
   holds 0.3 s. In run 52025370328 two more causes showed, fixed in a third commit:
   - **The probe's time counted from its spawn, not the run's start:** three shipped owner runs, four at once and slow
-    to start, reached the limit. The probe now has until 9.2 s after the run's own start (`/proc/self/stat`).
+    to start, reached the limit. The probe now has until 9.2 s after the run's own start: its start in `/proc/self/stat` against the monotonic clock (the unit's `ProcSubset=pid` hides `/proc/uptime`; the change review found the first form read it).
   - **The ordered form forked its 16 children at their phase:** each copied every mapping and descriptor the earlier
     phases made, on the run's one CPU, and three runs of four at once printed every phase but not their frame (the
     probe was stopped at its time). The children now fork at the run's start and wait for their phase; the frame and

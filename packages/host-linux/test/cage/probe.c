@@ -1515,6 +1515,8 @@ static void sf_kids_fork(long n_vmas, int k, long hold_ms) {
   int go[2], done[2];
   if (k < 1 || k > 16 || pipe(go) != 0) return;
   if (pipe(done) != 0) { close(go[0]); close(go[1]); return; }
+  // A write to the go pipe after every child is gone fails, and does not end the probe before its frame.
+  signal(SIGPIPE, SIG_IGN);
   fflush(stdout);
   for (int i = 0; i < k; i++) {
     pid_t c = fork();
