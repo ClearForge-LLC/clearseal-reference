@@ -4,7 +4,7 @@ Branch `wo/CSR-WO-3006` (PR #180), from `main` at `2b89a32`, with `main` at `1ec
 at the branch point was `-3005a`'s; it stays in `2b89a32`. Every commit's author and committer is the project bot's
 noreply address. No heavy or exhaustion shape ran on the build host: each ran in CI's `cage` job only.
 
-**Decision-needed: yes, six items** (§3):
+**Decision-needed: yes, seven items** (§3):
 1. Group C's pull-request job is not built. The WO said to stop if `author_association` cannot tell the owner from an
    outsider without naming a personal account, and it cannot (§2.4).
 2. The adversarial pass found one Medium, fixed here: L3 refused an append to a root that names one kernel file
@@ -15,7 +15,10 @@ noreply address. No heavy or exhaustion shape ran on the build host: each ran in
    fields are codes. The WO asked for systemd's reason "in both the answer and the audit row".
 5. The pinned descriptions of `service.restart` and `network.summary` do not name the new outcomes (`declined`, and
    `complete: false` at the byte bound). Changing them is pin drift.
-6. Three CI flakes are fixed at cause, each from one green sample so far (§2.1). The parked run adds one more each.
+6. The cage flakes were one class with four causes, one of them this work order's own (§2.1). Each is fixed at
+   cause, and a run that did nothing it reported now fails by its cause. The parked run is the next sample.
+7. R4's host walk has 60 s to warm the caches, and a cold disk took 13 s to over 60 s. That setup budget is unchanged;
+   when the walk does not finish, R4 fails naming it.
 
 ## 0. Where it was measured
 
@@ -25,6 +28,8 @@ noreply address. No heavy or exhaustion shape ran on the build host: each ran in
 | 52070860915 | PR 177, the `cage` job | red: the slab files form at four runs at once; runs 1, 3 and 4 printed no frame |
 | 52079407661 | PR 177, the `cage` job | red: memory policies on a shared memfd; without the launcher nothing was taken |
 | 52076759009 | PR 180 at `8885020` (group A's first two fixes) | green: the R4 pin read 1761 B an inode; the files form passed at one run and at four |
+| 52089068814 | PR 180 at `7a917c9`, the `cage` job | red: the ordered slab form, one run without a frame at one run and one at four; the journal shows the kernel's OOM killer ended both. The R4 pin mapped 0 inodes after the host's walk did not complete. The files form passed |
+| 52094167033 | `main` at `fde3659`, the `cage` job, attempt 1 | red: the slab files form at four runs at once, runs 1 to 3 without their probe's last line, on `main`'s code, which lacks this work order's teardown room |
 
 The hermetic tests ran on the build host as an unprivileged user, with no service manager. The probe refuses its
 host-budget operations outside CI, and that guard was left in place.
@@ -47,6 +52,11 @@ host-budget operations outside CI, and that guard was left in place.
   - The R4 inode pin is judged by `judgeInodePin` against `mapped × (INODE_PIN + dentry)`.
   - The slab files form stops filling with room to print before the run's kill.
   - The memory-policy fill does the same.
+  - The probe reads its charge from one descriptor opened at its start, and stops a fill whose charge it cannot read.
+    A mapping child that stops for its time, or fails, ends the ordered form's later phases.
+  - `whyNothing` names why a run reported nothing (§2.1). `judgeFill`, the memory-policy comparison and R4's mapping
+    floor each fail with it, and the cage job reads the service manager's results for a measurement's units from the
+    journal.
 
 **Group B (the Linux edition, `packages/host-linux/src/`).**
 - L2: the WO's premise is right, and measured. Under fork churn, 6 of 200 `process.list` calls failed with ENOENT
@@ -70,17 +80,50 @@ pull-request job is not built (§2.4).
 
 ## 2. Measured
 
-1. **The three CI flakes.**
+1. **The cage flakes: one class, four causes.**
+   - None was a run that did nothing. Each did its work, then lost its report or ran out of time before the phase
+     measured:
+     - the frameless ordered run, at one run, raised SUnreclaim by 736,200 kB;
+     - the memory-policy run raised it by 330,800 kB;
+     - `main`'s files runs raised it by 623,056 kB at four runs;
+     - the R4 run walked 137,349 files.
+   - What they share: something outside what the run measures ended it (the kernel's OOM killer, the program's stop of
+     its probe at its deadline, a walk that used the run's time). The verdict read that as a measure of nothing.
+     `whyNothing` (`client.ts`) now names the cause, from what the run sent back and from the service manager's
+     results for its units, read from the journal. `judgeFill`, the policy comparison and R4's mapping floor fail
+     with it. Every existing check still runs, and no bound changed.
+   - **The ordered slab form (52089068814): this work order's own.**
+     - The journal shows `oom-kill`, at a 256M peak, for both frameless runs. My first diagnosis, a teardown past
+       RuntimeMaxSec, was wrong.
+     - The probe opened `memory.current` at each budget check, and a failed read skipped the budget. Its fourth
+       datagram phase holds 12 kept sockets from the first three, and its pairs fill the descriptor table to exactly
+       64 (`LimitNOFILE`). From then on every check's open failed with EMFILE, and the fill went on blind to
+       MemoryMax.
+     - It reached that phase because this work order's teardown room let the mapping children stop at their end, and
+       a child's stop did not reach the run. The run went on with room under its budget; on `main` the children ran
+       to the budget, and the run stopped there.
+     - Measured on the build host with a scratch program, not the probe: with the table full, the open fails with
+       EMFILE, and a descriptor kept from before still reads, fresh at each read.
+     - Fixed: the charge is read from one descriptor opened at the start. A read that fails stops the fill
+       (`unreadable`). A child that stops for its time, or fails, ends the run's later phases.
    - **R4 inode pin.** The fixed 2048 B an inode was a guess; the runner read 2106 B. The bound is now the measured
      slab budget CAGE-24 holds the run to. Run 52076759009 read 1761 B.
+     - In 52089068814 the run mapped nothing. The host's walk follows the idle run's drop of the caches, so it reads
+       `/usr` from disk. Across seven runs it took 13, 14, 17, 27, 31 and 57 s for the same 569,366 files, and once
+       did not finish in 60 s (451,991 files).
+     - Then the run's own walk is cold and uses its 5 s, and its processes reach their deadline before they map. No
+       change on this branch touches that path. R4 now fails naming the cold walk (§3.7).
    - **Slab files form.** The fill counted its time from the probe's spawn, while the kill counts from the run's
      start. The unlink of 20 of 21 files ran before any print, unbounded. At four runs at once the fills took about
      7 s, so three runs were killed before they printed. The fill now stops when half its time remains before the
      kill, less 300 ms. In run 52076759009 the four runs filled for 3.1 s each and printed at 5.1 s.
+     - `main`'s run 52094167033 is the same cause on code without the fix: each unit ended cleanly at about 9.3 s,
+       and the probe was stopped before its last line. In 52089068814 the files form passed at one run and at four.
    - **Memory policies.** Run 52079407661 took the policies without the launcher (SUnreclaim rose 330,800 kB), but
      the probe was killed during its 1,000,000 `mbind` calls, before its one line, so the run read as having taken
      nothing. The green run on PR 177 was killed in its hold, after printing. The fill now stops 300 ms before the
      kill and prints what it set (`stopped`, `at_ms`). The assertion that the uncaged run takes some is unchanged.
+     In 52089068814 it took 1,000,000 and printed at 3.4 s.
 2. **L2 under churn** (four shell loops forking `/bin/true`, `process.list` through a real cage on `fs:/proc`):
    - before the change: 6 of 200 calls failed;
    - after it: 600 of 600 answered, run twice, counting 2,645 and 2,391 vanished processes.
@@ -106,7 +149,11 @@ pull-request job is not built (§2.4).
 4. **L4.** The row's `reason` field reads `declined` or `exit`, and `exit` is systemctl's exit code. Systemd's text
    stays in the answer only.
 5. **Pinned descriptions.** Unchanged. Updating them is a pin change for the gate.
-6. **The flakes.** One sample each so far. The parked run's `cage` job is the second.
+6. **The flakes.** The fixes for the files form and the memory policies have held in two runs each. The ordered
+   form's fix and the named failures have only the parked run so far. The probe's two new guards (the unreadable
+   stop and a child's stop) run on CI only, so no mutant of them ran on the build host.
+7. **R4's host walk.** Raising its 60 s would make R4 pass more often on a slow disk. It is a setup budget, not a
+   bound the verdict judges, but the ruling was to loosen no bound, so it is left for the gate.
 
 **Stated limits, recorded:**
 - The listing reads procfs's type to decide the skip. No hermetic test reaches that wiring, because the listing uses
@@ -158,6 +205,11 @@ pull-request job is not built (§2.4).
      one line.
    - Protected, kept: the edition's unseen pattern (N1, held by test), and the labelled `belt-and-suspenders:` checks
      in `#heldInside` and the listing.
+   - The round for the named failures (test code only): nothing removed. One finding, not taken: the parse of a run's
+     report lines is in `whyNothing` and in `cage-real.test.ts`'s `lines`. Merging them would change the input of
+     every cage verdict, which only CI's runner can prove.
+4. **The round for the named failures** touched the cage fixture's test code only (its client, probe and tests), no
+   trust boundary that ships, so it had no change review. Its proof is its rows, the stub build and the parked run.
 
 ## 5. Gates
 
@@ -168,6 +220,9 @@ pull-request job is not built (§2.4).
     refusal (`cage-create-not-retried`); its test was fixed, and it is red.
   - 346 rows over the review round's changes, at `4521bb8`: 345 red. One (`cage-create-file-path`) failed by a thrown
     refusal; its test was fixed to fail by assertion, and it is red.
+  - 59 rows over the host-linux test code, for the named failures (12 new rows): 58 red by assertion. The
+    whole-body stub of `judgeFill` no longer applied over its new line; it was made again from the committed tree,
+    still judging nothing, and is red.
   - Every id was compared, not counted. The coverage gate passes.
 - Mutants: one for each guard this WO added, against the suite it lives in. All were killed:
   - the reader's skip, its procfs condition, its bound on names, its bound on skips and its skipped count;
@@ -175,7 +230,10 @@ pull-request job is not built (§2.4).
   - the retry's admission and its single row;
   - L3's file path;
   - I1's resolve;
-  - L4's exit code in the binding and in dispatch.
+  - L4's exit code in the binding and in dispatch;
+  - each cause `whyNothing` names, its clean fallback, and `judgeFill`'s named line: the 12 new rows are these mutants.
   The bound-on-skips mutant first hung the test; the test now reads a finite source, so it fails by assertion.
-- Every stub this WO added or changed (64) was applied alone in a scratch worktree, and its package typechecks.
+- Every stub this WO added or changed (77) was applied alone in a scratch worktree, and its package typechecks. A
+  planted type error is refused, so the check can fail.
+- The probe's new guards and the journal read run on CI only: the probe refuses its host-budget operations here.
 - The CI run at the parked head is in the PR's description.
