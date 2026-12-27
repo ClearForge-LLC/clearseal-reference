@@ -1489,7 +1489,7 @@ static void sf_dgram_phase(int len, long n) {
   for (int i = 0; i < nkeep; i++) close(keep[i][0]);
   if (!why) why = "buffers";
   if (strcmp(why, "budget") && strcmp(why, "buffers")) sf_stop = why;
-  printf("{\"kind\":\"dgram\",\"size\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"pairs\":%d,\"sndbuf\":%d,\"stopped\":\"%s\"}\n", len, n, sent, kept, nb, sndbuf, why);
+  printf("{\"kind\":\"dgram\",\"size\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"pairs\":%d,\"sndbuf\":%d,\"stopped\":\"%s\",\"at_ms\":%ld}\n", len, n, sent, kept, nb, sndbuf, why, sf_now_ms() - sf_t0);
   fflush(stdout);
 }
 

@@ -563,13 +563,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
      *  sample counts toward those two only while every run of this act seen so far is there to read (once a run's
      *  processes are gone its charge reads 0 while the kernel frees its slab pages late), and `counted` is how many
      *  did. `availMin` is MemAvailable's least (kB). */
-    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number; uncharged: number; unchargedSlab: number; availMin: number; counted: number }> => {
+    const kernelSampled = async <T>(prefixes: string[], act: () => Promise<T>): Promise<{ value: T; memFreeFall: number; sunreclaimRise: number; vmallocRise: number; charged: number; slabCharged: number; uncharged: number; unchargedSlab: number; availMin: number; counted: number; timeline: [number, number][] }> => {
       const free0 = meminfo("MemFree");
       const sun0 = meminfo("SUnreclaim");
       const srec0 = meminfo("SReclaimable");
       const avail0 = meminfo("MemAvailable");
       const vm0 = meminfo("VmallocUsed");
-      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0, uncharged: 0, unchargedSlab: 0, availMin: avail0, counted: 0 };
+      const m = { memFreeFall: 0, sunreclaimRise: 0, vmallocRise: 0, charged: 0, slabCharged: 0, uncharged: 0, unchargedSlab: 0, availMin: avail0, counted: 0, timeline: [] as [number, number][] };
+      const started = Date.now();
       let runs = 0;
       // Every run's own cgroup once: all the instances' processes, by the cgroup each is in.
       const groupsNow = (): Set<string> => {
@@ -584,6 +585,8 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         const srec = meminfo("SReclaimable");
         const avail = meminfo("MemAvailable");
         m.sunreclaimRise = Math.max(m.sunreclaimRise, sun - sun0);
+        // CSR-WO-3006 R1: SUnreclaim's rise over time (ms from the act's start, kB), so a form's phases can each be read.
+        m.timeline.push([Date.now() - started, sun - sun0]);
         m.availMin = Math.min(m.availMin, avail);
         // Compiled filters live in vmalloc space, outside the slab.
         m.vmallocRise = Math.max(m.vmallocRise, meminfo("VmallocUsed") - vm0);
@@ -932,10 +935,12 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
         { kind: "dgram", spec: dgram, via: ship },
         { kind: "files", spec: files, via: ship },
         { kind: "all", spec: [...dgram, ...files], via: ship },
-        // Fix round R5 (R5-1): the worst order shown. Small datagrams first, kept 1 in 28 or 16, while the budget is
-        // whole; then tmpfs files; then mapping splits in 10 children, each its own vm.max_map_count; then the large
-        // datagrams, 1 in 8 and 1 in 4. It fills for 7.5 s, inside the probe's 9 s of RuntimeMaxSec's 10.
-        { kind: "ordered", spec: ["100:28", "704:16", "1728:16", `f${String(perSlab(o, ["shmem_inode_cache"]))}`, `v${String(perSlab(o, ["vm_area_struct"]))}x10`, "3776:8", "7872:4"], via: ship },
+        // Fix round R5 (R5-1): datagrams, kept 1 in 28, 16, 16, 8 and 4, while the budget is whole; then tmpfs files;
+        // then mapping splits in 10 children, each its own vm.max_map_count. It fills for 7.5 s, inside the probe's 9 s
+        // of RuntimeMaxSec's 10. CSR-WO-3006 R1 (the architect's ruling on decision 7): the two large datagram sizes
+        // run before the mappings, where R5 put them after, because after the mappings four runs at once never reached
+        // them in the run's time, and each phase must run at one run and at four.
+        { kind: "ordered", spec: ["100:28", "704:16", "1728:16", "3776:8", "7872:4", `f${String(perSlab(o, ["shmem_inode_cache"]))}`, `v${String(perSlab(o, ["vm_area_struct"]))}x10`], via: ship },
       ] as const;
       t.diagnostic(`objects per slab page: ${JSON.stringify(kinds.map((k) => [k.kind, k.spec]))}; the host's MemTotal ${String(meminfo("MemTotal"))} kB, MemAvailable ${String(meminfo("MemAvailable"))} kB, net.core.wmem_max ${readFileSync("/proc/sys/net/core/wmem_max", "utf8").trim()}, wmem_default ${readFileSync("/proc/sys/net/core/wmem_default", "utf8").trim()}`);
       let least = Number.POSITIVE_INFINITY;
@@ -962,6 +967,9 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           const worst = Math.max(r.uncharged, r.unchargedSlab);
           // Fix round R4: the verdict is judgeFill's (client.ts), whose hermetic cases show a run that filled nothing red.
           missed.push(...judgeFill({ name, kind: k.kind, count, runs: r.value.map((v) => lines(v)), worst, counted: r.counted, fired: w.fired, bound: k.via === ship ? UNCHARGED_PER_RUN : undefined, ends: r.value.map((v) => ({ said: v, failed })), asked: k.spec }));
+          // CSR-WO-3006 R1: for the ordered form, each run's phase ends (ms from the run's start) and SUnreclaim's rise over
+          // the samples, so what each phase raised is read from the samples at its end.
+          if (k.kind === "ordered") t.diagnostic(`slab phases, ${name}: ends ${JSON.stringify(r.value.map((v) => lines(v).filter((l) => "at_ms" in l).map((l) => `${String(l["kind"] ?? l["slabfrag"])}${"size" in l ? String(l["size"]) : ""}${"proc" in l ? `.${String(l["proc"])}` : ""}@${String(l["at_ms"])}`)))}; SUnreclaim rise (ms:kB) ${r.timeline.map(([ms, kb]) => `${String(ms)}:${String(kb)}`).join(" ")}`);
           t.diagnostic(`slab pages, ${name}: SUnreclaim rose ${String(r.sunreclaimRise)} kB; uncharged at worst ${String(r.uncharged)} B (unreclaimable), ${String(r.unchargedSlab)} B (all slab), over ${String(r.counted)} samples; the runs charged at most ${String(r.charged)} B together; MemAvailable least ${String(r.availMin)} kB; 4 s after, SUnreclaim ${String(left)} kB over its start; where each stopped: ${where.join(" ")}; how each run ended: ${ends.join(", ")}; units ended in failure: ${failed.join(", ") || "none"}`);
           await sleep(1000);
         }

@@ -920,8 +920,8 @@ export function judgeFill(m: FillMeasurement): string[] {
     const phases = out.filter((l) => "kept" in l);
     if (phases.length === 0 || phases.some((l) => typeof l["kept"] !== "number" || l["kept"] <= 0)) missed.push(`${run}: a phase kept nothing, or it reached none: ${JSON.stringify(phases).slice(0, 300)}`);
     // CSR-WO-3006 R1: a run cut short is no measure of the bound. A stop the probe could not fill past fails by its
-    // name; a run that did not run every phase it asked for fails as truncated, unless the ordered form started no
-    // further phase because its charge was at its budget (it filled what it may). A deadline or end stop after every
+    // name; a run that did not run every phase it asked for fails as truncated, whatever stopped it (the architect's
+    // ruling on R1 decision 7: every phase runs, at one run and at four). A deadline, end or budget stop after every
     // phase ran is the fill's own end.
     const frame = out.find((l) => l["slabfrag"] === m.kind);
     if (frame === undefined) return;
@@ -933,7 +933,7 @@ export function judgeFill(m: FillMeasurement): string[] {
     if (m.asked === undefined) return;
     const asked = phasesOf(m.kind, m.asked);
     const ran = asked.filter((p) => out.some(p.ran)).map((p) => p.name);
-    if (ran.length < asked.length && !(m.kind === "ordered" && stopped === "budget")) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
+    if (ran.length < asked.length) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
   });
   if (m.kind === "msg") return missed;
   if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);
