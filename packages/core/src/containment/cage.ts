@@ -143,6 +143,9 @@ export interface Reach {
   fileType?: FileType;
   /** Present on a `list` reach (CSR-WO-3003 §4), whose path must be a directory, not a regular file. */
   list?: true;
+  /** Present on the reach recorded when an open or a listing on procfs was retried once, its file's device and inode
+   *  having changed between the resolve and the open, and the retry passed every check again (CSR-WO-3006 L1, CNT-19). */
+  retried?: true;
 }
 
 /** What a path that is not a regular file turned out to be. */
@@ -576,6 +579,9 @@ const KERNEL_FS_TYPES: ReadonlySet<number> = new Set([
   0x07655821, // resctrl
   0x00009fa2, // usbdevfs
 ]);
+
+/** #heldInside's verdict on a descriptor: inside a root, refused, or (procfs only) moved since its resolve (CNT-19). */
+type Held = "inside" | "outside" | "moved";
 
 /** What an open or a listing resolved before it opened (R2-1): the real path and the file there, when there is one. */
 interface BeforeOpen {
@@ -1249,6 +1255,49 @@ export class RecordingCage implements Cage {
     // CNT-11 (CSR-WO-2016 §1.1): never O_TRUNC in the open itself. The kernel would truncate during the open, before
     // any check below, so a file the checks refuse would already have lost its contents. Truncated at the end instead.
     const truncate = ((flags ?? 0) & constants.O_TRUNC) !== 0;
+    // CNT-19 (CSR-WO-3006 L1): retried once on procfs, never for an open that creates.
+    const attempt = (): Promise<{ handle: FileHandle; held: Held }> => this.#openHeld(path, mode, normalized, flags);
+    const { handle, held } = ((flags ?? 0) & constants.O_CREAT) !== 0 ? await attempt() : await this.#onceMore(attempt, "open", { kind: "fs", sink: path, mode, allowed: true, retried: true });
+    if (held !== "inside") {
+      await handle.close();
+      this.#record({ kind: "fs", sink: path, mode, allowed: false });
+    }
+    // CNT-11: every check passed, so the descriptor they examined is truncated now, and only now.
+    if (truncate) {
+      try {
+        // SYS-14, SYS-15 (R9): the open's one destructive step. The cage is live, for this call, again here, and
+        // (item 5) Node's own truncate runs synchronously in the same step, so it never starts before the end and lands
+        // after it. Refused, the handle is closed, and the use is the node's row. An effect's own truncate (a test's) is
+        // awaited.
+        this.#live({ kind: "fs", op: "open" });
+        if (this.#effects.truncate !== undefined) await this.#effects.truncate(handle);
+        else ftruncateSyncOwn(handle.fd, 0);
+      } catch (err) {
+        await handle.close();
+        throw err;
+      }
+    }
+    return { handle, flags: flags ?? constants.O_RDONLY };
+  }
+
+  /** CNT-19 (CSR-WO-3006 L1): an attempt (a resolve, an open and every check after it) whose verdict is "moved", a file
+   *  on procfs whose device and inode changed between its resolve and its open (pid reuse, or the kernel evicting and
+   *  re-creating the inode), is closed and made once more, the cage live again for the call, so every check runs on the
+   *  new descriptor. A retry that is inside is recorded as `retried`, an allowed reach; any other verdict, a second
+   *  "moved" included, is returned for the caller to refuse. */
+  async #onceMore(attempt: () => Promise<{ handle: FileHandle; held: Held }>, op: "open" | "list", retried: Reach): Promise<{ handle: FileHandle; held: Held }> {
+    const first = await attempt();
+    if (first.held !== "moved") return first;
+    await first.handle.close();
+    this.#live({ kind: "fs", op });
+    const again = await attempt();
+    if (again.held === "inside") this.#record(retried);
+    return again;
+  }
+
+  /** One resolve and open of `#openChecked`'s, with every check after it but #heldInside's verdict, which it returns: a
+   *  refusal before that verdict is recorded (and thrown) here, and the descriptor is closed first. */
+  async #openHeld(path: string, mode: string, normalized: string | undefined, flags: number | undefined): Promise<{ handle: FileHandle; held: Held }> {
     let handle: FileHandle;
     let before: BeforeOpen | undefined;
     try {
@@ -1289,26 +1338,7 @@ export class RecordingCage implements Cage {
       await handle.close();
       this.#record({ kind: "fs", sink: path, mode, allowed: false, fileType: opened });
     }
-    if (process.platform === "linux" && typeof handle.fd === "number" && !(await this.#heldInside(handle, before))) {
-      await handle.close();
-      this.#record({ kind: "fs", sink: path, mode, allowed: false });
-    }
-    // CNT-11: every check passed, so the descriptor they examined is truncated now, and only now.
-    if (truncate) {
-      try {
-        // SYS-14, SYS-15 (R9): the open's one destructive step. The cage is live, for this call, again here, and
-        // (item 5) Node's own truncate runs synchronously in the same step, so it never starts before the end and lands
-        // after it. Refused, the handle is closed, and the use is the node's row. An effect's own truncate (a test's) is
-        // awaited.
-        this.#live({ kind: "fs", op: "open" });
-        if (this.#effects.truncate !== undefined) await this.#effects.truncate(handle);
-        else ftruncateSyncOwn(handle.fd, 0);
-      } catch (err) {
-        await handle.close();
-        throw err;
-      }
-    }
-    return { handle, flags: flags ?? constants.O_RDONLY };
+    return { handle, held: process.platform === "linux" && typeof handle.fd === "number" ? await this.#heldInside(handle, before) : "inside" };
   }
 
   /**
@@ -1327,9 +1357,11 @@ export class RecordingCage implements Cage {
    * - CNT-18 (R2-2): the file system the descriptor holds (statfs) is not one of the kernel's own, unless a root
    *   holding it names /proc, /sys or /dev, as pinned and by its real path.
    * Anything that cannot be read is refused. On Windows there is no `/proc`, and none of them runs
-   * (containment/RULES.md, CNT-3).
+   * (containment/RULES.md, CNT-3). The verdict is "inside", "outside" (refused), or, on procfs only, "moved": the
+   * descriptor's device and inode differ from `before`'s, which its caller may retry once (CNT-19) and otherwise
+   * refuses.
    */
-  async #heldInside(handle: FileHandle, before: BeforeOpen | undefined): Promise<boolean> {
+  async #heldInside(handle: FileHandle, before: BeforeOpen | undefined): Promise<Held> {
     const link = `/proc/self/fd/${String(handle.fd)}`;
     let type: number;
     let held: { dev: bigint; ino: bigint };
@@ -1337,33 +1369,33 @@ export class RecordingCage implements Cage {
       held = await handle.stat({ bigint: true });
       type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
     } catch {
-      return false;
+      return "outside";
     }
     let real: string;
     if (type === PROC_SUPER_MAGIC && before !== undefined) {
-      if (held.dev !== before.dev || held.ino !== before.ino) return false;
+      if (held.dev !== before.dev || held.ino !== before.ino) return "moved";
       // belt-and-suspenders: backs up the device and inode check above. The kernel's name for the descriptor, read once,
       // is the file resolved before the open, renamed "(deleted)" or not, so no change between two reads matters.
       try {
         const name = readlinkOwn(link);
-        if (name !== before.real && name !== `${before.real} (deleted)`) return false;
+        if (name !== before.real && name !== `${before.real} (deleted)`) return "outside";
       } catch {
-        return false;
+        return "outside";
       }
       real = before.real;
     } else {
       let named: { dev: bigint; ino: bigint };
       try {
-        if (readlinkOwn(link).endsWith(" (deleted)")) return false;
+        if (readlinkOwn(link).endsWith(" (deleted)")) return "outside";
         real = realpathOwn(link);
         named = lstatOwn(real, { bigint: true });
       } catch {
-        return false;
+        return "outside";
       }
-      if (held.dev !== named.dev || held.ino !== named.ino) return false;
+      if (held.dev !== named.dev || held.ino !== named.ino) return "outside";
     }
-    if (!this.#inside(real)) return false;
-    return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real);
+    if (!this.#inside(real)) return "outside";
+    return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real) ? "inside" : "outside";
   }
 
   /** CNT-18: whether a root whose real path holds `real` names /proc, /sys or /dev both as pinned and by its real path:
@@ -1421,7 +1453,7 @@ export class RecordingCage implements Cage {
       if (mode !== undefined && process.platform !== "win32") await handle.chmod(mode);
       await handle.writeFile(bytes);
       await handle.sync();
-      if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && !(await this.#heldInside(handle, undefined)))) {
+      if (nonRegular(await handle.stat()) !== undefined || (process.platform === "linux" && (await this.#heldInside(handle, undefined)) !== "inside")) {
         this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
       }
       if (!(await names(temp, handle))) this.#record({ kind: "fs", sink: path, mode: "w", allowed: false });
@@ -1603,20 +1635,27 @@ export class RecordingCage implements Cage {
     let held: FileHandle | undefined;
     let from = dir;
     if (process.platform === "linux") {
-      const before = beforeOpen(dir);
-      try {
-        held = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-      } catch (err) {
-        const code = (err as { code?: unknown } | null)?.code;
-        // A link or a non-directory swapped in after the check: the kernel refused it, an attempted escape.
-        if (code === "ELOOP" || code === "ENOTDIR") this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false, fileType: typeAt(dir) });
-        throw err;
-      }
-      if (!(await this.#heldInside(held, before))) {
-        await held.close();
+      const openDir = async (): Promise<{ handle: FileHandle; held: Held }> => {
+        const before = beforeOpen(dir);
+        let dirHandle: FileHandle;
+        try {
+          dirHandle = await openFile(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        } catch (err) {
+          const code = (err as { code?: unknown } | null)?.code;
+          // A link or a non-directory swapped in after the check: the kernel refused it, an attempted escape.
+          if (code === "ELOOP" || code === "ENOTDIR") this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false, fileType: typeAt(dir) });
+          throw err;
+        }
+        return { handle: dirHandle, held: await this.#heldInside(dirHandle, before) };
+      };
+      // CNT-19 (CSR-WO-3006 L1): retried once on procfs, as an open is.
+      const { handle: dirHandle, held: verdict } = await this.#onceMore(openDir, "list", { kind: "fs", sink: path, mode: "r", list: true, allowed: true, retried: true });
+      held = dirHandle;
+      if (verdict !== "inside") {
+        await dirHandle.close();
         this.#record({ kind: "fs", sink: path, mode: "r", list: true, allowed: false });
       }
-      from = `/proc/self/fd/${String(held.fd)}`;
+      from = `/proc/self/fd/${String(dirHandle.fd)}`;
     }
     try {
       // belt-and-suspenders: SYS-14, SYS-15 (R9): checked again before the read, after the directory's open and its

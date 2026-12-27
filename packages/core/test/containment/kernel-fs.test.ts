@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { Socket } from "node:net";
@@ -15,9 +16,17 @@ import { join } from "node:path";
 import process from "node:process";
 import { after, describe, it } from "node:test";
 
-import { type CageEffects, ContainmentRefusal, RecordingCage } from "../../src/containment/cage.ts";
+import { type CageEffects, ContainmentRefusal, RecordingCage, recordingCageFactory } from "../../src/containment/cage.ts";
 import { parseDomain } from "../../src/containment/domain.ts";
+import type { PinnableTool } from "../../src/pinning/manifest.ts";
+import { DEFAULT_RATE_LIMIT } from "../../src/rate-limit/limiter.ts";
+import { DEFAULT_LIMITS } from "../../src/transport/config.ts";
+import { compileSchema } from "../../src/transport/schema.ts";
+import { startTransport } from "../../src/transport/server.ts";
+import { pinForTest } from "../fixtures/pin.ts";
 import { ONLY_LINUX } from "../fixtures/platform.ts";
+import { tag } from "../fixtures/tools.ts";
+import { modern, TestBearerVerifier } from "../transport/helpers.ts";
 
 const PROC = 0x9fa0;
 const SYSFS = 0x62656572;
@@ -156,5 +165,112 @@ void describe("CNT-18, R2-2 (CSR-WO-3000): a file on a kernel file system is ref
     // A root spelled under /proc that resolves outside it exempts nothing: /proc/self/root names / for this process.
     const spelled = new RecordingCage(parseDomain([`fs:/proc/self/root${root}`]), typed(() => PROC));
     await assert.rejects(() => spelled.open(join(root, "f.txt"), "r"), ContainmentRefusal);
+  });
+});
+
+/** Effects whose first `misses` opens of `asked` open `other` instead, as if the file resolved before the open had moved
+ *  (a pid reused, an inode the kernel evicted and made anew); `opens` counts the opens of `asked`. */
+function moving(asked: string, other: string, misses: number, type: () => number = () => PROC): { effects: CageEffects; opens: () => number } {
+  let opens = 0;
+  return {
+    effects: {
+      ...typed(type),
+      open: (p, f) => {
+        if (p !== asked) return openFile(p, f);
+        opens += 1;
+        return openFile(opens <= misses ? other : p, f);
+      },
+    },
+    opens: () => opens,
+  };
+}
+
+const retriedOf = (cage: RecordingCage): number => cage.reached().filter((r) => r.retried === true && r.allowed).length;
+
+void describe("CNT-19 (CSR-WO-3006 L1): a file on procfs that moved between its resolve and its open is tried once more", () => {
+  void it("red-proof: a stubbed eviction passes on the retry, marked retried, after one more open; with no retry it was refused", { skip: ONLY_LINUX }, async () => {
+    const refused: unknown[] = [];
+    const { effects, opens } = moving("/proc/self/net/dev", "/proc/self/net/udp", 1);
+    const cage = new RecordingCage(parseDomain(["fs:/proc/self/net"]), effects, undefined, (reach) => refused.push(reach));
+    const handle = await cage.open("/proc/self/net/dev", "r");
+    const text = Buffer.alloc(64);
+    await handle.read(text, 0, 64, null);
+    await handle.close();
+    assert.match(text.toString("latin1"), /^Inter-/, "the retry holds net/dev itself");
+    assert.equal(opens(), 2, "one open, and one retry");
+    assert.equal(retriedOf(cage), 1);
+    assert.deepEqual(refused, []);
+  });
+
+  void it("a persistent swap, and another process's entry, are refused after one retry, never a second", { skip: ONLY_LINUX }, async () => {
+    const swap = moving("/proc/self/net/dev", "/proc/self/net/udp", Number.POSITIVE_INFINITY);
+    const cage = new RecordingCage(parseDomain(["fs:/proc/self/net"]), swap.effects);
+    await assert.rejects(() => cage.open("/proc/self/net/dev", "r"), ContainmentRefusal);
+    assert.equal(swap.opens(), 2);
+    assert.equal(retriedOf(cage), 0);
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => undefined, 30000)"], { stdio: "ignore" });
+    try {
+      const theirs = moving("/proc/self/status", `/proc/${String(other.pid)}/status`, Number.POSITIVE_INFINITY);
+      const caged = new RecordingCage(parseDomain(["fs:/proc/self"]), theirs.effects);
+      await assert.rejects(() => caged.open("/proc/self/status", "r"), ContainmentRefusal);
+      assert.equal(theirs.opens(), 2);
+      assert.equal(retriedOf(caged), 0);
+    } finally {
+      other.kill("SIGKILL");
+    }
+  });
+
+  void it("the retry runs every check again: on procfs under a root that names no kernel file system CNT-18 refuses it; the same retry on ext4 answers", { skip: ONLY_LINUX }, async () => {
+    const root = fixture();
+    const asked = join(root, "f.txt");
+    const refusedRetry = moving(asked, join(root, "sub", "g.txt"), 1);
+    const cage = new RecordingCage(parseDomain([`fs:${root}`]), refusedRetry.effects);
+    await assert.rejects(() => cage.open(asked, "r"), ContainmentRefusal);
+    assert.equal(refusedRetry.opens(), 2, "retried, and the retry refused");
+    let statfs = 0;
+    const answered = moving(asked, join(root, "sub", "g.txt"), 1, () => (++statfs === 1 ? PROC : EXT4));
+    const control = new RecordingCage(parseDomain([`fs:${root}`]), answered.effects);
+    await (await control.open(asked, "r")).close();
+    assert.equal(retriedOf(control), 1);
+  });
+
+  void it("an open that creates is never retried: the moved descriptor is refused at once", { skip: ONLY_LINUX }, async () => {
+    const root = fixture();
+    // A file that exists, so there is a resolve before the open to differ from.
+    const asked = join(root, "f.txt");
+    const { effects, opens } = moving(asked, join(root, "sub", "g.txt"), Number.POSITIVE_INFINITY);
+    const cage = new RecordingCage(parseDomain([`fs:${root}`]), effects);
+    await assert.rejects(() => cage.open(asked, "w"), ContainmentRefusal);
+    assert.equal(opens(), 1);
+  });
+
+  void it("a retried open is counted in the call's cage-retried row, and the call answers", { skip: ONLY_LINUX }, async () => {
+    const audits: string[] = [];
+    const { effects } = moving("/proc/self/net/dev", "/proc/self/net/udp", 1);
+    const tool = { name: "net_dev", description: "Reads net/dev.", inputSchema: { type: "object", additionalProperties: true }, capability: tag("net_dev", { containment_domain: ["fs:/proc/self/net"] }), handler: async (_a: unknown, ctx: { cage: RecordingCage }) => {
+      await (await ctx.cage.open("/proc/self/net/dev", "r")).close();
+      return { content: [{ type: "text" as const, text: "read" }] };
+    } } as unknown as PinnableTool;
+    const t = await startTransport({
+      registry: pinForTest([tool], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p, effects) }),
+      serverInfo: { name: "x", version: "0" },
+      verifier: new TestBearerVerifier(),
+      requestStateKey: randomBytes(32),
+      config: { limits: DEFAULT_LIMITS },
+      rateLimit: DEFAULT_RATE_LIMIT,
+      audit: (e, f) => audits.push(`${e} ${JSON.stringify(f)}`),
+    });
+    let status: number;
+    try {
+      status = (await modern(t, "tools/call", { name: "net_dev", arguments: {} })).status;
+    } finally {
+      await t.close();
+    }
+    assert.equal(status, 200);
+    const rows = audits.filter((a) => /^(cage-retried|tool-call|containment-refused) /.test(a)).map((a) => {
+      const f = JSON.parse(a.slice(a.indexOf(" ") + 1)) as Record<string, string | number | undefined>;
+      return `${a.slice(0, a.indexOf(" "))} ${String(f["tool"])} ${String(f["kind"] ?? f["outcome"])}${f["count"] === undefined ? "" : ` ${String(f["count"])}`}`;
+    });
+    assert.deepEqual(rows, ["cage-retried net_dev fs 1", "tool-call net_dev ok"]);
   });
 });

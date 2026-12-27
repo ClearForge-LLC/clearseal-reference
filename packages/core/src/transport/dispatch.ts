@@ -830,6 +830,12 @@ async function runHandlerOnce(target: Target, args: Record<string, unknown>, cal
     const { kind, op, wrote, asked } = short[i] as ShortWrite;
     ctx.audit("cage-short-write", { ...target.subject, kind, op, wrote, asked });
   }
+  // CNT-19 (CSR-WO-3006 L1): the opens and listings on procfs the cage retried once and allowed on the retry, counted
+  // in the call's own row. By index (SYS-13).
+  const reachedNow = reached();
+  let retried = 0;
+  for (let i = 0; i < reachedNow.length; i++) if ((reachedNow[i] as Reach).retried === true) retried += 1;
+  if (retried > 0) ctx.audit("cage-retried", { ...target.subject, kind: "fs", count: retried });
   const refusal = containment();
   if (refusal !== undefined) {
     outcome.value = "containment-refused";

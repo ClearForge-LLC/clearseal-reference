@@ -88,6 +88,7 @@ Kinds of field:
 | `request-state-unsealable` | `transport/dispatch.ts` | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest) |
 | `tool-call` | `transport/dispatch.ts` | caller | tool (tool), outcome (code), args (argdigest) |
 | `cage-short-write` | `transport/dispatch.ts` (CSR-WO-3004a round 3, F117; containment/RULES.md SYS-14) | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), kind (code), op (code), wrote (int), asked (int) |
+| `cage-retried` | `transport/dispatch.ts` (CSR-WO-3006 L1; containment/RULES.md CNT-19) | caller | tool (tool), method (method), resource (config), template (tool), prompt (tool), uri (argdigest), kind (code), count (int) |
 | `resource-read`, `prompt-get` | `transport/dispatch.ts` (CSR-WO-2009 §1.11, transport/RESOURCES.md TR-9) | caller | method (method), resource (config), template (tool), prompt (tool), uri (argdigest), outcome (code), args (argdigest) |
 | `template-variable-refused` | `transport/dispatch.ts` (TR-3…TR-6) | caller | template (tool), variable (varname: `[A-Za-z0-9_]{1,64}`), check (code) |
 | `template-uri-refused` | `transport/dispatch.ts` (R2: a `.` or `..` path segment, refused before matching) | caller | check (code) |
