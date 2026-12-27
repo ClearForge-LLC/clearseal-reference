@@ -86,6 +86,11 @@ request discipline, the steering documents, and the tests are judged at least as
 Sloppy history with good code is a worse artifact than modest code with a legible trail. That second
 audience is why nothing here is committed directly to `main`, and why a claim never outruns a test.
 
+Among implementers, first: the project's own fleet of servers, rebuilt on this baseline, and later the servers built
+for others, which start from it rather than from nothing. The process reviewers judge is the architect-and-builder
+method: a work order per branch, a builder that builds and an architect that reviews, external red teams on everything
+security-critical, and the gate's word on every merge.
+
 ## 4. Invariants
 
 Numbered; **work orders cite these as `N1`…`N8` and nothing else.** Each is falsifiable — an
@@ -176,6 +181,7 @@ Each is plausible rather than catastrophic, which is what makes it worth writing
 |---|---|---|
 | 2026-09-24 | Created. Eight invariants ratified at genesis; N1 marked as the project; N7 recorded as a ruling with its reason. | First northstar for this repository. Written from the planning session of the same day, in which the monorepo shape (one core, three editions), the no-exec ruling, and the merge-gate arrangement were settled. |
 | 2026-09-24 | N1's scope stated: a control is a policy and its decision point; OS enforcement primitives behind core interfaces in editions, and second-language test oracles, are not second controls. Re-ratified by the gate at merge. | Without the boundary, the first Linux cage commit and the first Python vector generator would each read as an N1 violation and be relitigated in a work order — the exact place an invariant should never be decided. Raised in the maturity review before any build began. |
+| 2026-12-27 | §3.1 names who implements first (the project's own fleet, then servers built for others) and the method reviewers judge (the architect-and-builder method). Ratified by the gate at merge. | The gate's statement of the project's purpose, 2026-12-27: a guideline that shows the engineering and its method, and the baseline the fleet's servers, and later others', are rebuilt on. |
 
 ## 8. Provenance
 
