@@ -798,11 +798,13 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       // Thirty AF_UNIX listeners, each filled to its backlog by clients that then close.
       { route: "connections queued on listeners, clients closed", key: "queued", req: { op: "unixq", n: 30, procs: 1, holdMs: 3000 }, denied: true },
     ] as const;
-    /** Eight processes of 50,000 opens of one file each, mapped, given an owner, closed; OWNER_RUNS runs at once. Fix
+    /** Eight processes of 40,000 opens of one file each, mapped, given an owner, closed; OWNER_RUNS runs at once. Fix
      *  round R5 (the architect's ruling): judged by the owner records' own slab cache, not the runs' whole uncharged
-     *  figure, which moved about 30 MB between CI runs (OWNER_VARIANCE). One run's 400,000 records are about 26 MB, and
-     *  its 256 MiB charge bounds its opens (each a file and a mapping, charged), so four run at once. */
-    const OWNERS = { op: "owners", n: 50_000, procs: 8, holdMs: 3000 } as const;
+     *  figure, which moved about 30 MB between CI runs (OWNER_VARIANCE). One run's records are about 20 MB, and its
+     *  256 MiB charge bounds its opens (each a file and a mapping, charged), so four run at once: 1,280,000 records,
+     *  some 82 MB at 64 B. Every process holds until 7.5 s after its probe started and stops opening 1.5 s before (four
+     *  runs of 400,000 at once did not finish inside RuntimeMaxSec: CI made 1,345,920 records in about 8 s). */
+    const OWNERS = { op: "owners", n: 40_000, procs: 8, holdMs: 7500 } as const;
     const OWNER_RUNS = 4;
     const OWNER_VARIANCE = 30 * 2 ** 20;
     /** The host's slab caches by name (its /proc/slabinfo, which only root reads): active objects and object size. */
@@ -814,14 +816,14 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       }
       return out;
     };
-    /** Runs act while reading slabinfo every 500 ms: the most each cache's active objects rose over its start. */
+    /** Runs act while reading slabinfo every 250 ms: the most each cache's active objects rose over its start. */
     const slabRise = async <T>(act: () => Promise<T>): Promise<{ value: T; rise: Map<string, { objs: number; size: number }> }> => {
       const start = slabinfo();
       const rise = new Map<string, { objs: number; size: number }>();
       const take = (): void => {
         for (const [name, v] of slabinfo()) rise.set(name, { objs: Math.max(rise.get(name)?.objs ?? 0, v.active - (start.get(name)?.active ?? v.active)), size: v.size });
       };
-      const timer = setInterval(take, 500);
+      const timer = setInterval(take, 250);
       try { const value = await act(); take(); return { value, rise }; } finally { clearInterval(timer); }
     };
 
@@ -859,7 +861,7 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
       const [cache, objs] = [...open.k.value.rise].map(([name, v]) => [name, v.objs - (shut.k.value.rise.get(name)?.objs ?? 0)] as const).reduce((a, b) => (b[1] > a[1] ? b : a), ["none", 0] as const);
       const size = open.k.value.rise.get(cache)?.size ?? 0;
       const shutObjs = shut.k.value.rise.get(cache)?.objs ?? 0;
-      t.diagnostic(`owners of mapped, closed opens, ${String(OWNER_RUNS)} runs at once (${JSON.stringify(OWNERS)}): without the launcher ${String(made)} owners made; their cache ${cache} (${String(size)} B objects) rose ${String(open.k.value.rise.get(cache)?.objs ?? 0)} objects without the launcher and ${String(shutObjs)} shipped: ${String(objs * size)} B more; the runs' whole uncharged figure ${String(uncharged(open.k))} B and ${String(uncharged(shut.k))} B; samples ${String(open.k.counted)} and ${String(shut.k.counted)}`);
+      t.diagnostic(`owners of mapped, closed opens, ${String(OWNER_RUNS)} runs at once (${JSON.stringify(OWNERS)}): without the launcher ${String(made)} owners made; their cache ${cache} (${String(size)} B objects) rose ${String(open.k.value.rise.get(cache)?.objs ?? 0)} objects without the launcher and ${String(shutObjs)} shipped: ${String(objs * size)} B more; the runs' whole uncharged figure ${String(uncharged(open.k))} B and ${String(uncharged(shut.k))} B; samples ${String(open.k.counted)} and ${String(shut.k.counted)}; the processes' loops (ms) ${JSON.stringify(open.got.map((l) => l["loop_ms"]))} and ${JSON.stringify(shut.got.map((l) => l["loop_ms"]))}, stopped at their deadline ${String(open.got.filter((l) => l["stopped"] === "deadline").length)} and ${String(shut.got.filter((l) => l["stopped"] === "deadline").length)}`);
       for (const [how, r] of [["without the launcher", open], ["through the shipped unit", shut]] as const) if (r.k.counted < 10) missed.push(`owners, ${how}: ${String(r.k.counted)} samples counted while the runs were there`);
       if (open.got.length !== OWNER_RUNS * OWNERS.procs || made < 0.9 * OWNER_RUNS * OWNERS.procs * OWNERS.n) missed.push(`owners: without the launcher the runs made ${String(made)} owners in ${String(open.got.length)} processes: too few to measure`);
       if (shut.got.length !== OWNER_RUNS * OWNERS.procs || shut.got.some((l) => l["owners"] !== 0 || l["refused"] !== "EPERM")) missed.push(`owners: through the shipped unit F_SETOWN was not refused with EPERM: ${JSON.stringify(shut.got).slice(0, 300)}`);

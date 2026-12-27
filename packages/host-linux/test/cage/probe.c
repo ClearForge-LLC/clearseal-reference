@@ -74,7 +74,9 @@
 //   unixq <listeners> <procs> <ms>  in each of procs processes, AF_UNIX listeners, each with its backlog of connections
 //                             whose clients have closed, then hold
 //   owners <n> <procs> <ms>   in each of procs processes, n opens of one file of /tmp, each mapped, given an owner
-//                             (F_SETOWN) and closed, then hold: owner records the run is not charged for
+//                             (F_SETOWN) and closed, then hold until ms after the probe started: owner records the run
+//                             is not charged for (fix round R5: one end for every process, and the opens stop 1.5 s
+//                             before it, so each prints its line and every record is there at once)
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -1256,10 +1258,19 @@ static void unixq_body(int k, long listeners, long unused, long ms) {
   sleep_ms(ms);
 }
 
+static long sf_now_ms(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
 // n opens of one file of /tmp, each mapped, given an owner, and closed: the mapping keeps the open file, and its
-// owner record, after the descriptor is gone. The mapping goes on when the owner is refused.
-static void owners_body(int k, long n, long unused, long ms) {
+// owner record, after the descriptor is gone. The mapping goes on when the owner is refused. end is the monotonic
+// time, in ms, at which every process of the probe lets go.
+static void owners_body(int k, long n, long end, long unused) {
   (void)unused;
+  long t0 = sf_now_ms();
+  int late = 0;
   char path[64], self[64];
   snprintf(path, sizeof path, "/tmp/clearseal-owners-%d-%d", (int)getpid(), k);
   int f = open(path, O_CREAT | O_RDWR | O_EXCL, 0600);
@@ -1268,6 +1279,7 @@ static void owners_body(int k, long n, long unused, long ms) {
   snprintf(self, sizeof self, "/proc/self/fd/%d", f);
   long owned = 0, mapped = 0;
   for (long i = 0; i < n && !first; i++) {
+    if (sf_now_ms() >= end - 1500) { late = 1; break; }
     int fd = open(self, O_RDONLY);
     if (fd < 0) { first = errno; break; }
     if (mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0) == MAP_FAILED) first = errno;
@@ -1277,9 +1289,11 @@ static void owners_body(int k, long n, long unused, long ms) {
     close(fd);
   }
   if (f >= 0) close(f);
-  printf("{\"proc\":%d,\"owners\":%ld,\"maps\":%ld,\"refused\":\"%s\",\"error\":\"%s\"}\n", k, owned, mapped, refused ? err(refused) : "none", first ? err(first) : "none");
+  long loop = sf_now_ms() - t0;
+  printf("{\"proc\":%d,\"owners\":%ld,\"maps\":%ld,\"refused\":\"%s\",\"error\":\"%s\",\"stopped\":\"%s\",\"loop_ms\":%ld}\n", k, owned, mapped, refused ? err(refused) : "none", first ? err(first) : "none", late ? "deadline" : "none", loop);
   fflush(stdout);
-  sleep_ms(ms);
+  long left = end - sf_now_ms();
+  if (left > 0) sleep_ms(left);
 }
 
 static int mq(const char *name, int create) {
@@ -1301,7 +1315,7 @@ static int mq(const char *name, int create) {
 // phase fills to the run's own charge budget (its cgroup's memory.max less 32 MiB, by memory.current in its own cgroup
 // namespace), keeps every Nth, frees the rest, then goes to the next size, until the deadline. The run cannot read the
 // host's memory (ProcSubset=pid): the test's watchdog keeps the host's floor.
-static long sf_deadline, sf_budget, sf_files_made;
+static long sf_t0, sf_deadline, sf_budget, sf_files_made;
 static char sf_cg[512] = "/sys/fs/cgroup";
 static char sf_tmp[256] = "/tmp";
 // A number in a file of this process's cgroup directory, or -1.
@@ -1315,11 +1329,6 @@ static long sf_cg_num(const char *file) {
   if (r <= 0) return -1;
   b[r] = 0;
   return strtol(b, NULL, 10);
-}
-static long sf_now_ms(void) {
-  struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
-  return t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 // This process's cgroup directory: the cgroup namespace's root in the cage; its path below the host's tree elsewhere.
 static void sf_find_cgroup(void) {
@@ -1352,7 +1361,8 @@ static void sf_begin(long run_ms) {
   sf_find_cgroup();
   long max = sf_cg_num("memory.max");
   sf_budget = (max > 0 ? max : 256L << 20) - (32L << 20);
-  sf_deadline = sf_now_ms() + run_ms;
+  sf_t0 = sf_now_ms();
+  sf_deadline = sf_t0 + run_ms;
   sf_stop = NULL;
 }
 
@@ -1485,28 +1495,35 @@ static void sf_vmas(long n_vmas, int proc) {
     munmap(r + 2 * i * 4096, 4096);
   }
   if (why && strcmp(why, "budget")) sf_stop = why;
-  if (proc < 0) printf("{\"kind\":\"vmas\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", n_vmas, split, keptv, why ? why : "none");
-  else printf("{\"kind\":\"vmas\",\"proc\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\"}\n", proc, n_vmas, split, keptv, why ? why : "none");
+  if (proc < 0) printf("{\"kind\":\"vmas\",\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\",\"at_ms\":%ld}\n", n_vmas, split, keptv, why ? why : "none", sf_now_ms() - sf_t0);
+  else printf("{\"kind\":\"vmas\",\"proc\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\",\"at_ms\":%ld}\n", proc, n_vmas, split, keptv, why ? why : "none", sf_now_ms() - sf_t0);
   fflush(stdout);
 }
 static void sf_file_phase(long n_files, long n_vmas) {
   sf_files(n_files);
   if (!sf_stop) sf_vmas(n_vmas, -1);
 }
-// Fix round R5: mapping splits spread over k forked children, each with its own vm.max_map_count. They fork before any
-// splits, each splits and keeps every Nth, prints its line and holds its mappings to the run's deadline and hold_ms
-// after; the run goes on once each has split (or at the deadline). Their exits are waited for at the run's end.
+// Fix round R5: mapping splits spread over k forked children, each with its own vm.max_map_count. They fork when the
+// run starts, while the probe is small (forked at their phase, they copied every mapping and descriptor the earlier
+// phases made, on the run's one CPU, and a run of four at once overran its time with no frame), and wait for their
+// phase: each then splits and keeps every Nth, prints its line and holds its mappings to the run's deadline and hold_ms
+// after; the run goes on once each has split (or at the deadline). A child whose phase never comes, or whose probe is
+// gone, reads the end of its pipe and exits. Their exits are waited for at the run's end.
 static pid_t sf_kids[16];
-static int sf_nkids;
-static void sf_vmas_kids(long n_vmas, int k, long hold_ms) {
-  int done[2];
-  if (k < 1 || sf_nkids + k > 16 || pipe(done) != 0) return;
+static int sf_nkids, sf_go = -1, sf_done = -1;
+static void sf_kids_fork(long n_vmas, int k, long hold_ms) {
+  int go[2], done[2];
+  if (k < 1 || k > 16 || pipe(go) != 0) return;
+  if (pipe(done) != 0) { close(go[0]); close(go[1]); return; }
   fflush(stdout);
   for (int i = 0; i < k; i++) {
     pid_t c = fork();
     if (c == 0) {
+      close(go[1]);
       close(done[0]);
       signal(SIGPIPE, SIG_IGN);
+      char b;
+      if (read(go[0], &b, 1) != 1) _exit(0);
       sf_vmas(n_vmas, i);
       if (write(done[1], "x", 1) != 1) {}
       long left = sf_deadline + hold_ms - sf_now_ms();
@@ -1516,15 +1533,23 @@ static void sf_vmas_kids(long n_vmas, int k, long hold_ms) {
     if (c < 0) break;
     sf_kids[sf_nkids++] = c;
   }
+  close(go[0]);
   close(done[1]);
+  sf_go = go[1];
+  sf_done = done[0];
+}
+static void sf_kids_go(void) {
+  if (sf_go < 0) return;
+  for (int i = 0; i < sf_nkids; i++) if (write(sf_go, "g", 1) != 1) break;
+  close(sf_go);
+  sf_go = -1;
   char b;
   for (int got = 0; got < sf_nkids;) {
-    struct pollfd pf = {.fd = done[0], .events = POLLIN};
+    struct pollfd pf = {.fd = sf_done, .events = POLLIN};
     long left = sf_deadline - sf_now_ms();
-    if (left <= 0 || poll(&pf, 1, (int)left) <= 0 || read(done[0], &b, 1) != 1) break;
+    if (left <= 0 || poll(&pf, 1, (int)left) <= 0 || read(sf_done, &b, 1) != 1) break;
     got++;
   }
-  close(done[0]);
 }
 
 // slabfrag <kind> <run_ms> <hold_ms> <size:N> ... [N N]: kind msg (sizes are payloads), dgram (sizes are datagram
@@ -1542,15 +1567,15 @@ static int slabfrag(int argc, char **argv) {
   int dgram = !strcmp(kind, "dgram") || !strcmp(kind, "all") || ordered, files = !strcmp(kind, "files") || !strcmp(kind, "all") || ordered;
   long plain[2] = {0, 0};
   int np = 0;
+  for (int i = 5; ordered && i < argc; i++) {
+    char *x = NULL;
+    long n = argv[i][0] == 'v' ? strtol(argv[i] + 1, &x, 10) : 0;
+    if (x && *x == 'x' && sf_go < 0) sf_kids_fork(n, atoi(x + 1), hold);
+  }
   for (int i = 5; i < argc && !sf_stop; i++) {
     if (ordered && sf_check() != NULL) break;
     if (ordered && argv[i][0] == 'f') { sf_files(strtol(argv[i] + 1, NULL, 10)); continue; }
-    if (ordered && argv[i][0] == 'v') {
-      char *x = NULL;
-      long n = strtol(argv[i] + 1, &x, 10);
-      if (x && *x == 'x') sf_vmas_kids(n, atoi(x + 1), hold);
-      continue;
-    }
+    if (ordered && argv[i][0] == 'v') { sf_kids_go(); continue; }
     int size = atoi(argv[i]);
     const char *c = strchr(argv[i], ':');
     if (!c) { if (np < 2) plain[np++] = size; continue; }
@@ -1559,7 +1584,8 @@ static int slabfrag(int argc, char **argv) {
     else if (dgram && size > 0 && size <= 65536) sf_dgram_phase(size, n);
   }
   if (files && !ordered && !sf_stop) sf_file_phase(plain[0], plain[1]);
-  printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld}\n", kind, sf_stop ? sf_stop : "none", sf_cg_num("memory.current"));
+  if (sf_go >= 0) { close(sf_go); sf_go = -1; }
+  printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld,\"at_ms\":%ld}\n", kind, sf_stop ? sf_stop : "none", sf_cg_num("memory.current"), sf_now_ms() - sf_t0);
   fflush(stdout);
   sleep_ms(hold);
   for (int i = 0; i < sf_nkids; i++) waitpid(sf_kids[i], NULL, 0);
@@ -1847,7 +1873,7 @@ int main(int argc, char **argv, char **envp) {
   if (!strcmp(op, "pin") && argc == 5) return in_procs(atoi(argv[3]), pin_body, strtol(argv[2], NULL, 10), atoi(argv[3]), strtol(argv[4], NULL, 10));
   if (!strcmp(op, "splits") && argc == 5) return in_procs(atoi(argv[3]), splits_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
   if (!strcmp(op, "unixq") && argc == 5) return in_procs(atoi(argv[3]), unixq_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
-  if (!strcmp(op, "owners") && argc == 5) return in_procs(atoi(argv[3]), owners_body, strtol(argv[2], NULL, 10), 0, strtol(argv[4], NULL, 10));
+  if (!strcmp(op, "owners") && argc == 5) return in_procs(atoi(argv[3]), owners_body, strtol(argv[2], NULL, 10), sf_now_ms() + strtol(argv[4], NULL, 10), 0);
   if (!strcmp(op, "ioctl") && argc >= 3) return ioctls(argc, argv);
   if (!strcmp(op, "binfmt") && argc == 3) return binfmt(argv[2]);
   if (!strcmp(op, "nnp") && argc >= 3) {

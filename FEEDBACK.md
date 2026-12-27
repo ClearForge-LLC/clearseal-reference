@@ -665,13 +665,27 @@ and says so. The closure for both stays the separate kernel the operator ruled (
   check compared the runs' whole uncharged figure, which moved about 30 MB between CI runs (51 MB without the launcher
   against 65 MB shipped there; 55 against 36 and 66 against 46 in the two runs before), wider than its gap. It now
   compares the records' own slab cache, read from `/proc/slabinfo` as root while four runs at once each way make
-  1,600,000 owners: the cache whose rise without the launcher most exceeds its shipped rise must rise by at least
+  1,280,000 owners: the cache whose rise without the launcher most exceeds its shipped rise must rise by at least
   0.9 of an object an owner, its shipped rise must stay under 5% of that, and the records must hold at least twice the
-  30 MB. The other R2 checks are unchanged; the figures are the next CI run's.
+  30 MB. The other R2 checks are unchanged. In run 52025370328 the measure found its cache: `kmalloc-rnd-14-64` rose
+  1,345,920 objects without the launcher and none shipped (86 MB), but four runs of 400,000 did not finish inside
+  `RuntimeMaxSec` (9 lines of 32 without the launcher; three shipped units reached the limit). Each process now holds
+  until one end, 7.5 s after its probe started, and stops opening 1.5 s before it, so every process prints its line and
+  every record is there at once; 40,000 opens a process; each line carries its loop's time.
 - **The architect's rerun of that job found a second cause, mine, fixed in a second held commit:** R5 gave the slab
   fill 9.5 s in the program for the ordered form, so a slow run of the `all` form four at once reached
-  `RuntimeMaxSec=10` before the program wrote anything (no frame, no lines). The probe has 9 s again for every op,
-  so the program writes the frame inside the unit's limit, and the ordered form fills for 7.5 s and holds 0.3 s.
+  `RuntimeMaxSec=10` before the program wrote anything (no frame, no lines). The ordered form fills for 7.5 s and
+  holds 0.3 s. In run 52025370328 two more causes showed, fixed in a third commit:
+  - **The probe's time counted from its spawn, not the run's start:** three shipped owner runs, four at once and slow
+    to start, reached the limit. The probe now has until 9.2 s after the run's own start (`/proc/self/stat`).
+  - **The ordered form forked its 16 children at their phase:** each copied every mapping and descriptor the earlier
+    phases made, on the run's one CPU, and three runs of four at once printed every phase but not their frame (the
+    probe was stopped at its time). The children now fork at the run's start and wait for their phase; the frame and
+    the split lines carry their time since the start.
+  - **R4's inode pin read 2,166 B an inode against `INODE_PIN` (2,048 B) on that runner, Decision-needed:** its disk
+    was slow (the host's `/usr` walk took 40 s, 4 to 24 s before; the idle run walked 10,435 entries of 220,474), so the
+    pinning run mapped 147,279 and held 319 MB. That is the slow walk R5's paced shape measures (4,261 B an inode), far
+    inside CAGE-24's term. Whether R4's own bound should allow for a slow walk is the architect's call; it is unchanged.
 - **Reduction pass (diff):** −12 net · 1 duplicate removed (the two inode-pin shapes share one measure, and its
   parse) · 1 dead path removed (the host's `max_dgram_qlen` read) · 0 protected kept · 0 findings.
 

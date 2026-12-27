@@ -218,6 +218,18 @@ const errCode = (e: unknown): string => {
   return String(o?.code ?? o?.message ?? e).slice(0, 60);
 };
 
+/** Milliseconds since this process was made (its start in /proc/self/stat, in the kernel's 100 ticks a second, against
+ *  /proc/uptime): the run's age, the launcher's time before Node included. Node's own uptime if either is unreadable. */
+function runAge(): number {
+  try {
+    const st = readFileSync("/proc/self/stat", "utf8");
+    const started = Number(st.slice(st.lastIndexOf(")") + 2).split(" ")[19]) / 100;
+    const age = (Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) - started) * 1000;
+    if (Number.isFinite(age) && age >= 0) return age;
+  } catch { /* unreadable: Node's own below */ }
+  return process.uptime() * 1000;
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "timeout" })), ms);
@@ -496,9 +508,10 @@ async function main(): Promise<void> {
       : req.op === "sockbuf" ? ["sockbuf", String(req.pairs), String(req.procs), String(req.holdMs)]
       : req.op === "stack" ? ["stack", String(req.n), String(req.procs), String(req.holdMs)]
       : ["filters", String(req.n), String(req.procs), String(req.holdMs), ...(req.absLen === undefined ? [] : [String(req.absLen)])];
-    // RuntimeMaxSec=10: the probe has 9 s, so the program writes its frame inside the unit's limit even when the probe
-    // runs long (fix round R5: 9.5 s for the slab fill let a slow run of four at once reach the limit with no frame).
-    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: 9000, maxBuffer: 1 << 20 });
+    // RuntimeMaxSec=10 counts from the run's start: the probe has until 9.2 s after it, so the program writes its frame
+    // inside the unit's limit even when the probe runs long. Fix round R5: a fixed 9 s from the spawn let four runs at
+    // once, slow to start, reach the limit with no frame.
+    const x = spawnSync(PROBE, args, { encoding: "utf8", timeout: Math.max(1000, 9200 - runAge()), maxBuffer: 1 << 20 });
     const report = { lines: x.stdout.trim().split("\n").slice(-80), status: x.status, signal: x.signal };
     process.stdout.write(`${JSON.stringify({ done: true, readBack: readBack(req.hostNs), report })}\n`, () => process.exit(0));
     return;
