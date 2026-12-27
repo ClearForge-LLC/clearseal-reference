@@ -148,6 +148,7 @@ export const DECLARED_SKIPS = Object.freeze({
     group(
       onWindows,
       "the step passes each of the project's apps and the label on any author, and fails a look-alike, a user with an app's login, and an author it does not know",
+      "red-proof: an outsider's labelled pull request fails on new commits and on every event but the label's own adding, which the message says to repeat; an app's new commits pass",
     ),
   ),
   "packages/core/test/node/own-unit.test.ts": groups(
