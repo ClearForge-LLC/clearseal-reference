@@ -1,14 +1,49 @@
 # clearseal-reference
 
-The executable form of the [ClearSeal](https://github.com/ClearForge-LLC/ClearSeal-public)
-standard for LLM-access nodes: one core that implements every control the standard requires, proven
-by a test that shows each control refusing, and three editions built on it — a **teaching** edition
-to read, and quickly deployable **Linux host** and **Windows host** editions to run.
+**A tool server for AI assistants that says no by default, and proves it.** It is an MCP server (the protocol an AI
+assistant uses to call tools) in which every safety rule lives in one place and has a test that shows it refusing: a
+tool whose description changed after review is not served, a call that reaches outside what its tool declared is
+blocked, a state-changing call waits for a person's approval, and a token minted for a different server gets `401`.
 
-**Status:** P0, P1 and P2 (the rest of the core, and the teaching edition) are built; `v0.3.0-rc.1` is P2's
-pre-release. P3, the Linux host edition, is in progress.
-A control counts as built only when its row in [`docs/architecture.md`](docs/architecture.md) §8 reads
-*built*. Release integrity is enforced at start, with a stated limit (§6, §8, and [`SECURITY.md`](SECURITY.md)).
+Most tool servers take their tools, descriptions and tokens on trust. The
+[ClearSeal](https://github.com/ClearForge-LLC/ClearSeal-public) standard writes down the controls that stop that
+going wrong; this repository is that standard as running code, so conformance is something you check by running the
+tests, not something you claim.
+
+## See a control refuse
+
+With Node 24.21.0:
+
+```sh
+git clone https://github.com/ClearForge-LLC/clearseal-reference
+cd clearseal-reference
+npm ci --ignore-scripts
+npm run tour
+```
+
+The tour starts real teaching nodes on loopback, with throwaway keys and files, and walks through thirteen controls
+refusing: an edited description, an undeclared sink, unsigned messages, a state-changing call without approval, a
+token for another server, and eight more. Each step prints what was tried, what refused it, the core's own words and
+the clause it serves, and it removes everything it made when it ends. It is development code, not a product
+([`packages/teaching/README.md`](packages/teaching/README.md)).
+
+## What is built today
+
+- **The core and the teaching edition** (phases P0 to P2): one core that implements every control the standard
+  requires, and a small edition meant to be read whole. `v0.3.0-rc.1` is P2's pre-release.
+- **The Linux host edition** (P3, in progress): its tools, built and tested, and a per-process cage proven as a
+  test fixture on CI. Its installer is not built yet, so it is not yet something you deploy.
+- **A Windows host edition** is planned (P4), not built.
+
+A control counts as built only when its row in [`docs/architecture.md`](docs/architecture.md) §8 reads *built*.
+
+## Stated limits
+
+What is not enforced, or enforced only in part, is written down rather than left out:
+- [`SECURITY.md`](SECURITY.md), *Known unenforced controls*: installed edition code is trusted code, among others;
+- [`packages/host-linux/README.md`](packages/host-linux/README.md), *Stated limits* and the per-process cage's own;
+- release integrity is enforced at start, with a stated limit ([`docs/architecture.md`](docs/architecture.md) §6
+  and §8).
 
 ## Where to go
 
@@ -19,6 +54,18 @@ A control counts as built only when its row in [`docs/architecture.md`](docs/arc
 | What order it gets built in, and what "finished" means for each phase | [`docs/roadmap.md`](docs/roadmap.md) |
 | A real token flow, run locally: PKCE and a resource indicator against a teaching node (**development only, not a product**) | [`dev/as-harness/WALKTHROUGH.md`](dev/as-harness/WALKTHROUGH.md) |
 | The standard being implemented | [`ClearSeal-public`](https://github.com/ClearForge-LLC/ClearSeal-public) (CC BY 4.0) |
+
+## What this is not
+
+Not a fleet node, not an authorization server, not a general MCP framework, and not a place where
+arbitrary execution ships — each of those is a non-goal with its reason in the northstar. Nothing in
+this repository identifies a deployment, and a gate enforces that on every push.
+
+## Build model
+
+A co-architect writes work orders into `docs/work-orders/` and reviews what a separate builder
+session parks as a pull request. Every merge is gated by a human. The commit history is part of the
+artifact: read it as you would the code.
 
 ## Release and verify
 
@@ -233,18 +280,6 @@ check runs at start only. A backup signer is one more enrolled public key, with 
 A key's window ending within 14 days writes a `release-key-expiring` audit row, and the health route's
 `keyWindowEndsSoon` says so (RI-26). Re-sign before the window ends. After the end, the next start is refused
 `out-of-window`.
-
-## What this is not
-
-Not a fleet node, not an authorization server, not a general MCP framework, and not a place where
-arbitrary execution ships — each of those is a non-goal with its reason in the northstar. Nothing in
-this repository identifies a deployment, and a gate enforces that on every push.
-
-## Build model
-
-A co-architect writes work orders into `docs/work-orders/` and reviews what a separate builder
-session parks as a pull request. Every merge is gated by a human. The commit history is part of the
-artifact: read it as you would the code.
 
 License: Apache-2.0 for the code in this repository. The standard is licensed separately.
 
