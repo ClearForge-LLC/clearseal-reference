@@ -440,7 +440,10 @@ outside review (the gate, 2026-12-20).
   and a uid of its own, which `-3002`'s fixture does not give. **The gate, 2026-12-26:** a truly hostile long-lived
   program runs in its own small virtual machine, since a shared kernel cannot bound the kernel memory it holds
   uncharged. Also for `-3005`: bind only the files Node needs rather than all of `/usr`, which shrinks CAGE-24's
-  inode and dentry terms, and whether `INODE_PIN` allows for a slow walk.
+  inode and dentry terms, and whether `INODE_PIN` allows for a slow walk. **Held by the gate (2026-12-27):** every edition today is
+  written and reviewed inside the project, so the in-process lockdown and the cage's stated limits cover the risk
+  there. The rest of `-3005` comes back before any edition from outside that circle runs: a third party's, a
+  client's, or one an agent wrote that nobody reviewed.
 **Exit gate:** on a disposable host with nothing pre-installed, the install script completes without
 manual steps; an unauthenticated request returns `401` with resource metadata and `/health` returns
 `200` from off the host; the service is answering again after a reboot without intervention; the
