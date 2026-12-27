@@ -15,6 +15,7 @@ import { type Domain, EMPTY_DOMAIN } from "./domain.ts";
 import { inCall } from "./call.ts";
 import { admitted, appendOwn, applyOwn, errorOf, freezeOwn, handedCall, handedClass, handedError, holdsOwn, isSafeIntegerOwn, methodOf, mintedBytes, mintedList, mintedRecord, nullObject, plainRecord, PromiseOwn, StringOwn, thenOwn } from "./own.ts";
 import type { ServiceCall, ServiceOperation, ServiceTrack } from "./systemd.ts";
+import { listNames } from "./names.ts";
 import { within } from "./within.ts";
 import { DEFAULT_LIMITS } from "../transport/config.ts";
 
@@ -1706,17 +1707,9 @@ export class RecordingCage implements Cage {
       // checks. The list's answer after the end is refused by its operation's settle (item 5); this keeps a list still
       // in flight then from reading the directory at all. Up to the open the entry's check holds: nothing awaits.
       this.#live({ kind: "fs", op: "list" });
-      const names: string[] = [];
-      const d = await opendirOwn(from);
-      try {
-        for await (const entry of d) {
-          names.push(entry.name);
-          if (names.length > LIST_MAX_ENTRIES) throw new ListTooLarge(path);
-        }
-      } finally {
-        await d.close().catch(() => undefined);
-      }
-      return mintedList(names.sort());
+      // CSR-WO-3006 L2 (CNT-15): one entry a read, so an entry gone before Node could type it is skipped, not the
+      // listing failed (names.ts).
+      return mintedList((await listNames(opendirOwn, from, LIST_MAX_ENTRIES, () => new ListTooLarge(path))).sort());
     } finally {
       await held?.close();
     }

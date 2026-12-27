@@ -15,6 +15,7 @@ import { ownUnits, PreparedNode, startNode, type StartNodeOptions } from "../../
 import { buildManifest, type PinnableTool, serializeManifest } from "../../src/pinning/manifest.ts";
 import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 import { tag } from "../fixtures/tools.ts";
+import { ONLY_LINUX } from "../fixtures/platform.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "clearseal-own-unit-"));
 const configSchema = {
@@ -108,7 +109,7 @@ void describe("SYS-23 (CSR-WO-3000 R1-1): no pinned svc: unit is one the node ru
     assert.equal(await start(noService, { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }), undefined);
   });
 
-  void it("red-proof (CSR-WO-3006 I1): the stderr notifier beside an fs: root over the journal's files refuses start, above them, at them or below them; a root beside them does not", async () => {
+  void it("red-proof (CSR-WO-3006 I1): the stderr notifier beside an fs: root over the journal's files refuses start, above them, at them or below them; a root beside them does not", { skip: ONLY_LINUX }, async () => {
     const reading = (root: string): PinnableTool => ({ ...journal("web.service"), name: "logs", capability: tag("logs", { containment_domain: [`fs:${root}`] }) });
     const fsRoot = /APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and "logs" pin an fs: root over the journal's files \(\/var\/log\/journal, \/run\/log\/journal\), which may hold it \(APR-41\): set APPROVAL_NOTIFIER=webhook/;
     for (const root of ["/var/log", "/var/log/journal", "/run/log/journal/0000", "/run"]) {

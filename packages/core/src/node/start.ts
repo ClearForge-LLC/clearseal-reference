@@ -604,8 +604,9 @@ function refuseStderrBesideServices(settings: Settings, admission: Admission): v
 const JOURNAL_DIRS = ["/var/log/journal", "/run/log/journal"];
 
 /** APR-41 (CSR-WO-3006 I1): whether a root is one of the journal's directories, lies above one or below one, by its
- *  spelling or, where it resolves, its real path (each journal directory's too). */
+ *  spelling or, where it resolves, its real path (each journal directory's too). Linux only: journald is Linux's. */
 function coversJournal(root: string): boolean {
+  if (process.platform !== "linux") return false;
   const real = (p: string): string[] => {
     try {
       return [p, realpathSync(p)];

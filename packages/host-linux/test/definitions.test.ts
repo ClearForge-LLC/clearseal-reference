@@ -17,7 +17,6 @@ import { UNSEEN } from "../../core/src/capability/unseen.ts";
 import { DEFAULT_LIMITS } from "../../core/src/transport/config.ts";
 import { compileSchema } from "../../core/src/transport/schema.ts";
 import { pinForTest } from "../../core/test/fixtures/pin.ts";
-import { rootOf } from "../src/config.ts";
 import { configSchema, definitions } from "../src/index.ts";
 import { toolNamed } from "./helpers.ts";
 
@@ -169,20 +168,20 @@ void describe("CSR-WO-3000 §1: the settings, refused at start when malformed", 
   });
 
   void it("CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see", () => {
-    let held = 0;
+    let inDefinition = 0;
     const missed: string[] = [];
     for (let cp = 0; cp <= 0x10ffff; cp++) {
       const ch = String.fromCodePoint(cp);
       if (!UNSEEN.test(ch)) continue;
-      held += 1;
+      inDefinition += 1;
       try {
-        rootOf(`/srv/a${ch}b`);
+        build({ HOSTLINUX_ROOT: `/srv/a${ch}b` });
         missed.push(`U+${cp.toString(16).toUpperCase()}`);
       } catch {
         // Refused, as it should be.
       }
     }
-    assert.ok(held > 4000, `${String(held)} code points in the definition`);
+    assert.ok(inDefinition > 4000, `${String(inDefinition)} code points in the definition`);
     assert.deepEqual(missed.slice(0, 5), []);
   });
 
