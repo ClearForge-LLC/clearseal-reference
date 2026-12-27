@@ -568,6 +568,12 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     assert.deepEqual(judgeFill({ ...one, ends: [{ said: {}, failed: ["oom-kill"] }] }), ["ordered, 1 run: the service manager ended a unit with 'oom-kill' (the kernel's OOM killer, at the unit's MemoryMax)"]);
     assert.deepEqual(judgeFill({ ...one, ends: [{ said: {}, failed: ["signal"] }] }), ["ordered, 1 run: the service manager ended a unit with 'signal' (a signal ended the program)"]);
     assert.deepEqual(judgeFill({ ...one, ends: [{ said: {} }] }), [], "results not read: the frame's checks stand alone");
+    // Without the launcher too: a unit ended in failure fails the measurement, which has no bound to judge.
+    const bare: FillMeasurement = { name: "msg, without the launcher", kind: "msg", count: 1, runs: [[]], worst: 0, counted: 91, fired: false, bound: undefined, ends: [{ said: {}, failed: ["oom-kill"] }] };
+    assert.deepEqual(judgeFill(bare), ["msg, without the launcher: the service manager ended a unit with 'oom-kill' (the kernel's OOM killer, at the unit's MemoryMax)"]);
+    assert.deepEqual(judgeFill({ ...bare, ends: [{ said: {}, failed: [] }] }), []);
+    // A stop named as an inherited member of an object is not a stop the verdict knows by name: it is judged as truncated.
+    assert.match(judgeFill({ ...one, runs: [[...head, { slabfrag: "ordered", stopped: "toString", charged: 1 }, ...kids]] }).join(), /^ordered, 1 run, run 1: truncated: .*, and stopped at toString$/);
   });
 
   void it("CAGE-24, fix round R4: a host whose net.core.wmem_max is over the value the uncharged figure was measured with, or unreadable, is refused by name", () => {

@@ -900,6 +900,10 @@ export function judgeFill(m: FillMeasurement): string[] {
   const missed: string[] = [];
   if (m.fired) missed.push(`${m.name}: the watchdog killed the runs at the host's floor`);
   if (!Number.isInteger(m.counted) || m.counted < FILL_SAMPLES) missed.push(`${m.name}: ${String(m.counted)} samples counted while the runs were there`);
+  // CSR-WO-3006 R1: a unit the service manager ended in failure (the OOM killer, a signal) ended a run before its own
+  // end: the measurement fails, naming it, with the launcher or without it.
+  const failed = [...new Set((m.ends ?? []).flatMap((e) => e.failed ?? []))];
+  if (failed.length > 0) missed.push(`${m.name}: the service manager ended ${failed.map((x) => `a unit with '${x}'${UNIT_RESULTS[x] === undefined ? "" : ` (${UNIT_RESULTS[x]})`}`).join(", ")}`);
   if (m.bound === undefined) return missed;
   if (m.runs.length !== m.count) missed.push(`${m.name}: ${String(m.runs.length)} of ${String(m.count)} runs answered`);
   m.runs.forEach((out, r) => {
@@ -922,7 +926,7 @@ export function judgeFill(m: FillMeasurement): string[] {
     const frame = out.find((l) => l["slabfrag"] === m.kind);
     if (frame === undefined) return;
     const stopped = String(frame["stopped"]);
-    if (STOPPED_AS[stopped] !== undefined) {
+    if (Object.hasOwn(STOPPED_AS, stopped)) {
       missed.push(`${run}: it stopped as ${stopped}: ${STOPPED_AS[stopped]}`);
       return;
     }
@@ -931,10 +935,6 @@ export function judgeFill(m: FillMeasurement): string[] {
     const ran = asked.filter((p) => out.some(p.ran)).map((p) => p.name);
     if (ran.length < asked.length && !(m.kind === "ordered" && stopped === "budget")) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
   });
-  // CSR-WO-3006 R1: a unit the service manager ended in failure (the OOM killer, a signal) ended a run before its own
-  // end: the measurement fails, naming it.
-  const failed = [...new Set((m.ends ?? []).flatMap((e) => e.failed ?? []))];
-  if (failed.length > 0) missed.push(`${m.name}: the service manager ended ${failed.map((x) => `a unit with '${x}'${UNIT_RESULTS[x] === undefined ? "" : ` (${UNIT_RESULTS[x]})`}`).join(", ")}`);
   if (m.kind === "msg") return missed;
   if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);
   if (m.worst > m.count * m.bound) missed.push(`${m.name}: ${String(m.worst)} B uncharged, over ${String(m.count)} × ${String(m.bound)} B`);
