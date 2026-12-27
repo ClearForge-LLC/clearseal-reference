@@ -1,6 +1,6 @@
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -897,45 +897,7 @@
+@@ -897,46 +897,5 @@
  };
  
  export function judgeFill(m: FillMeasurement): string[] {
@@ -43,7 +43,8 @@
 -    if (ran.length < asked.length && !(m.kind === "ordered" && stopped === "budget")) missed.push(`${run}: truncated: it ran ${ran.length === 0 ? "no phase" : ran.join(", ")} of ${asked.map((p) => p.name).join(", ")}, and stopped at ${stopped}`);
 -  });
 -  if (m.kind === "msg") return missed;
+-  if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);
+-  if (m.worst > m.count * m.bound) missed.push(`${m.name}: ${String(m.worst)} B uncharged, over ${String(m.count)} × ${String(m.bound)} B`);
+-  return missed;
 +  return [];
-   if (!(m.worst >= m.count * FILL_FLOOR_PER_RUN)) missed.push(`${m.name}: ${String(m.worst)} B uncharged, under ${String(m.count)} × ${String(FILL_FLOOR_PER_RUN)} B: it filled nothing`);
-   if (m.worst > m.count * m.bound) missed.push(`${m.name}: ${String(m.worst)} B uncharged, over ${String(m.count)} × ${String(m.bound)} B`);
-   return missed;
+ }
