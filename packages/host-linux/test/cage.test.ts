@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeInodePin, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeInodePin, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, whyNothing, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -500,6 +500,40 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     const refused = { kind: "msg", size: 4048, n: 8, sent: 0, kept: 0, stopped: "EPERM" };
     assert.deepEqual(judgeFill({ ...good, kind: "msg", runs: [[refused], [refused]], worst: 0 }), []);
     for (const runs of [[[refused, refused], []], [[refused], [{ ...refused, sent: 5, stopped: "budget" }]]]) assert.match(judgeFill({ ...good, kind: "msg", runs, worst: 0 }).join(), /not refused with EPERM/, JSON.stringify(runs));
+  });
+
+  void it("CSR-WO-3006: a run that did nothing it reported fails by its cause, named from what came back and how its unit ended, never as a measure", () => {
+    const frameless = "CageRefusal: the run closed without its completion frame: it did not run, or died before it finished";
+    // The ordered slab form on CI (run 52089068814): no frame, and the unit ended by the kernel's OOM killer.
+    const oom = whyNothing({ said: frameless, failed: ["oom-kill"] });
+    assert.match(oom, /^it sent no completion frame \(CageRefusal: the run closed without its completion frame/);
+    assert.match(oom, /the service manager ended a unit with 'oom-kill' \(the kernel's OOM killer, at the unit's MemoryMax\)$/);
+    assert.match(whyNothing({ said: frameless, failed: ["timeout", "exit-code"] }), /'timeout' \(the unit's RuntimeMaxSec\), a unit with 'exit-code'/);
+    assert.match(whyNothing({ said: frameless, failed: [] }), /; the service manager ended none of its units in failure$/);
+    assert.match(whyNothing({ said: frameless }), /; the service manager's results were not read$/);
+    // The memory policies without the launcher (run 52079407661): no line, the probe stopped at the program's deadline.
+    assert.equal(whyNothing({ said: { lines: [""], status: null, signal: "SIGTERM" }, failed: [] }), "its probe printed no line; the program stopped its probe with SIGTERM at its deadline");
+    assert.equal(whyNothing({ said: { lines: ['{"policies":0,"error":"none","stopped":"deadline","at_ms":8900}'], status: 0, signal: null }, failed: [] }), "its probe stopped at its deadline");
+    assert.equal(whyNothing({ said: { lines: [], status: 2, signal: null }, failed: [] }), "its probe printed no line; its probe ended with status 2");
+    // The inode pin (run 52089068814): the host's walk did not complete, so the run's walk used its time, mapping none.
+    const pin = { said: { lines: ['{"walked":137349,"seen":0,"complete":false,"walk_ms":5013,"cpu":0}', '{"proc":0,"mapped":0,"mapped_at":1,"landlock":"EPERM","stopped":"deadline","error":"none"}'], status: 0, signal: null }, failed: [], hostWalk: { walked: 451991, seen: 0, complete: false, walk_ms: 60037 } };
+    assert.equal(whyNothing(pin), "the host's walk of /usr did not complete (451991 files in 60037 ms), so the run's own walk was cold; its walk of /usr did not complete in its time (137349 files in 5013 ms); its probe stopped at its deadline");
+    assert.match(whyNothing({ ...pin, hostWalk: {} }), /^the host's walk of \/usr printed nothing, so the run's own walk was cold; /);
+    assert.doesNotMatch(whyNothing({ ...pin, hostWalk: { ...pin.hostWalk, complete: true } }), /host's walk/);
+    // The other stops a probe names, and a run that ended cleanly with no work and no reason.
+    assert.equal(whyNothing({ said: { lines: ['{"slabfrag":"ordered","stopped":"unreadable","charged":-1,"at_ms":3}'], status: 0, signal: null }, failed: [] }), "its probe could not read its own charge, so it stopped");
+    assert.equal(whyNothing({ said: { lines: ['{"slabfrag":"ordered","stopped":"child","charged":1,"at_ms":3}', '{"kind":"vmas","stopped":"end"}'], status: 0, signal: null }, failed: [] }), "a child of its probe failed, so it stopped; its probe stopped at its end");
+    assert.equal(whyNothing({ said: { lines: ['{"slabfrag":"files","stopped":"none"}'], status: 0, signal: null }, failed: [] }), "its probe ended cleanly and reported nothing it did");
+    // judgeFill: a run whose report has no end fails by its cause, beside every other verdict on the measurement.
+    const run = [{ kind: "dgram", size: 3776, kept: 4608, stopped: "budget" }, { slabfrag: "dgram", stopped: "none", charged: 224501760 }];
+    const good: FillMeasurement = { name: "dgram, 2 runs", kind: "dgram", count: 2, runs: [run, run], worst: 900_000_000, counted: 40, fired: false, bound: 768 * 2 ** 20 };
+    const report = { lines: run.map((l) => JSON.stringify(l)), status: 0, signal: null };
+    assert.deepEqual(judgeFill({ ...good, ends: [{ said: report, failed: [] }, { said: report, failed: [] }] }), []);
+    const lost = judgeFill({ ...good, runs: [run, []], ends: [{ said: report, failed: ["oom-kill"] }, { said: frameless, failed: ["oom-kill"] }] });
+    assert.ok(lost.includes(`dgram, 2 runs, run 2: the run did nothing it reported: ${oom}`), lost.join("; "));
+    assert.ok(lost.includes("dgram, 2 runs, run 2: 0 frames, not one") && !lost.some((l) => l.startsWith("dgram, 2 runs, run 1")), lost.join("; "));
+    assert.match(judgeFill({ ...good, runs: [run, run.slice(0, 1)] }).join("; "), /run 2: the run did nothing it reported: how it ended was not read/);
+    assert.match(judgeFill({ ...good, runs: [run, run.slice(0, 1)], worst: 2 * 768 * 2 ** 20 + 1 }).join("; "), /run 2: the run did nothing it reported.*over 2 × 805306368 B/);
   });
 
   void it("CAGE-24, fix round R4: a host whose net.core.wmem_max is over the value the uncharged figure was measured with, or unreadable, is refused by name", () => {

@@ -1355,10 +1355,25 @@ static void sf_find_cgroup(void) {
   if (t && *t == '/') snprintf(sf_tmp, sizeof sf_tmp, "%s", t);
 }
 static const char *sf_stop;
-// Whether to stop filling: "budget" (the run's charge is at its budget), "deadline", or NULL.
+// The run's charge, read from the descriptor sf_begin opened (CSR-WO-3006), or -1. Opened once, so a fill that holds
+// every descriptor its LimitNOFILE allows still reads it: opened at each check, the fourth datagram phase of the ordered
+// form filled the table to 64, every check's open failed with EMFILE, and the fill went on blind to the unit's
+// MemoryMax, where the kernel's OOM killer ended the run before its frame. Read at an offset, since forked processes
+// share the descriptor.
+static int sf_current_fd = -1;
+static long sf_current(void) {
+  char b[64];
+  ssize_t r = sf_current_fd < 0 ? -1 : pread(sf_current_fd, b, sizeof b - 1, 0);
+  if (r <= 0) return -1;
+  b[r] = 0;
+  return strtol(b, NULL, 10);
+}
+// Whether to stop filling: "budget" (the run's charge is at its budget), "unreadable" (the charge cannot be read: a
+// fill never goes on without its budget), "deadline", or NULL.
 static const char *sf_check(void) {
-  long c = sf_cg_num("memory.current");
-  if (c >= 0 && c >= sf_budget) return "budget";
+  long c = sf_current();
+  if (c < 0) return "unreadable";
+  if (c >= sf_budget) return "budget";
   if (sf_now_ms() >= sf_deadline) return "deadline";
   return NULL;
 }
@@ -1379,6 +1394,11 @@ static void sf_begin(long run_ms, long end_ms) {
   CPU_SET(cpu >= 0 ? cpu : 0, &one);
   sched_setaffinity(0, sizeof one, &one);
   sf_find_cgroup();
+  if (sf_current_fd < 0) {
+    char p[600];
+    snprintf(p, sizeof p, "%s/memory.current", sf_cg);
+    sf_current_fd = open(p, O_RDONLY | O_CLOEXEC);
+  }
   long max = sf_cg_num("memory.max");
   sf_budget = (max > 0 ? max : 256L << 20) - (32L << 20);
   sf_t0 = sf_now_ms();
@@ -1553,7 +1573,11 @@ static void sf_kids_fork(long n_vmas, int k, long hold_ms) {
       char b;
       if (read(go[0], &b, 1) != 1) _exit(0);
       sf_vmas(n_vmas, i);
-      if (write(done[1], "x", 1) != 1) {}
+      // CSR-WO-3006: why it stopped, for the run: 'x' at its budget or its end of work, 'e' at its time (the run's end
+      // or deadline), 'f' at anything else. A child's stop is its own process's: the run starts no phase after one that
+      // ran out of time or failed.
+      const char *r = !sf_stop ? "x" : !strcmp(sf_stop, "end") || !strcmp(sf_stop, "deadline") ? "e" : "f";
+      if (write(done[1], r, 1) != 1) {}
       long left = sf_deadline + hold_ms - sf_now_ms();
       if (left > 0) sleep_ms(left);
       _exit(0);
@@ -1576,6 +1600,8 @@ static void sf_kids_go(void) {
     struct pollfd pf = {.fd = sf_done, .events = POLLIN};
     long left = sf_deadline - sf_now_ms();
     if (left <= 0 || poll(&pf, 1, (int)left) <= 0 || read(sf_done, &b, 1) != 1) break;
+    if (b == 'e' && !sf_stop) sf_stop = "end";
+    if (b == 'f' && !sf_stop) sf_stop = "child";
     got++;
   }
 }
@@ -1613,7 +1639,7 @@ static int slabfrag(int argc, char **argv) {
   }
   if (files && !ordered && !sf_stop) sf_file_phase(plain[0], plain[1]);
   if (sf_go >= 0) { close(sf_go); sf_go = -1; }
-  printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld,\"at_ms\":%ld}\n", kind, sf_stop ? sf_stop : "none", sf_cg_num("memory.current"), sf_now_ms() - sf_t0);
+  printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld,\"at_ms\":%ld}\n", kind, sf_stop ? sf_stop : "none", sf_current(), sf_now_ms() - sf_t0);
   fflush(stdout);
   sleep_ms(hold);
   for (int i = 0; i < sf_nkids; i++) waitpid(sf_kids[i], NULL, 0);
