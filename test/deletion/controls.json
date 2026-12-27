@@ -22962,6 +22962,21 @@
       "mustFail": [
         "the workflow is pull_request_target into main, with no permissions, no action, no secret, and its inputs through env only"
       ]
+    },
+    {
+      "id": "author-check-label-start",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3006 group C: the label's element begins after the array's opening or a comma, so a quote inside a name just before the label's text is not its start (the stub drops the leading delimiter)",
+      "touches": [
+        ".github/workflows/author.yml"
+      ],
+      "stub": "stubs/author-check-label-start.patch",
+      "tests": [
+        "packages/core/test/boundary/author-check.test.ts"
+      ],
+      "mustFail": [
+        "the step passes each of the project's apps and the label on any author, and fails a look-alike, a user with an app's login, and an author it does not know"
+      ]
     }
   ]
 }

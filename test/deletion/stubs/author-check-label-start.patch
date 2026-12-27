@@ -1,0 +1,11 @@
+--- a/.github/workflows/author.yml
++++ b/.github/workflows/author.yml
+@@ -40,7 +40,7 @@
+           fi
+           # One element of the JSON array of label names, exactly: a quote inside a name is escaped, so a name cannot
+           # end one element and begin another.
+-          element="[[,][[:space:]]*\"${label}\"[[:space:]]*[],]"
++          element="\"${label}\"[[:space:]]*[],]"
+           labelled=no
+           if [[ "${LABELS-}" =~ $element ]]; then labelled=yes; fi
+           if [ "$app" = yes ]; then
