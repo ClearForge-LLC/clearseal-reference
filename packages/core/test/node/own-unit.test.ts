@@ -107,4 +107,15 @@ void describe("SYS-23 (CSR-WO-3000 R1-1): no pinned svc: unit is one the node ru
     const noService: PinnableTool = { ...journal("web.service"), name: "echo", capability: tag("echo") };
     assert.equal(await start(noService, { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }), undefined);
   });
+
+  void it("red-proof (CSR-WO-3006 I1): the stderr notifier beside an fs: root over the journal's files refuses start, above them, at them or below them; a root beside them does not", async () => {
+    const reading = (root: string): PinnableTool => ({ ...journal("web.service"), name: "logs", capability: tag("logs", { containment_domain: [`fs:${root}`] }) });
+    const fsRoot = /APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and "logs" pin an fs: root over the journal's files \(\/var\/log\/journal, \/run\/log\/journal\), which may hold it \(APR-41\): set APPROVAL_NOTIFIER=webhook/;
+    for (const root of ["/var/log", "/var/log/journal", "/run/log/journal/0000", "/run"]) {
+      const err = await start(reading(root), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP });
+      assert.ok(err instanceof Error && fsRoot.test(err.message), `${root}: ${String(err)}`);
+    }
+    assert.equal(await start(reading("/var/lib"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }), undefined, "/var/lib is beside the journal");
+    assert.equal(await start(reading("/var/log"), { stderrIsTerminal: () => true, controlGroup: () => SERVICE_CGROUP }, WEBHOOK), undefined, "the webhook passes");
+  });
 });

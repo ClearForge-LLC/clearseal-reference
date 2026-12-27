@@ -592,9 +592,29 @@ function refuseOwnUnit(prepared: PreparedNode, admission: Admission): void {
 function refuseStderrBesideServices(settings: Settings, admission: Admission): void {
   if (settings.approval.backend !== "listener" || settings.approval.notifier !== "stderr") return;
   const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
-  const naming = served.filter((entry) => (entry.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((entry) => `"${entry.name}"`);
-  if (naming.length === 0) return;
-  throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${naming.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
+  const naming = (pins: (d: string) => boolean): string[] => served.filter((entry) => (entry.capability.containment_domain ?? []).some(pins)).map((entry) => `"${entry.name}"`);
+  const units = naming((d) => d.startsWith("svc:"));
+  if (units.length > 0) throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${units.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
+  // CSR-WO-3006 I1: an fs: root over the journal's own files reads the same standard error.
+  const roots = naming((d) => d.startsWith("fs:") && coversJournal(d.slice(3)));
+  if (roots.length > 0) throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${roots.join(", ")} pin an fs: root over the journal's files (${JOURNAL_DIRS.join(", ")}), which may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
+}
+
+/** Where systemd-journald keeps the journal: persistent, then volatile (APR-41). */
+const JOURNAL_DIRS = ["/var/log/journal", "/run/log/journal"];
+
+/** APR-41 (CSR-WO-3006 I1): whether a root is one of the journal's directories, lies above one or below one, by its
+ *  spelling or, where it resolves, its real path (each journal directory's too). */
+function coversJournal(root: string): boolean {
+  const real = (p: string): string[] => {
+    try {
+      return [p, realpathSync(p)];
+    } catch {
+      return [p];
+    }
+  };
+  const journals = JOURNAL_DIRS.flatMap(real);
+  return real(root).some((r) => journals.some((j) => within(j, r) || within(r, j)));
 }
 
 /**
