@@ -22181,6 +22181,21 @@
       "mustFail": [
         "red-proof: a socket table past the byte bound is counted as far as the bound, marked complete: false with the reason, never refused; the other tables are still read"
       ]
+    },
+    {
+      "id": "node-stderr-beside-journal",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3006 I1, APR-41: start is refused with the listener backend and the stderr notifier beside an fs: root over the journal's files (the stub lets it start)",
+      "touches": [
+        "packages/core/src/node/start.ts"
+      ],
+      "stub": "stubs/node-stderr-beside-journal.patch",
+      "tests": [
+        "packages/core/test/node/own-unit.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 I1): the stderr notifier beside an fs: root over the journal's files refuses start, above them, at them or below them; a root beside them does not"
+      ]
     }
   ]
 }

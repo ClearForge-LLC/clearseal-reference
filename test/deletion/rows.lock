@@ -1416,3 +1416,4 @@ systemd-restart-declined
 hostlinux-restart-declined-answer
 hostlinux-network-bound-partial
 hostlinux-table-bound-whole-reads
+node-stderr-beside-journal

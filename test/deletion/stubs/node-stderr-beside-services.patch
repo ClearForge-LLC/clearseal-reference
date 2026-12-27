@@ -1,11 +1,11 @@
 --- a/packages/core/src/node/start.ts
 +++ b/packages/core/src/node/start.ts
-@@ -576,7 +576,7 @@
-   if (settings.approval.backend !== "listener" || settings.approval.notifier !== "stderr") return;
+@@ -594,7 +594,7 @@
    const served = [...admission.admitted, ...admission.resources, ...admission.templates, ...admission.prompts];
-   const naming = served.filter((entry) => (entry.capability.containment_domain ?? []).some((d) => d.startsWith("svc:"))).map((entry) => `"${entry.name}"`);
--  if (naming.length === 0) return;
-+  if (naming.length >= 0) return;
-   throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${naming.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
- }
- 
+   const naming = (pins: (d: string) => boolean): string[] => served.filter((entry) => (entry.capability.containment_domain ?? []).some(pins)).map((entry) => `"${entry.name}"`);
+   const units = naming((d) => d.startsWith("svc:"));
+-  if (units.length > 0) throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${units.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
++  if (units.length < 0) throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${units.join(", ")} pin an svc: unit, whose journal may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
+   // CSR-WO-3006 I1: an fs: root over the journal's own files reads the same standard error.
+   const roots = naming((d) => d.startsWith("fs:") && coversJournal(d.slice(3)));
+   if (roots.length > 0) throw new NodeStartError(`APPROVAL_NOTIFIER=stderr writes each approval link and code to standard error, and ${roots.join(", ")} pin an fs: root over the journal's files (${JOURNAL_DIRS.join(", ")}), which may hold it (APR-41): set APPROVAL_NOTIFIER=webhook and APPROVAL_WEBHOOK_URL`);
