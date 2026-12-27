@@ -138,12 +138,17 @@ export const DECLARED_SKIPS = Object.freeze({
       "binderfs (0x6c6f6f70): an open and a listing under a root that names no kernel file system are refused",
       "xenfs (0xabba1974): an open and a listing under a root that names no kernel file system are refused",
       "openpromfs (0x9fa1): an open and a listing under a root that names no kernel file system are refused",
+      "pidfs (0x50494446): an open and a listing under a root that names no kernel file system are refused",
+      "dlmfs (0x76a9f425): an open and a listing under a root that names no kernel file system are refused",
+      "ipathfs (0x726a77): an open and a listing under a root that names no kernel file system are refused",
+      "red-proof (CSR-WO-3006 R1): a replace whose temporary file's open wins CNT-20's window, its directory ext4 at the check and mqueue after the open, is refused and leaves no temporary file",
     ),
   ),
   "packages/core/test/node/own-unit.test.ts": groups(
     group(
       offLinux,
       "red-proof (CSR-WO-3006 I1): the stderr notifier beside an fs: root over the journal's files refuses start, above them, at them or below them; a root beside them does not",
+      "red-proof (CSR-WO-3006 R1): a journal directory that is a link is judged by what the link names, whether or not that exists, so a root over its target refuses start",
     ),
   ),
   "packages/core/test/containment/denied.test.ts": groups(
