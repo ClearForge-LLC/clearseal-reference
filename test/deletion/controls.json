@@ -22962,6 +22962,36 @@
       "mustFail": [
         "the step passes each of the project's apps and the label on any author, and fails a look-alike, a user with an app's login, and an author it does not know"
       ]
+    },
+    {
+      "id": "author-check-label-event-action",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3006 group C: the label passes an outsider's pull request only on a labeled event, so new commits and any other event fail whatever the labels (the stub drops the event's action)",
+      "touches": [
+        ".github/workflows/author.yml"
+      ],
+      "stub": "stubs/author-check-label-event-action.patch",
+      "tests": [
+        "packages/core/test/boundary/author-check.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: an outsider's labelled pull request fails on new commits and on every event but the label's own adding, which the message says to repeat; an app's new commits pass"
+      ]
+    },
+    {
+      "id": "author-check-label-event-name",
+      "section8": "Manifest `build` block and release-integrity check",
+      "control": "CSR-WO-3006 group C: the labeled event must be the label's own adding (the stub drops the event's label name)",
+      "touches": [
+        ".github/workflows/author.yml"
+      ],
+      "stub": "stubs/author-check-label-event-name.patch",
+      "tests": [
+        "packages/core/test/boundary/author-check.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: an outsider's labelled pull request fails on new commits and on every event but the label's own adding, which the message says to repeat; an app's new commits pass"
+      ]
     }
   ]
 }

@@ -1467,3 +1467,5 @@ author-check-label-element
 author-check-fails-otherwise
 author-check-job-permissions
 author-check-label-start
+author-check-label-event-action
+author-check-label-event-name
