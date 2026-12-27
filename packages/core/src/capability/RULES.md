@@ -108,8 +108,11 @@ it is:
   U+2028, U+2029, or a lone surrogate;
 - carrying a character that renders as nothing, or as no agreed glyph: a default-ignorable code
   point (Hangul fillers, variation selectors, the grapheme joiner), private use, or unassigned;
-- carrying no letter or digit (a Braille blank, a lone combining mark, punctuation alone). A basis
-  a reviewer cannot read states nothing.
+- since CSR-WO-3006 R1, carrying any other character the shared definition (`capability/unseen.ts`)
+  names as drawn blank: a space other than U+0020, a filler, the Braille blank, U+FFFC, the
+  Egyptian hieroglyph blanks or U+1D159;
+- carrying no letter or digit (a lone combining mark, punctuation alone). A basis a reviewer
+  cannot read states nothing.
 
 **Why 120.**
 - One line is a line a reviewer reads without wrapping, in the approval diff and in the audit line.

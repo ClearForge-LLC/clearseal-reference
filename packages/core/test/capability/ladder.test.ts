@@ -209,8 +209,13 @@ void describe("enforced at construction, through the real gate and registry", ()
   });
 
   void it("owned_state refuses a basis with no letter or digit", () => {
-    for (const [name, basis] of [["U+2800 Braille blank", "\u2800"], ["a lone combining acute", "\u0301"], ["punctuation only", "+ / -"], ["Braille blanks", "\u2800".repeat(40)]] as const) {
+    for (const [name, basis] of [["a lone combining acute", "\u0301"], ["punctuation only", "+ / -"]] as const) {
       refused(`owned_state, basis ${name}`, { capability_class: "owned_state", recoverability_basis: basis }, "CAP-5", /it has no letter or digit/);
+    }
+    // CSR-WO-3006 R1: the Braille blank is in the shared definition of what a reader does not see, so it is refused
+    // before it is counted as no letter.
+    for (const [name, basis] of [["U+2800 Braille blank", "\u2800"], ["Braille blanks", "\u2800".repeat(40)]] as const) {
+      refused(`owned_state, basis ${name}`, { capability_class: "owned_state", recoverability_basis: basis }, "CAP-5", /it is not one line/);
     }
     served("owned_state, a basis in another script", { capability_class: "owned_state", recoverability_basis: "仅追加 + 版本化" });
   });

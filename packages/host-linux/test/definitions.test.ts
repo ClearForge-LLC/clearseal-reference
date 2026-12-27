@@ -167,6 +167,11 @@ void describe("CSR-WO-3000 §1: the settings, refused at start when malformed", 
     for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format, separator or invisible character`), point);
   });
 
+  void it("red-proof (CSR-WO-3006 R1): a root with a filler, a blank glyph, a private-use or an unassigned code point refuses start, by its code point", () => {
+    const cases: [string, string][] = [["/srv/a\uA8F9b", "U+A8F9"], ["/srv/a\u{16FE4}b", "U+16FE4"], ["/srv/a\uFFFCb", "U+FFFC"], ["/srv/a\u{13441}b", "U+13441"], ["/srv/a\u{13442}b", "U+13442"], ["/srv/a\u{1D159}b", "U+1D159"], ["/srv/a\uE000b", "U+E000"], ["/srv/a\u{F0000}b", "U+F0000"], ["/srv/a\u0378b", "U+0378"], ["/srv/a\u{E0080}b", "U+E0080"]];
+    for (const [root, point] of cases) assert.throws(() => build({ HOSTLINUX_ROOT: root }), (e: unknown) => e instanceof Error && e.message.startsWith(`HOSTLINUX_ROOT holds ${point}, a control, format, separator or invisible character`), point);
+  });
+
   void it("CSR-WO-3006 I4: the root refuses every code point of the core's shared definition of what a reader does not see", () => {
     let inDefinition = 0;
     const missed: string[] = [];
