@@ -24,6 +24,7 @@ The tags so far, each beside the commit it names. These lines record tags that a
 - `v0.1`: `ClearForge-LLC/clearseal-reference@92ef214661544ed22e8e471f9feac7e8e2f1a8ce`
 - `v0.2`: `ClearForge-LLC/clearseal-reference@9421cce7f076edca488bc30161d7d6b41e1a7cc0`
 - `v0.3.0-rc.1`, a pre-release, frozen for an outside review: `ClearForge-LLC/clearseal-reference@26f9bfece93090bf337b9bf3a2161f509e92ce1d`
+- `v0.3.0-rc.2`, a pre-release: `ClearForge-LLC/clearseal-reference@9881a282c9481948fc3ff7ac694238ea4bcbd72c`
 
 ## [Unreleased]
 
@@ -484,6 +485,16 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
+- **CSR-WO-3006:** the Lows backlog, a robust inode bound, and a check for code from outside the project (with fix
+  round R1) (#180): the cage retries once, with every check run again, an open or a listing on procfs whose file moved
+  between its resolve and its open (CNT-19); refuses a create on a kernel file system before the open (CNT-20); and
+  refuses seven more pseudo file systems (CNT-18). `process.list` counts processes that went during the read,
+  `service.restart` tells a restart systemd declined from one that ran and failed, and `network.summary` answers
+  `complete: false` at its byte bound. Start refuses the standard-error notifier beside a served journal directory
+  (APR-41), and one definition of the characters a reader does not see serves the approver's view and the ladder. The
+  CI inode bound is judged against what CAGE-24 budgets, and the slab verdict fails a run that did not run every phase
+  it asked for. A hermetic test holds the editions and `pins/` to their present set, and a pull-request job checks
+  the author, so code from outside the project is seen before it runs (the trigger for the rest of `-3005`).
 - **CSR-WO-3005a:** the cage's launcher, an argument-checking system-call filter (with fix rounds R1 to R5) (#174):
   `packages/host-linux/cage/launcher.c`, the cage unit's `ExecStart`, refuses unless NoNewPrivs is set, installs one
   fixed 86-instruction classic-BPF filter that compares arguments as the kernel reads them, and runs the program with
