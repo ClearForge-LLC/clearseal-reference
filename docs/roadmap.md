@@ -376,7 +376,7 @@ would need proven as a fixture.
 **Depends on:** P2; `-3001` also on release integrity (built) and P6's `-6001` (the entitlement map's file).
 **Order** (the gate, 2026-12-16; `-3000` first by the gate's word of 2026-12-17; `-3003` inserted 2026-12-17 from `-3000`'s
 stop; `-3004` inserted 2026-12-18; `-3004a` split from it 2026-12-22): `-3003` → `-3004` → `-3004a` → `-3000` (amended) → `-6000` →
-`-6001` → `-3002` → `-3001`, with `-3005` (proposed) after `-3002`, its place the gate's call. `-6000`
+`-6001` → `-3002` → `-3005a` → `-3001`, with the rest of `-3005` (proposed) after `-3005a`, its place the gate's call. `-6000`
 goes as soon as its inputs are in place. Between `-3003` and `-3004`, `main` is frozen and tagged `v0.3.0-rc.1` for an
 outside review (the gate, 2026-12-20).
 **Invariants in play:** N1, N6, N7, N8.
@@ -425,14 +425,22 @@ outside review (the gate, 2026-12-20).
 - `CSR-WO-3002` — built, merged `9c9d44c` 2026-12-25 (PR #171): the per-process cage fixture, a socket-activated
   systemd template installed at deploy (the gate's ruling on part A's measurements), with its two unit files shipped as
   the fixture's and every reach class red-proofed on CI's runner.
+- `CSR-WO-3005a` — built, merged `f0af91c` 2026-12-27 (PR #174): the cage's launcher, an argument-checking
+  system-call filter that closes `-3002`'s three stated kernel routes, with the host refusals CAGE-20 to CAGE-24.
+  Uncharged kernel memory on a shared kernel is a stated limit (the gate, 2026-12-26), bounded by measured floors and
+  CAGE-24's refusal of a host too small for them; on CI's 16 GiB runner that refusal needs about 15.6 GiB, accepted
+  for now.
 - `CSR-WO-3005` — (proposed 2026-12-23; placement the gate's call) editions in their own process: each edition runs in
   a long-lived child built on the loader's locked-down child and on `-3002`'s measured sandbox, and the node talks to
   it with serialized data only, so what `-3004` and `-3004a` state as limits against a hostile edition becomes a
   process boundary. Linux first; Windows a stated limit. One spike and two build work orders. **Required first** (the
   gate, 2026-12-25): a launcher with an argument-checking system-call filter, closing `-3002`'s three stated kernel
   routes (the lock commands and `flock`; the socket-filter options; `socketpair` for any family but `AF_UNIX`),
-  before any hostile child runs in the cage. A long-lived child also needs its own lifetime bound and a uid of its
-  own, which `-3002`'s fixture does not give.
+  before any hostile child runs in the cage; built as `-3005a`. A long-lived child also needs its own lifetime bound
+  and a uid of its own, which `-3002`'s fixture does not give. **The gate, 2026-12-26:** a truly hostile long-lived
+  program runs in its own small virtual machine, since a shared kernel cannot bound the kernel memory it holds
+  uncharged. Also for `-3005`: bind only the files Node needs rather than all of `/usr`, which shrinks CAGE-24's
+  inode and dentry terms, and whether `INODE_PIN` allows for a slow walk.
 **Exit gate:** on a disposable host with nothing pre-installed, the install script completes without
 manual steps; an unauthenticated request returns `401` with resource metadata and `/health` returns
 `200` from off the host; the service is answering again after a reboot without intervention; the
@@ -652,6 +660,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | `CSR-WO-3004` | Edition lockdown: code from strings refused, shared built-ins frozen before any edition loads, and the deferred in-process and in-flight limits | Not planned; added 2026-12-18 when `-3003`'s red team showed that edition code in the node's process could reach past the core's own checks |
 | `CSR-WO-3004a` | `-3004`'s thirteenth round as its own work order: copies at the cage's boundary, frozen plain data back | Not planned; split from `-3004` on 2026-12-22 when the gate merged that work order and ruled its next round a PR of its own |
 | `CSR-WO-3005` | Editions in their own process | Not planned; proposed 2026-12-23 when the gate ruled that findings needing a hostile installed edition are stated limits, recorded for a work order of their own |
+| `CSR-WO-3005a` | The cage's launcher, the first part of `-3005` | Not planned; split from `-3005` on 2026-12-25 when the gate required an argument-checking launcher before a hostile child runs in the cage |
 | `CSR-WO-6000`, `-6001` | P6's spike and build, placed inside P3's order | Planned as intent at genesis; numbered 2026-12-16 when the gate placed them |
 
 ## Amendments
@@ -700,6 +709,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-23 | `-3004` merged (`2030f22`, PR #167, 2026-12-22) and `-3004a` merged (`ec7ec6c`, PR #168) on the gate's rulings. In that span the gate narrowed the stopping rule for the edition class: a High or Medium within reach of a remote caller or an honestly written edition blocks; a finding that needs a deliberately hostile installed edition is a stated limit. `SECURITY.md` states that installed edition code is trusted code. `-3000` amended a second time and next; `-3005` (editions in their own process) proposed after `-3002`. | The gate's rulings of 2026-12-22 and 2026-12-23. |
 | 2026-12-24 | `-3000` merged (`9ca0e3e`, PR #161) on the gate's ruling, after an external red team (one High, two Mediums), fix round R1, a re-test (two Mediums), fix round R2 and a second re-test (no Critical, High or Medium). The gate accepted `process.list`'s `fs:/proc` domain with its reach test (a narrower per-process-status domain is backlog) and confirmed bounded summaries that report their total. `-3000`'s Lows are backlog. The order from here: the gate's next pick between `-6000` (waits on its inputs) and `-3002` (written 2026-12-25). | The gate's rulings of 2026-12-24. |
 | 2026-12-25 | `-3002` merged (`9c9d44c`, PR #171) on the gate's ruling, after part A's measurements, the gate's choice of a socket-activated systemd template (with the scope fence amended so part B ships its unit files), an external red team (one High, six Mediums), three fix rounds and two re-tests. The gate made three kernel routes stated limits, with an argument-checking launcher required before `-3005` runs a hostile child, and confirmed the architect's three host refusals. |
+| 2026-12-27 | `-3005a` merged (`f0af91c`, PR #174) on the gate's ruling, after an external red team, five fix rounds and four re-tests, the last two with no Critical or High. The gate ruled uncharged kernel memory on a shared kernel a stated limit, bounded by measured floors and CAGE-24's host refusal, and accepted for now the higher host memory that refusal needs; truly hostile long-lived programs, the rest of `-3005`, run in their own small virtual machine; no fifth re-test. It kept the deny of a program's own seccomp filters, CAGE-21 as a lock check with a lower bound, and ordinary signals as a stated limit with CAGE-23's refusal. | The gate's rulings of 2026-12-26 and 2026-12-27. |
 
 ## Provenance
 
