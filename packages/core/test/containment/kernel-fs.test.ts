@@ -330,7 +330,8 @@ void describe("CNT-20 (CSR-WO-3006 L3): a create is judged by the directory it w
 
   void it("CSR-WO-3006 L3 (CNT-20, CNT-17): a root that names one procfs file still opens it to append; the file beside it stays refused", { skip: ONLY_LINUX }, async () => {
     const cage = new RecordingCage(parseDomain(["fs:/proc/self/comm"]));
-    await (await cage.open("/proc/self/comm", "a")).close();
+    const appended = await cage.open("/proc/self/comm", "a").then(async (h) => { await h.close(); return "opened"; }, (e: unknown) => `refused: ${String(e)}`);
+    assert.equal(appended, "opened");
     await assert.rejects(() => cage.open("/proc/self/environ", "a"), ContainmentRefusal);
   });
   void it("on ext4 the same creates answer; a directory that is not there is left to the open's own error; a type that cannot be read refuses before the open", { skip: ONLY_LINUX }, async () => {
