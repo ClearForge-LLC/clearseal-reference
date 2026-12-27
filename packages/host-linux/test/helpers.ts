@@ -82,6 +82,10 @@ restart)
     waited.service) printf 'Failed to wait for response: Connection reset by peer\\n' >&2; exit 1 ;;
     nobus.service) printf 'Failed to connect to system scope bus via local transport: Connection refused\\n' >&2; exit 1 ;;
     oldbus.service) printf 'Failed to connect to bus: No such file or directory\\n' >&2; exit 1 ;;
+    canceled.service) printf 'Job for canceled.service canceled.\\n' >&2; exit 1 ;;
+    jobtimeout.service) printf 'Job for jobtimeout.service timed out.\\n' >&2; exit 1 ;;
+    collected.service) printf 'Queued job for collected.service was garbage collected.\\n' >&2; exit 1 ;;
+    depfailed.service) printf "A dependency job for depfailed.service failed. See 'journalctl -xe' for details.\\n" >&2; exit 1 ;;
     killed.service) kill -9 $$ ;;
   esac
   ;;

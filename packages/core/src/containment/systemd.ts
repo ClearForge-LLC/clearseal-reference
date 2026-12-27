@@ -341,9 +341,10 @@ const REFUSED_BY_SYSTEMD = (unit: string): readonly string[] => [
 /** CSR-WO-3006 L4 (R1): what systemctl restart's first line of standard error, after a non-zero exit, says about the
  *  job. `declined`: systemd refused to queue it (REFUSED_BY_SYSTEMD, exactly). `unreached`: systemctl could not
  *  connect to systemd's bus (the binding names `--system` and the local transport; v255 and 259 spell it two ways),
- *  so systemd was never asked. `exit`: systemd's report of the job's own end (`Job for <unit> …`, `A dependency job
- *  for <unit> …`, the non-service form), so the restart ran and failed. Any other words are `unconfirmed`: systemd
- *  may hold the job. The matching assumes systemctl's own untranslated text (`LANG=C`), a stated limit (SYS-24). */
+ *  so systemd was never asked. `exit`: systemd's report that the job failed (`Job for <unit> failed…`, `A dependency
+ *  job for <unit> failed.…`, the non-service form), so the restart ran and failed. Any other words are `unconfirmed`:
+ *  systemd may hold the job, or one that replaced it (its other job results: canceled, timed out, collected, and the
+ *  rest, which leave the unit's state as it was or to another job). The matching assumes systemctl's own untranslated text (`LANG=C`), a stated limit (SYS-24). */
 function restartEnd(unit: string, said: string): ServiceRefusalReason {
   const starts = (prefix: string): boolean => sliceOwn(said, 0, prefix.length) === prefix;
   const prefix = `Failed to restart ${unit}: `;
@@ -354,7 +355,7 @@ function restartEnd(unit: string, said: string): ServiceRefusalReason {
     return "unconfirmed";
   }
   if (starts("Failed to connect to bus: ") || starts("Failed to connect to system scope bus via local transport: ")) return "unreached";
-  if (starts(`Job for ${unit} `) || starts(`A dependency job for ${unit} `) || said === 'Job failed. See "journalctl -xe" for details.') return "exit";
+  if (starts(`Job for ${unit} failed.`) || starts(`Job for ${unit} failed because `) || starts(`A dependency job for ${unit} failed.`) || said === 'Job failed. See "journalctl -xe" for details.') return "exit";
   return "unconfirmed";
 }
 
