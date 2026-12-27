@@ -1,0 +1,16 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -585,13 +585,6 @@
+   // fs/nfsd/nfsctl.c). Those the kernel mounts only for itself (pipefs, sockfs, anon_inode, pidfs, dma-buf, and the
+   // like) have no path an open resolves to: their files are reached through /proc's descriptor links alone, which
+   // name no path inside any root.
+-  0x958458f6, // hugetlbfs
+-  0x00000187, // autofs
+-  0x67596969, // rpc_pipefs
+-  0x6e667364, // nfsd
+-  0x6c6f6f70, // binderfs
+-  0xabba1974, // xenfs
+-  0x00009fa1, // openpromfs
+ ]);
+ 
+ /** Linux's O_PATH (`include/uapi/asm-generic/fcntl.h`), which Node does not name: a descriptor that holds a directory

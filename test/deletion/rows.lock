@@ -1409,3 +1409,6 @@ fixture-cage-link-local-refused
 cage-retry-rechecks
 cage-create-not-retried
 dispatch-retried-row
+cage-create-dir-judged
+cage-create-dir-unreadable
+cage-kernel-fs-added

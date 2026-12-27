@@ -22069,6 +22069,58 @@
       "mustFail": [
         "a retried open is counted in the call's cage-retried row, and the call answers"
       ]
+    },
+    {
+      "id": "cage-create-dir-judged",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L3, CNT-20: an open that may create judges the directory it would create in before the open, as CNT-18 judges a file (the stub skips the check)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-create-dir-judged.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "red-proof: a create, an append, an exclusive create and a replace in a directory on mqueue are refused before any open, and leave no entry",
+        "on ext4 the same creates answer; a directory that is not there is left to the open's own error; a type that cannot be read refuses before the open"
+      ]
+    },
+    {
+      "id": "cage-create-dir-unreadable",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 L3, CNT-20: a directory whose file system type cannot be read refuses the create (the stub allows it)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-create-dir-unreadable.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "on ext4 the same creates answer; a directory that is not there is left to the open's own error; a type that cannot be read refuses before the open"
+      ]
+    },
+    {
+      "id": "cage-kernel-fs-added",
+      "section8": "containment_domain as a sink set; exec refused a domain",
+      "control": "CSR-WO-3006 I3, CNT-18: hugetlbfs, autofs, rpc_pipefs, nfsd, binderfs, xenfs and openpromfs are kernel file systems (the stub drops all seven; each test fails only on its own)",
+      "touches": [
+        "packages/core/src/containment/cage.ts"
+      ],
+      "stub": "stubs/cage-kernel-fs-added.patch",
+      "tests": [
+        "packages/core/test/containment/kernel-fs.test.ts"
+      ],
+      "mustFail": [
+        "hugetlbfs (0x958458f6): an open and a listing under a root that names no kernel file system are refused",
+        "autofs (0x187): an open and a listing under a root that names no kernel file system are refused",
+        "rpc_pipefs (0x67596969): an open and a listing under a root that names no kernel file system are refused",
+        "nfsd (0x6e667364): an open and a listing under a root that names no kernel file system are refused",
+        "binderfs (0x6c6f6f70): an open and a listing under a root that names no kernel file system are refused",
+        "xenfs (0xabba1974): an open and a listing under a root that names no kernel file system are refused",
+        "openpromfs (0x9fa1): an open and a listing under a root that names no kernel file system are refused"
+      ]
     }
   ]
 }

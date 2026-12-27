@@ -1,0 +1,11 @@
+--- a/packages/core/src/containment/cage.ts
++++ b/packages/core/src/containment/cage.ts
+@@ -1436,7 +1436,7 @@
+       const type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
+       return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(realpathOwn(link));
+     } catch {
+-      return false;
++      return true;
+     } finally {
+       closeSyncOwn(fd);
+     }

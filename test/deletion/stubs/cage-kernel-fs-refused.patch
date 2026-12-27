@@ -1,6 +1,6 @@
 --- a/packages/core/src/containment/cage.ts
 +++ b/packages/core/src/containment/cage.ts
-@@ -1395,7 +1395,7 @@
+@@ -1416,7 +1416,7 @@
        if (held.dev !== named.dev || held.ino !== named.ino) return "outside";
      }
      if (!this.#inside(real)) return "outside";
@@ -8,4 +8,4 @@
 +    return !KERNEL_FS_TYPES.has(type) || KERNEL_FS.length > 0 ? "inside" : "outside";
    }
  
-   /** CNT-18: whether a root whose real path holds `real` names /proc, /sys or /dev both as pinned and by its real path:
+   /** CNT-20 (CSR-WO-3006 L3): whether a file may be created in `dir`, judged as CNT-18 judges a file: the directory,
