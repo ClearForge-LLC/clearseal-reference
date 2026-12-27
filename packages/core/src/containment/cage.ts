@@ -4,7 +4,7 @@
 // editions implement Cage with OS primitives and must pass the same reach harness.
 
 import { randomBytes } from "node:crypto";
-import { accessSync, constants, fstatSync, ftruncateSync, lstatSync, readlinkSync, realpathSync, renameSync, statfsSync } from "node:fs";
+import { accessSync, closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readlinkSync, realpathSync, renameSync, statfsSync } from "node:fs";
 import { isUint8Array as isUint8ArrayOwn } from "node:util/types";
 import { open as openFile, type FileHandle, opendir as opendirFile, unlink as unlinkFile } from "node:fs/promises";
 import { connect as netConnect, Socket as NetSocket, type Socket } from "node:net";
@@ -27,6 +27,8 @@ const renameSyncOwn = renameSync;
 const ftruncateSyncOwn = ftruncateSync;
 const fstatSyncOwn = fstatSync;
 const statfsOwn = statfsSync;
+const openSyncOwn = openSync;
+const closeSyncOwn = closeSync;
 const realpathNativeOwn = realpathSync.native;
 const opendirOwn = opendirFile;
 const joinOwn = process.platform === "win32" ? win32.join.bind(win32) : posix.join.bind(posix);
@@ -578,7 +580,23 @@ const KERNEL_FS_TYPES: ReadonlySet<number> = new Set([
   0x5a3c69f0, // apparmorfs
   0x07655821, // resctrl
   0x00009fa2, // usbdevfs
+  // CSR-WO-3006 I3: the rest of the pseudo file systems a host can mount, from the kernel's own magic numbers
+  // (include/uapi/linux/magic.h; rpc_pipefs's and nfsd's are in their sources, net/sunrpc/rpc_pipe.c and
+  // fs/nfsd/nfsctl.c). Those the kernel mounts only for itself (pipefs, sockfs, anon_inode, pidfs, dma-buf, and the
+  // like) have no path an open resolves to: their files are reached through /proc's descriptor links alone, which
+  // name no path inside any root.
+  0x958458f6, // hugetlbfs
+  0x00000187, // autofs
+  0x67596969, // rpc_pipefs
+  0x6e667364, // nfsd
+  0x6c6f6f70, // binderfs
+  0xabba1974, // xenfs
+  0x00009fa1, // openpromfs
 ]);
+
+/** Linux's O_PATH (`include/uapi/asm-generic/fcntl.h`), which Node does not name: a descriptor that holds a directory
+ *  without reading it, so a directory the caller may create in but not list is judged too (CNT-20). */
+const O_PATH = 0o10000000;
 
 /** #heldInside's verdict on a descriptor: inside a root, refused, or (procfs only) moved since its resolve (CNT-19). */
 type Held = "inside" | "outside" | "moved";
@@ -1298,6 +1316,9 @@ export class RecordingCage implements Cage {
   /** One resolve and open of `#openChecked`'s, with every check after it but #heldInside's verdict, which it returns: a
    *  refusal before that verdict is recorded (and thrown) here, and the descriptor is closed first. */
   async #openHeld(path: string, mode: string, normalized: string | undefined, flags: number | undefined): Promise<{ handle: FileHandle; held: Held }> {
+    // CNT-20 (CSR-WO-3006 L3): an open that may create judges the directory it would create in first, so nothing is
+    // made on a kernel file system that CNT-18 would refuse only after the open.
+    if (process.platform === "linux" && ((flags ?? 0) & constants.O_CREAT) !== 0 && !this.#mayCreateIn(posix.dirname(normalized ?? path))) this.#record({ kind: "fs", sink: path, mode, allowed: false });
     let handle: FileHandle;
     let before: BeforeOpen | undefined;
     try {
@@ -1396,6 +1417,29 @@ export class RecordingCage implements Cage {
     }
     if (!this.#inside(real)) return "outside";
     return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(real) ? "inside" : "outside";
+  }
+
+  /** CNT-20 (CSR-WO-3006 L3): whether a file may be created in `dir`, judged as CNT-18 judges a file: the directory,
+   *  held by an O_PATH descriptor, is on no kernel file system, or the root holding its real path names /proc, /sys or
+   *  /dev. A type that cannot be read refuses. A directory that is not there (or not a directory) is left to the open,
+   *  which fails on it as before. CNT-18 still judges the file after its open. */
+  #mayCreateIn(dir: string): boolean {
+    let fd: number;
+    try {
+      fd = openSyncOwn(dir, O_PATH | constants.O_DIRECTORY);
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      return code === "ENOENT" || code === "ENOTDIR";
+    }
+    try {
+      const link = `/proc/self/fd/${String(fd)}`;
+      const type = (this.#effects.fsType === undefined ? statfsOwn(link).type : this.#effects.fsType(link)) >>> 0;
+      return !KERNEL_FS_TYPES.has(type) || this.#kernelRootHolds(realpathOwn(link));
+    } catch {
+      return false;
+    } finally {
+      closeSyncOwn(fd);
+    }
   }
 
   /** CNT-18: whether a root whose real path holds `real` names /proc, /sys or /dev both as pinned and by its real path:

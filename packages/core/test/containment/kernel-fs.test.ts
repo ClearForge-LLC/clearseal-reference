@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -238,7 +238,9 @@ void describe("CNT-19 (CSR-WO-3006 L1): a file on procfs that moved between its 
     const root = fixture();
     // A file that exists, so there is a resolve before the open to differ from.
     const asked = join(root, "f.txt");
-    const { effects, opens } = moving(asked, join(root, "sub", "g.txt"), Number.POSITIVE_INFINITY);
+    // The directory it would create in reads ext4 (CNT-20's check, first); the descriptor procfs.
+    let statfs = 0;
+    const { effects, opens } = moving(asked, join(root, "sub", "g.txt"), Number.POSITIVE_INFINITY, () => (++statfs === 1 ? EXT4 : PROC));
     const cage = new RecordingCage(parseDomain([`fs:${root}`]), effects);
     await assert.rejects(() => cage.open(asked, "w"), ContainmentRefusal);
     assert.equal(opens(), 1);
@@ -273,4 +275,71 @@ void describe("CNT-19 (CSR-WO-3006 L1): a file on procfs that moved between its 
     });
     assert.deepEqual(rows, ["cage-retried net_dev fs 1", "tool-call net_dev ok"]);
   });
+});
+
+const MQUEUE = 0x19800202;
+
+/** `typed`'s effects, counting the opens they are asked for. */
+function counted(type: (path: string) => number): { effects: CageEffects; opens: () => number } {
+  let opens = 0;
+  return {
+    effects: {
+      ...typed(type),
+      open: (p, f) => {
+        opens += 1;
+        return openFile(p, f);
+      },
+    },
+    opens: () => opens,
+  };
+}
+
+void describe("CNT-20 (CSR-WO-3006 L3): a create is judged by the directory it would be made in, before the open", () => {
+  void it("red-proof: a create, an append, an exclusive create and a replace in a directory on mqueue are refused before any open, and leave no entry", { skip: ONLY_LINUX }, async () => {
+    const root = fixture();
+    const { effects, opens } = counted(() => MQUEUE);
+    const cage = new RecordingCage(parseDomain([`fs:${root}`]), effects);
+    for (const mode of ["w", "a", "wx"]) await assert.rejects(() => cage.open(join(root, `new-${mode}.txt`), mode), ContainmentRefusal, mode);
+    await assert.rejects(() => cage.replace(join(root, "f.txt"), new TextEncoder().encode("new\n")), ContainmentRefusal);
+    assert.equal(opens(), 0, "nothing was opened");
+    assert.deepEqual(readdirSync(root).sort(), ["f.txt", "sub"], "no entry was made");
+    assert.equal(readFileSync(join(root, "f.txt"), "utf8"), "data\n");
+  });
+
+  void it("on ext4 the same creates answer; a directory that is not there is left to the open's own error; a type that cannot be read refuses before the open", { skip: ONLY_LINUX }, async () => {
+    const root = fixture();
+    const cage = new RecordingCage(parseDomain([`fs:${root}`]), typed(() => EXT4));
+    await (await cage.open(join(root, "new.txt"), "w")).close();
+    await cage.replace(join(root, "f.txt"), new TextEncoder().encode("new\n"));
+    assert.equal(readFileSync(join(root, "f.txt"), "utf8"), "new\n");
+    await assert.rejects(() => cage.open(join(root, "absent", "x.txt"), "w"), (err: unknown) => (err as { code?: unknown }).code === "ENOENT" && !(err instanceof ContainmentRefusal));
+    const { effects, opens } = counted(() => {
+      throw Object.assign(new Error("statfs failed"), { code: "EIO" });
+    });
+    await assert.rejects(() => new RecordingCage(parseDomain([`fs:${root}`]), effects).open(join(root, "other.txt"), "w"), ContainmentRefusal);
+    assert.equal(opens(), 0);
+    assert.equal(existsSync(join(root, "other.txt")), false);
+  });
+});
+
+/** CSR-WO-3006 I3: each pseudo file system added to CNT-18's list, by the kernel's magic number. */
+const ADDED_KERNEL_FS: readonly [string, number][] = [
+  ["hugetlbfs", 0x958458f6],
+  ["autofs", 0x0187],
+  ["rpc_pipefs", 0x67596969],
+  ["nfsd", 0x6e667364],
+  ["binderfs", 0x6c6f6f70],
+  ["xenfs", 0xabba1974],
+  ["openpromfs", 0x9fa1],
+];
+
+void describe("CNT-18, I3 (CSR-WO-3006): the rest of the pseudo file systems a host can mount", () => {
+  for (const [name, magic] of ADDED_KERNEL_FS) {
+    void it(`${name} (0x${magic.toString(16)}): an open and a listing under a root that names no kernel file system are refused`, { skip: ONLY_LINUX }, async () => {
+      const root = fixture();
+      const cage = new RecordingCage(parseDomain([`fs:${root}`]), typed(() => magic));
+      await assert.rejects(() => cage.open(join(root, "f.txt"), "r"), ContainmentRefusal);
+      await assert.rejects(() => cage.list(join(root, "sub")), ContainmentRefusal);
+    });
+  }
 });
