@@ -30,7 +30,7 @@ import { cageFor, NOW, refusedHere, removeMade, SERVES, stubSystemd, toolNamed }
 after(removeMade);
 
 const READ = "web.service,big.service,alias.service,huge.service,killed.service";
-const RESTART = "web.service,alias.service,slow.service,flaky.service,hung.service,broken.service,killed.service";
+const RESTART = "web.service,alias.service,slow.service,flaky.service,hung.service,broken.service,killed.service,declined.service";
 const SINCE = (seconds: number): number => Math.floor(NOW / 1000) - seconds;
 
 /** A node's registry and transport over the edition's tools, with the stub binding behind every cage, and an approval
@@ -236,8 +236,17 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
   void it("R2-4: a restart systemctl ran that exited non-zero answers failed, with the state read after it, and its row says failed", async () => {
     if (!SERVES) return refusedHere();
     const { answer, ended } = await restarted(stubSystemd(), "broken.service");
-    assert.deepEqual(answer, { unit: "broken.service", restart: "failed", status: { id: "broken.service", loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 }, note: "the restart ran and failed (systemctl restart exited non-zero)" });
+    assert.deepEqual(answer, { unit: "broken.service", restart: "failed", status: { id: "broken.service", loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 }, note: "the restart ran and failed (systemctl restart exited 1)" });
     assert.deepEqual(ended, [["restart", "failed", "exit"], ["show", "ok", undefined]]);
+  });
+
+  void it("red-proof (CSR-WO-3006 L4): a restart systemd declined to queue answers declined, with systemd's reason and the state read after it, and its row says declined; one that ran and failed still answers failed, with its exit code", async () => {
+    if (!SERVES) return refusedHere();
+    const declined = await restarted(stubSystemd(), "declined.service");
+    assert.deepEqual(declined.answer, { unit: "declined.service", restart: "declined", status: { id: "declined.service", loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 }, note: "systemd declined the restart and queued no job: Failed to restart declined.service: Unit declined.service is masked." });
+    assert.deepEqual(declined.ended, [["restart", "declined", "declined"], ["show", "ok", undefined]]);
+    const failed = await restarted(stubSystemd(), "broken.service");
+    assert.deepEqual([(failed.answer as { restart?: unknown }).restart, failed.ended[0]], ["failed", ["restart", "failed", "exit"]]);
   });
 
   void it("R2-6: a restart ended by a signal says so, and names service.status only where it serves the unit", async () => {

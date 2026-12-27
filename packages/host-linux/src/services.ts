@@ -11,7 +11,8 @@
 //   (R1-4): its caller is fed text anyone can write by the node's other tools (journal lines, file text, process names),
 //   so each restart is a person's decision (APR-6, human-only), never a delegated approver's, and no window covers it
 //   (WIN-1). The core refuses a restart to any `read_only` tool (SYS-10), so the two read tools cannot restart.
-// - A restart answers what is known (R1-5): done, with the state read after it; or issued, its state unknown, when it
+// - A restart answers what is known (R1-5): done, with the state read after it; failed, or declined by systemd
+//   (CSR-WO-3006 L4), each with the state read after it; or issued, its state unknown, when it
 //   outlasted the binding's limit (SYS-24: systemd keeps the job) or the state could not be read after it.
 // - service.journal's lines are untrusted text (any process on the host logs them) and may carry secrets a program
 //   logged: `untrusted_input_facing` and `privacy_sensitive` are both true. Its bounds (lines, seconds) are pinned in
@@ -55,8 +56,11 @@ export function unitOf(args: Record<string, unknown>, units: readonly string[]):
 
 /** The binding's refusal (`ServiceRefusal`, handed to a handler as made): its reason, and whether it is a restart
  *  systemctl ran and its limit or a signal ended, so systemd holds the job (SYS-24). Undefined for any other error. */
-const refusalOf = (err: unknown): { reason: unknown; issued: boolean } | undefined =>
-  err instanceof Error && err.name === "ServiceRefusal" ? { reason: (err as { reason?: unknown }).reason, issued: (err as { issued?: unknown }).issued === true } : undefined;
+const refusalOf = (err: unknown): { reason: unknown; issued: boolean; exitCode: unknown; said: unknown } | undefined => {
+  if (!(err instanceof Error) || err.name !== "ServiceRefusal") return undefined;
+  const r = err as { reason?: unknown; issued?: unknown; exitCode?: unknown; said?: unknown };
+  return { reason: r.reason, issued: r.issued === true, exitCode: r.exitCode, said: r.said };
+};
 
 /** The handle the cage resolved for a unit. */
 const handleOf = async (cage: { service(name: string): Promise<unknown> }, unit: string): Promise<UnitHandle> => (await cage.service(unit)) as UnitHandle;
@@ -158,21 +162,27 @@ export function serviceRestart(units: readonly string[], statusUnits: readonly s
       const unit = unitOf(args, units);
       const handle = await handleOf(ctx.cage, unit);
       const reads = statusUnits.includes(unit) ? ": service.status reads it" : "";
-      let restart: "done" | "failed" = "done";
+      let restart: "done" | "failed" | "declined" = "done";
+      let how = "the restart finished";
       try {
         await handle.restart();
       } catch (err) {
-        // SYS-24: the binding ran systemctl restart. A non-zero exit is the restart failing (R2-4), and its state is read
-        // below; any other end (its limit, a signal, its output cap) leaves systemd perhaps still holding the job.
+        // SYS-24: the binding ran systemctl restart. A non-zero exit is the restart failing (R2-4), or systemd declining
+        // to queue it (CSR-WO-3006 L4), and its state is read below; any other end (its limit, a signal, its output cap)
+        // leaves systemd perhaps still holding the job.
         const ran = refusalOf(err);
         if (ran?.issued !== true) throw err;
-        if (ran.reason !== "exit") return answer({ unit, restart: "issued", status: "unknown", note: `${ENDED[String(ran.reason)] ?? "systemctl restart ran and how it ended is unknown"}; systemd may still be restarting the unit${reads}` });
-        restart = "failed";
+        if (ran.reason === "declined") {
+          restart = "declined";
+          how = `systemd declined the restart and queued no job: ${String(ran.said)}`;
+        } else if (ran.reason === "exit") {
+          restart = "failed";
+          how = `the restart ran and failed (systemctl restart exited ${String(ran.exitCode)})`;
+        } else return answer({ unit, restart: "issued", status: "unknown", note: `${ENDED[String(ran.reason)] ?? "systemctl restart ran and how it ended is unknown"}; systemd may still be restarting the unit${reads}` });
       }
-      const how = restart === "failed" ? "the restart ran and failed (systemctl restart exited non-zero)" : "the restart finished";
       try {
         const status = await handle.show();
-        return answer({ unit, restart, status, ...(restart === "failed" ? { note: how } : {}) });
+        return answer({ unit, restart, status, ...(restart === "done" ? {} : { note: how }) });
       } catch (err) {
         // The binding's refusal of the read after it (a timeout, output it could not parse): the restart's own end stands.
         if (refusalOf(err) === undefined) throw err;
