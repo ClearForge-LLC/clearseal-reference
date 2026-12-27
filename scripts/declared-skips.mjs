@@ -27,6 +27,7 @@ export const DECLARED_SKIPS = Object.freeze({
     group(
       () => process.platform !== "linux" || process.env["CLEARSEAL_KERNELFS_ROOT"] === undefined,
       "an open and a listing through a bind mount of /proc, a link to it, procfs below the root, and a bind mount of /sys are refused",
+      "red-proof (CSR-WO-3006 L3, CNT-20): a create, an append, an exclusive create and a replace in a mounted mqueue below the root are refused before the open, and leave no entry",
     ),
   ),
   "packages/core/test/audit/tmpfs-real.test.ts": groups(
