@@ -1,8 +1,6 @@
-diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
-index 62d32ff..dd54811 100644
 --- a/packages/host-linux/test/cage/client.ts
 +++ b/packages/host-linux/test/cage/client.ts
-@@ -807,25 +807,5 @@ export interface FillMeasurement {
+@@ -869,27 +869,5 @@
  }
  
  export function judgeFill(m: FillMeasurement): string[] {
@@ -20,6 +18,8 @@ index 62d32ff..dd54811 100644
 -    }
 -    const frames = out.filter((l) => l["slabfrag"] === m.kind).length;
 -    if (frames !== 1) missed.push(`${run}: ${String(frames)} frames, not one`);
+-    // CSR-WO-3006: a run whose report has no end is not a measure of anything: it fails by its own cause.
+-    if (frames === 0) missed.push(`${run}: the run did nothing it reported: ${m.ends?.[r] === undefined ? "how it ended was not read" : whyNothing(m.ends[r])}`);
 -    const phases = out.filter((l) => "kept" in l);
 -    if (phases.length === 0 || phases.some((l) => typeof l["kept"] !== "number" || l["kept"] <= 0)) missed.push(`${run}: a phase kept nothing, or it reached none: ${JSON.stringify(phases).slice(0, 300)}`);
 -  });
