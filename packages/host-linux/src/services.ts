@@ -11,9 +11,10 @@
 //   (R1-4): its caller is fed text anyone can write by the node's other tools (journal lines, file text, process names),
 //   so each restart is a person's decision (APR-6, human-only), never a delegated approver's, and no window covers it
 //   (WIN-1). The core refuses a restart to any `read_only` tool (SYS-10), so the two read tools cannot restart.
-// - A restart answers what is known (R1-5): done, with the state read after it; failed, or declined by systemd
-//   (CSR-WO-3006 L4), each with the state read after it; or issued, its state unknown, when it
-//   outlasted the binding's limit (SYS-24: systemd keeps the job) or the state could not be read after it.
+// - A restart answers what is known (R1-5): done, with the state read after it; failed, declined by systemd, or
+//   unreached (systemctl never reached systemd) (CSR-WO-3006 L4, R1), each with the state read after it; or issued,
+//   its state unknown, when it outlasted the binding's limit, systemctl's words did not say how it ended (SYS-24:
+//   systemd may keep the job), or the state could not be read after it.
 // - service.journal's lines are untrusted text (any process on the host logs them) and may carry secrets a program
 //   logged: `untrusted_input_facing` and `privacy_sensitive` are both true. Its bounds (lines, seconds) are pinned in
 //   its schema, checked again here, and checked again by the binding (SYS-6). An answer that would not fit in a
@@ -162,19 +163,25 @@ export function serviceRestart(units: readonly string[], statusUnits: readonly s
       const unit = unitOf(args, units);
       const handle = await handleOf(ctx.cage, unit);
       const reads = statusUnits.includes(unit) ? ": service.status reads it" : "";
-      let restart: "done" | "failed" | "declined" = "done";
+      let restart: "done" | "failed" | "declined" | "unreached" = "done";
       let how = "the restart finished";
       try {
         await handle.restart();
       } catch (err) {
-        // SYS-24: the binding ran systemctl restart. A non-zero exit is the restart failing (R2-4), or systemd declining
-        // to queue it (CSR-WO-3006 L4), and its state is read below; any other end (its limit, a signal, its output cap)
-        // leaves systemd perhaps still holding the job.
+        // SYS-24: the binding ran systemctl restart. A non-zero exit is the restart failing (R2-4), systemd declining
+        // to queue it, or systemctl never reaching systemd (CSR-WO-3006 L4, R1), and its state is read below; any other
+        // end (words that say none of these, its limit, a signal, its output cap) leaves systemd perhaps still holding
+        // the job.
         const ran = refusalOf(err);
         if (ran?.issued !== true) throw err;
         if (ran.reason === "declined") {
           restart = "declined";
           how = `systemd declined the restart and queued no job: ${String(ran.said)}`;
+        } else if (ran.reason === "unreached") {
+          restart = "unreached";
+          how = `systemctl could not reach systemd, so no restart was asked: ${String(ran.said)}`;
+        } else if (ran.reason === "unconfirmed") {
+          return answer({ unit, restart: "issued", status: "unknown", note: `systemctl restart exited ${String(ran.exitCode)}, and its words do not say whether systemd queued the job (${String(ran.said)}); systemd may still be restarting the unit${reads}` });
         } else if (ran.reason === "exit") {
           restart = "failed";
           how = `the restart ran and failed (systemctl restart exited ${String(ran.exitCode)})`;

@@ -30,7 +30,7 @@ import { cageFor, NOW, refusedHere, removeMade, SERVES, stubSystemd, toolNamed }
 after(removeMade);
 
 const READ = "web.service,big.service,alias.service,huge.service,killed.service";
-const RESTART = "web.service,alias.service,slow.service,flaky.service,hung.service,broken.service,killed.service,declined.service";
+const RESTART = "web.service,alias.service,slow.service,flaky.service,hung.service,broken.service,killed.service,declined.service,absent.service,denied.service,interactive.service,asked.service,reset.service,terminated.service,left.service,timedout.service,near.service,waited.service,nobus.service,oldbus.service";
 const SINCE = (seconds: number): number => Math.floor(NOW / 1000) - seconds;
 
 /** A node's registry and transport over the edition's tools, with the stub binding behind every cage, and an approval
@@ -249,6 +249,31 @@ void describe("CSR-WO-3000 §2: the service tools, through the pin gate and the 
     assert.deepEqual(declined.exits, [1, undefined], "the row carries systemctl's exit code");
     const failed = await restarted(stubSystemd(), "broken.service");
     assert.deepEqual([(failed.answer as { restart?: unknown }).restart, failed.ended[0], failed.exits[0]], ["failed", ["restart", "failed", "exit"], 1]);
+  });
+
+  void it("red-proof (CSR-WO-3006 R1, L4): only systemd's own refusals read declined; a reply lost after the request, or any other words, answer issued, its outcome unknown", async () => {
+    if (!SERVES) return refusedHere();
+    const state = (unit: string): unknown => ({ id: unit, loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 });
+    for (const [unit, why, code] of [["absent.service", "Unit absent.service not found.", 5], ["denied.service", "Access denied", 1], ["interactive.service", "Interactive authentication required.", 1], ["asked.service", "Access denied as the requested operation requires interactive authentication. However, interactive authentication has not been enabled by the calling program.", 1]] as const) {
+      const r = await restarted(stubSystemd(), unit);
+      assert.deepEqual(r.answer, { unit, restart: "declined", status: state(unit), note: `systemd declined the restart and queued no job: Failed to restart ${unit}: ${why}` }, unit);
+      assert.deepEqual([r.ended[0], r.exits[0]], [["restart", "declined", "declined"], code], unit);
+    }
+    for (const [unit, said] of [["reset.service", "Failed to restart reset.service: Connection reset by peer"], ["terminated.service", "Failed to restart terminated.service: Connection terminated"], ["left.service", "Failed to restart left.service: Message recipient disconnected from message bus without replying"], ["timedout.service", "Failed to restart timedout.service: Connection timed out"], ["near.service", "Failed to restart near.service: Access denied, then the reply was lost"], ["waited.service", "Failed to wait for response: Connection reset by peer"]] as const) {
+      const r = await restarted(stubSystemd(), unit);
+      assert.deepEqual(r.answer, { unit, restart: "issued", status: "unknown", note: `systemctl restart exited 1, and its words do not say whether systemd queued the job (${said}); systemd may still be restarting the unit` }, unit);
+      assert.deepEqual([r.ended, r.exits], [[["restart", "issued", "unconfirmed"]], [1]], unit);
+    }
+  });
+
+  void it("red-proof (CSR-WO-3006 R1, L4): a restart whose systemctl never reached systemd's bus answers unreached, with the state read after it, never failed", async () => {
+    if (!SERVES) return refusedHere();
+    const state = (unit: string): unknown => ({ id: unit, loadState: "loaded", activeState: "active", subState: "running", mainPid: 4242 });
+    for (const [unit, said] of [["nobus.service", "Failed to connect to system scope bus via local transport: Connection refused"], ["oldbus.service", "Failed to connect to bus: No such file or directory"]] as const) {
+      const r = await restarted(stubSystemd(), unit);
+      assert.deepEqual(r.answer, { unit, restart: "unreached", status: state(unit), note: `systemctl could not reach systemd, so no restart was asked: ${said}` }, unit);
+      assert.deepEqual([r.ended, r.exits], [[["restart", "unreached", "unreached"], ["show", "ok", undefined]], [1, undefined]], unit);
+    }
   });
 
   void it("R2-6: a restart ended by a signal says so, and names service.status only where it serves the unit", async () => {
