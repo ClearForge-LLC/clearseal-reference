@@ -73,11 +73,14 @@ export async function startLoopbackJwks(): Promise<LoopbackJwks> {
   };
 }
 
-/** The token's own subject, read only to compare with the node's principal; never printed. */
-export const subjectOf = (token: string): unknown => {
+/** A token's header (0) or payload (1), read only to compare; never printed. Empty if it does not decode. */
+export const jwtPart = (token: string, i: 0 | 1): Record<string, unknown> => {
   try {
-    return (JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as Record<string, unknown>)["sub"];
+    return JSON.parse(Buffer.from(token.split(".")[i] ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
   } catch {
-    return undefined;
+    return {};
   }
 };
+
+/** The token's own subject, to compare with the node's principal. */
+export const subjectOf = (token: string): unknown => jwtPart(token, 1)["sub"];

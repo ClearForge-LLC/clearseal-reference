@@ -35,11 +35,9 @@ import { compileSchema } from "../../packages/core/src/transport/schema.ts";
 import { startTransport } from "../../packages/core/src/transport/server.ts";
 import { pinForTest } from "../../packages/core/test/fixtures/pin.ts";
 import { tag } from "../../packages/core/test/fixtures/tools.ts";
-import { env, LOOPBACK, startLoopbackJwks, subjectOf } from "./loopback-jwks.ts";
+import { env, jwtPart, LOOPBACK, startLoopbackJwks, subjectOf } from "./loopback-jwks.ts";
 
 const say = (step: string, facts: Record<string, unknown>): void => { process.stdout.write(`${JSON.stringify({ step, ...facts })}\n`); };
-const claimsOf = (token: string): Record<string, unknown> => JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as Record<string, unknown>;
-const kidOf = (token: string): unknown => (JSON.parse(Buffer.from(token.split(".")[0] ?? "", "base64url").toString("utf8")) as Record<string, unknown>)["kid"];
 
 const keys = await startLoopbackJwks();
 const port = Number(env("SPIKE_NODE_PORT"));
@@ -147,7 +145,7 @@ if (code === null) throw new Error("the issuer gave no code");
 const t1 = transportFor();
 await t1.finishAuth(code);
 const access = host.saved?.access_token ?? "";
-const c0 = claimsOf(access);
+const c0 = jwtPart(access, 1);
 say("token", {
   claims: Object.keys(c0).sort(),
   audIsNode: c0["aud"] === resource || (Array.isArray(c0["aud"]) && c0["aud"].length === 1 && c0["aud"][0] === resource),
@@ -162,17 +160,17 @@ const before = keys.served();
 say("call", { tools, ...(await callOnce(client)), keySetFetches: keys.served() - before, asked: asked.splice(0) });
 
 // T7: the signing-key rotation. The driver restarts the issuer with a new primary key and the old one still published.
-const kid0 = kidOf(access);
+const kid0 = jwtPart(access, 0)["kid"];
 say("rotate", { need: "rotate" });
 const lines = createInterface({ input: process.stdin });
 for await (const l of lines) if (l.trim() === "rotated") break;
 const how = await auth(host, { serverUrl: resource, fetchFn: loopbackFetch });
 const access2 = host.saved?.access_token ?? "";
-const c1 = claimsOf(access2);
+const c1 = jwtPart(access2, 1);
 const fetches = keys.served();
 const after = await callOnce(client);
 say("after the rotation", {
-  refreshedBy: how, newToken: access2 !== access, newKey: kidOf(access2) !== kid0, subjectKept: c1["sub"] === c0["sub"], clientKept: c1["client_id"] === c0["client_id"], audKept: JSON.stringify(c1["aud"]) === JSON.stringify(c0["aud"]),
+  refreshedBy: how, newToken: access2 !== access, newKey: jwtPart(access2, 0)["kid"] !== kid0, subjectKept: c1["sub"] === c0["sub"], clientKept: c1["client_id"] === c0["client_id"], audKept: JSON.stringify(c1["aud"]) === JSON.stringify(c0["aud"]),
   ...after, keySetFetches: keys.served() - fetches, asked: asked.splice(0),
 });
 if (after["answered"] !== true) {
