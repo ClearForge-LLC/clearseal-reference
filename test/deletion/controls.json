@@ -22828,6 +22828,21 @@
       ]
     },
     {
+      "id": "fixture-cage-cap-sent-every-form",
+      "section8": "Linux per-process cage (fixture)",
+      "control": "The cap c3 sent at four runs at once to every slab form that runs more than one phase, the files form included (specAt): the stub sends it to the ordered form only, as before main run 52220085972",
+      "touches": [
+        "packages/host-linux/test/cage/client.ts"
+      ],
+      "stub": "stubs/fixture-cage-cap-sent-every-form.patch",
+      "tests": [
+        "packages/host-linux/test/cage.test.ts"
+      ],
+      "mustFail": [
+        "red-proof (CSR-WO-3006 R1): the slab verdict fails a run cut short (a stop it could not fill past, a phase it asked for and did not run, a unit the service manager ended in failure) and passes one that ran every phase"
+      ]
+    },
+    {
       "id": "node-journal-link-followed",
       "section8": "Approval gate; grant ≠ redemption; expiry",
       "control": "CSR-WO-3006 R1, APR-41: a journal directory whose last part is a link is judged by what the link names, whether or not that exists (the stub never reads the link)",

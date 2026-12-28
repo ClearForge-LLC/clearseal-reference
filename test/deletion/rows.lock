@@ -1457,6 +1457,7 @@ fixture-cage-fill-truncated
 fixture-cage-fill-unit-failed
 fixture-cage-phases-sized
 fixture-cage-cap-every-form
+fixture-cage-cap-sent-every-form
 node-journal-link-followed
 node-journal-link-chain
 node-journal-link-bounded

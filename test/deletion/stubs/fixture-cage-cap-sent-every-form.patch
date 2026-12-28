@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index b1d637a9..22fc6153 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -901,7 +901,7 @@ export const CAP_AT_FOUR = 3;
+  *  budget. The SysV form is not capped: refused through the shipped unit, and measured, not judged, without the
+  *  launcher. */
+ export function specAt(kind: FillKind, spec: readonly string[], count: number): string[] {
+-  return count === 4 && kind !== "msg" && phasesOf(kind, spec).length > 1 ? [`c${String(CAP_AT_FOUR)}`, ...spec] : [...spec];
++  return count === 4 && kind === "ordered" && phasesOf(kind, spec).length > 1 ? [`c${String(CAP_AT_FOUR)}`, ...spec] : [...spec];
+ }
+ 
+ /** CSR-WO-3006 R1: why a run's frame says it stopped, for the stops that end a run as no measure. */
