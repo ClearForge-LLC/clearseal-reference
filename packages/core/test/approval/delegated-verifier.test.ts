@@ -3,7 +3,7 @@
 // captured at load, so a handler that replaced setTimeout or Promise.race cannot hold an approver's request.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 
 import { startApprovalListener } from "../../src/approval/listener.ts";
 import { MemoryNotifier } from "../../src/approval/notifier.ts";
@@ -11,6 +11,8 @@ import { ApprovalService } from "../../src/approval/service.ts";
 import { DEFAULT_APPROVAL } from "../../src/approval/settings.ts";
 import type { Verifier } from "../../src/transport/verifier.ts";
 import { windowRig } from "../ceiling/harness.ts";
+import { JwtVerifier } from "../../src/auth/verifier.ts";
+import { AUDIENCE, ISSUER, TestIssuer } from "../auth/issuer.ts";
 
 const service = (verify: () => unknown): ApprovalService =>
   new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", host: "127.0.0.1", port: 0 }, notifier: new MemoryNotifier(), clock: () => 1_000, audit: () => undefined, listens: true, delegatedVerifier: { verify } as unknown as Verifier });
@@ -179,5 +181,49 @@ void describe("R5: a delegated approver's refusal is read as the transport reads
     console.log(`APPROVER a refusal whose error is no code → ${statuses.join(", ")}; rows ${JSON.stringify(rows)}`);
     assert.deepEqual(statuses, [500, 500, 429], "each is charged to the address: the third finds its budget spent");
     assert.deepEqual(rows, [{ event: "approval-unauthenticated-burst", fields: { principal: "unauthenticated", count: 3, windowS: 60, reasons: "error-not-a-code:3" } }], "and counted by its reason");
+  });
+});
+
+void describe("CSR-WO-3007 R1: a delegated approver's refusal is counted by the verifier's reason, as the transport counts it", () => {
+  let issuer: TestIssuer;
+  before(async () => {
+    issuer = await TestIssuer.start();
+  });
+  after(async () => {
+    await issuer.close();
+  });
+  const core = (): Verifier => new JwtVerifier({ issuer: ISSUER, jwksUrl: issuer.jwksUrl, audience: AUDIENCE, jwksCa: issuer.ca });
+  const token = (extra: Record<string, unknown>): string => issuer.mint(TestIssuer.claims(Math.floor(Date.now() / 1000), { sub: "approver-1", ...extra }));
+
+  void it("on the approval routes: a delegated token (act) is 401 and counted as act, and a wrong audience as aud", async () => {
+    for (const [extra, reason] of [[{ act: { sub: "agent-7" } }, "act"], [{ aud: "https://them.example.invalid" }, "aud"]] as const) {
+      const rows: { event: string; fields: Record<string, unknown> }[] = [];
+      const s = new ApprovalService({ settings: { ...DEFAULT_APPROVAL, backend: "listener", host: "127.0.0.1", port: 0 }, notifier: new MemoryNotifier(), clock: () => 1_000, audit: (event, fields) => rows.push({ event, fields }), listens: true, delegatedVerifier: core() });
+      const l = await startApprovalListener(s, { host: "127.0.0.1", port: 1 });
+      const reply = await fetch(`${l.url}/approval/requests/req-unknown`, { headers: { authorization: `Bearer ${token(extra)}` } })
+        .then(async (res) => ({ status: res.status, text: await res.text() }))
+        .finally(() => l.close());
+      const { status, text } = reply;
+      console.log(`APPROVER a delegated approver's ${reason} refusal → ${String(status)}; rows ${JSON.stringify(rows)}`);
+      assert.equal(status, 401);
+      assert.ok(!/\bact\b|\baud\b|agent-7|them\.example/.test(text), "no reason or claim value reaches the caller");
+      assert.deepEqual(rows, [{ event: "approval-unauthenticated-burst", fields: { principal: "unauthenticated", count: 1, windowS: 60, reasons: `${reason}:1` } }], `counted by its reason, ${reason}`);
+    }
+  });
+
+  void it("on the window routes: a delegated token (act) deciding a window is 401 and counted as act", async () => {
+    const r = await windowRig({ delegatedVerifier: core() });
+    try {
+      const p = await r.propose({ principal: "agent-a", tools: ["deploy"], purpose: "Planned maintenance", seconds: 60 });
+      const id = String((p.json as { proposed: { window: string } }).proposed.window);
+      const res = await r.listener("POST", `/approval/requests/${id}`, { bearer: token({ act: { sub: "agent-7" } }), body: { decision: "approve" } });
+      r.service.flushUnauthenticated();
+      const counted = r.of("approval-unauthenticated-burst");
+      console.log(`APPROVER window route, a delegated token → ${String(res.status)}; ${JSON.stringify(counted)}`);
+      assert.equal(res.status, 401);
+      assert.deepEqual(counted.map((f) => f["reasons"]), ["act:1"]);
+    } finally {
+      await r.close();
+    }
   });
 });

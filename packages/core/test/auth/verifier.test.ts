@@ -247,10 +247,12 @@ void describe("C8 (CSR-WO-3007): a delegated token is not its subject", () => {
     const checks = readFileSync(new URL("../../src/auth/CHECKS.md", import.meta.url), "utf8").replaceAll("\r\n", "\n");
     const row = checks.split("\n").find((l) => l.startsWith("| C8 |"));
     assert.ok(row !== undefined, "CHECKS.md has a C8 row");
-    assert.match(row, /top-level `act`/);
+    assert.match(row, /top-level claim named exactly `act`/);
+    assert.match(row, /no case folding, normalisation or near match/);
     assert.match(row, /RFC 8693 §4\.1/);
     assert.match(row, /\| `invalid_token` \| `act` \|$/);
     assert.match(checks, /\*\*`may_act` is not a grant\.\*\* The verifier never reads `may_act`/);
+    assert.match(checks, /An embedder that injects its own\nverifier into the transport, or as the delegated approver's verifier, must apply C8 itself\./);
   });
 });
 
