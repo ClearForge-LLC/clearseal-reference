@@ -1,6 +1,9 @@
 # CSR-WO-3007 — A delegated token is not its subject
 
-> **Status: written 2026-12-28.** A security fix found by `CSR-WO-6000a`'s measurement, which it interrupts.
+> **Status: merged `6298282` (PR #182, 2026-12-28).** Its external red team found nothing above Low and no way past
+> C8; fix round R1 stated in CHECKS.md what C8 recognises, its limit and the embedder's duty, and counts a refused
+> bearer on the approval and window routes by the verifier's reason (FEEDBACK §6). Earlier status, kept for the record:
+> written 2026-12-28. A security fix found by `CSR-WO-6000a`'s measurement, which it interrupts.
 > `-6000a` resumes after it.
 
 **Repo:** `ClearForge-LLC/clearseal-reference` · **Base:** live `main`. **Branch:** `wo/CSR-WO-3007`.
