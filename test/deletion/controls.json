@@ -14532,6 +14532,36 @@
       ]
     },
     {
+      "id": "listener-refusal-reason",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3007 R1, APR-22, G4: on the approval routes a delegated approver's refused bearer is counted by the verifier's reason, as the transport counts it (the stub counts it with no reason)",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/listener-refusal-reason.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "on the approval routes: a delegated token (act) is 401 and counted as act, and a wrong audience as aud"
+      ]
+    },
+    {
+      "id": "routes-refusal-reason",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-3007 R1, WIN-13, G4: on a window's delegated decision a refused bearer is counted by the verifier's reason (the stub counts it with no reason)",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/routes-refusal-reason.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "on the window routes: a delegated token (act) deciding a window is 401 and counted as act"
+      ]
+    },
+    {
       "id": "runner-suite-skip-counted",
       "section8": "Control-deletion job",
       "control": "CSR-WO-3003 R4: the test runner fails a skipped suite declared nowhere, naming it, though Node's summary counts neither the suite nor its tests (the stub lets it pass uncounted)",

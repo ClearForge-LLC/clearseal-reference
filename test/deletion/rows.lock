@@ -905,6 +905,8 @@ approval-verifier-contract
 approval-timed-out-sentinel
 listener-contract-counted
 routes-contract-counted
+listener-refusal-reason
+routes-refusal-reason
 runner-suite-skip-counted
 runner-filter-refused
 runner-node-options-refused
