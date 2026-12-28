@@ -35,7 +35,8 @@ import { tag } from "../../packages/core/test/fixtures/tools.ts";
 import { env, jwtPart, LOOPBACK, startLoopbackJwks, subjectOf } from "./loopback-jwks.ts";
 
 /** The slice of the client this spike uses, declared here, as spikes/2010-interop does: the spike is not a workspace,
- *  so the repository's lint runs without its node_modules and cannot resolve the client's own types. */
+ *  so the repository's lint runs without its node_modules and cannot resolve the client's own types. The specifier is
+ *  a literal: a computed one is a load the core's one-door test must list. */
 type OAuthTokens = { access_token: string; refresh_token?: string };
 type FetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>;
 interface ClientLike {
@@ -51,8 +52,7 @@ type Sdk = {
   UnauthorizedError: abstract new (...args: never[]) => Error;
   auth: (provider: unknown, options: { serverUrl: string; fetchFn: FetchFn }) => Promise<string>;
 };
-const SDK_MODULE = "@modelcontextprotocol/client";
-const { auth, Client, StreamableHTTPClientTransport, UnauthorizedError } = (await import(SDK_MODULE)) as Sdk;
+const { auth, Client, StreamableHTTPClientTransport, UnauthorizedError } = (await import("@modelcontextprotocol/client")) as Sdk;
 
 const say = (step: string, facts: Record<string, unknown>): void => { process.stdout.write(`${JSON.stringify({ step, ...facts })}\n`); };
 

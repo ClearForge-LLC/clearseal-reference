@@ -294,6 +294,10 @@ SDK, which the spike no longer runs.
   clean on the tree and the history.
 - **A CI failure, fixed.** The first push with the pinned client failed lint on CI: `e2e.ts` imported the client
   statically, CI installs only the root lockfile, and so the client's types did not resolve. Lint had passed here
-  only because the spike's own `node_modules` was present. `e2e.ts` now declares the slice of the client it uses and
-  loads the client by a dynamic import, as `spikes/2010-interop` does. T1 and T7 were run again after the change, with
-  the same results.
+  only because the spike's own `node_modules` was present. `e2e.ts` now declares the slice of the client it uses, as
+  `spikes/2010-interop` does, and loads the client by a dynamic import.
+  - The specifier is a literal. A computed one, as `2010-interop` uses, is a load the core's one-door test (NODE-12)
+    must list, and that list is under `packages/`, outside this spike's fence; the full check caught it.
+  - T1 and T7 ran again after the change to a declared slice, with the same results. The specifier's spelling changed
+    after that run; it names the same module, whose four exports the spike uses were checked to load.
+  - The spike's own typecheck needs its `node_modules`, as its run does; the repository's lint does not.
