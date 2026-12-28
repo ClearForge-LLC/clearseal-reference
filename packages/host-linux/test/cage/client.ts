@@ -884,12 +884,24 @@ export function phasesOf(kind: FillKind, spec: readonly string[]): { name: strin
       out.push({ name: `${k} ${String(size)}`, ran: (l) => l["kind"] === k && l["size"] === size });
     } else if (kind === "ordered" && /^f\d+$/.test(p)) out.push({ name: "files", ran: (l) => l["kind"] === "files" });
     else if (kind === "ordered" && /^v\d+x\d+$/.test(p)) out.push({ name: "mappings", ran: (l) => l["kind"] === "vmas" && "proc" in l });
-    // CSR-WO-3006 R1: the ordered form's cap (c<K>) is no phase.
-    else if (kind === "ordered" && /^c\d$/.test(p)) continue;
+    // CSR-WO-3006 R1: the cap (c<K>) is no phase, in every form that takes it.
+    else if (/^c\d$/.test(p)) continue;
     else if (kind !== "ordered" && /^\d+$/.test(p) && plain < 2) out.push(plain++ === 0 ? { name: "files", ran: (l) => l["kind"] === "files" } : { name: "mappings", ran: (l) => l["kind"] === "vmas" && !("proc" in l) });
     else out.push({ name: `${p} (not a phase the probe knows)`, ran: () => false });
   }
   return out;
+}
+
+/** The cap at four runs at once: each phase fills a third of the room it began with (c3). */
+export const CAP_AT_FOUR = 3;
+
+/** CSR-WO-3006 R1 (the architect's ruling on decision 7), extended to every form that runs more than one phase: the
+ *  spec a slab run of `kind` is sent at `count` runs at once. At four, every form with more than one phase (datagrams,
+ *  files, all, ordered) is capped, so each run completes every phase in its time; one run fills each phase to its
+ *  budget. The SysV form is not capped: refused through the shipped unit, and measured, not judged, without the
+ *  launcher. */
+export function specAt(kind: FillKind, spec: readonly string[], count: number): string[] {
+  return count === 4 && kind !== "msg" && phasesOf(kind, spec).length > 1 ? [`c${String(CAP_AT_FOUR)}`, ...spec] : [...spec];
 }
 
 /** CSR-WO-3006 R1: why a run's frame says it stopped, for the stops that end a run as no measure. */

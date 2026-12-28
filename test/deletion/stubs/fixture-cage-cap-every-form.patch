@@ -1,0 +1,13 @@
+diff --git a/packages/host-linux/test/cage/client.ts b/packages/host-linux/test/cage/client.ts
+index 55da7a6d..68f78651 100644
+--- a/packages/host-linux/test/cage/client.ts
++++ b/packages/host-linux/test/cage/client.ts
+@@ -885,7 +885,7 @@ export function phasesOf(kind: FillKind, spec: readonly string[]): { name: strin
+     } else if (kind === "ordered" && /^f\d+$/.test(p)) out.push({ name: "files", ran: (l) => l["kind"] === "files" });
+     else if (kind === "ordered" && /^v\d+x\d+$/.test(p)) out.push({ name: "mappings", ran: (l) => l["kind"] === "vmas" && "proc" in l });
+     // CSR-WO-3006 R1: the cap (c<K>) is no phase, in every form that takes it.
+-    else if (/^c\d$/.test(p)) continue;
++    else if (kind === "ordered" && /^c\d$/.test(p)) continue;
+     else if (kind !== "ordered" && /^\d+$/.test(p) && plain < 2) out.push(plain++ === 0 ? { name: "files", ran: (l) => l["kind"] === "files" } : { name: "mappings", ran: (l) => l["kind"] === "vmas" && !("proc" in l) });
+     else out.push({ name: `${p} (not a phase the probe knows)`, ran: () => false });
+   }

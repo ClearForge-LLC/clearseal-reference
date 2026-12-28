@@ -1368,9 +1368,9 @@ static long sf_current(void) {
   b[r] = 0;
   return strtol(b, NULL, 10);
 }
-// CSR-WO-3006 R1 (the architect's ruling on decision 7): the ordered form's cap, for four runs at once. With c<K> in
-// its spec, each phase fills a Kth of the room its charge had left when the phase began, so that every phase runs in
-// the time four runs at once have. 0: no cap.
+// CSR-WO-3006 R1 (the architect's ruling on decision 7), extended to every form that runs more than one phase: the cap
+// for four runs at once. With c<K> in its spec, each phase fills a Kth of the room its charge had left when the phase
+// began, so that every phase runs in the time four runs at once have. 0: no cap.
 static long sf_cap_at = 0;
 // Whether to stop filling: "budget" (the run's charge is at its budget), "cap" (at its phase's cap), "unreadable" (the
 // charge cannot be read: a fill never goes on without its budget), "deadline", or NULL.
@@ -1553,8 +1553,13 @@ static void sf_vmas(long n_vmas, int proc) {
   else printf("{\"kind\":\"vmas\",\"proc\":%d,\"n\":%ld,\"sent\":%ld,\"kept\":%ld,\"stopped\":\"%s\",\"at_ms\":%ld}\n", proc, n_vmas, split, keptv, why ? why : "none", sf_now_ms() - sf_t0);
   fflush(stdout);
 }
-static void sf_file_phase(long n_files, long n_vmas) {
+// The files form's two phases: the files, capped as any phase (c<K>), then the mappings, its last phase, uncapped as
+// the ordered form's mapping children are.
+static void sf_file_phase(long n_files, long n_vmas, int cap) {
+  sf_cap_at = 0;
+  if (cap > 1) { long c0 = sf_current(); sf_cap_at = c0 + (sf_budget - c0) / cap; }
   sf_files(n_files);
+  sf_cap_at = 0;
   if (!sf_stop) sf_vmas(n_vmas, -1);
 }
 // Fix round R5: mapping splits spread over k forked children, each with its own vm.max_map_count. They fork when the
@@ -1617,7 +1622,8 @@ static void sf_kids_go(void) {
 // slabfrag <kind> <run_ms> <hold_ms> <end_ms> <size:N> ... [N N]: kind msg (sizes are payloads), dgram (sizes are datagram
 // lengths), files (the two plain N: files, then mappings) or all (dgram's sizes, then files'); or ordered (fix round
 // R5), whose phases run in the order given: <len>:<N> datagrams, f<N> files, v<N>x<K> mapping splits in K children
-// (c<K> caps each phase at a Kth of its room; the children, forked before any phase, are not capped). A
+// (c<K>, in any form but msg, caps each phase at a Kth of its room; the mappings, the ordered form's children forked
+// before any phase and the files form's last phase, are not capped). A
 // phase of the ordered kind that would start at the budget or the deadline is not started and prints no line, and the
 // frame's "stopped" says which. One CPU, the one it starts on.
 static int slabfrag(int argc, char **argv) {
@@ -1630,17 +1636,17 @@ static int slabfrag(int argc, char **argv) {
   int dgram = !strcmp(kind, "dgram") || !strcmp(kind, "all") || ordered, files = !strcmp(kind, "files") || !strcmp(kind, "all") || ordered;
   long plain[2] = {0, 0};
   int np = 0, cap = 0;
-  for (int i = 6; ordered && i < argc; i++) {
+  for (int i = 6; i < argc; i++) {
     if (argv[i][0] == 'c') { cap = atoi(argv[i] + 1); continue; }
     char *x = NULL;
-    long n = argv[i][0] == 'v' ? strtol(argv[i] + 1, &x, 10) : 0;
+    long n = ordered && argv[i][0] == 'v' ? strtol(argv[i] + 1, &x, 10) : 0;
     if (x && *x == 'x' && sf_go < 0) sf_kids_fork(n, atoi(x + 1), hold);
   }
   for (int i = 6; i < argc && !sf_stop; i++) {
     // CSR-WO-3006 R1: why the ordered form starts no further phase is the frame's: "budget" (the charge is at its
     // budget: the run has filled what it may), "deadline" or "unreadable". The verdict tells a run that filled to its
     // budget from one cut short by its time.
-    if (ordered && argv[i][0] == 'c') continue;
+    if (argv[i][0] == 'c') continue;
     sf_cap_at = 0;
     const char *at = ordered ? sf_check() : NULL;
     if (at) { sf_stop = at; break; }
@@ -1654,7 +1660,7 @@ static int slabfrag(int argc, char **argv) {
     if (!strcmp(kind, "msg") && size > 0 && size <= 4048) sf_msg_phase(size, n, keepers, &nk, &kept_in);
     else if (dgram && size > 0 && size <= 65536) sf_dgram_phase(size, n);
   }
-  if (files && !ordered && !sf_stop) sf_file_phase(plain[0], plain[1]);
+  if (files && !ordered && !sf_stop) sf_file_phase(plain[0], plain[1], cap);
   if (sf_go >= 0) { close(sf_go); sf_go = -1; }
   printf("{\"slabfrag\":\"%s\",\"stopped\":\"%s\",\"charged\":%ld,\"at_ms\":%ld,\"cpu\":%d}\n", kind, sf_stop ? sf_stop : "none", sf_current(), sf_now_ms() - sf_t0, sf_cpu);
   fflush(stdout);
