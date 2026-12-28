@@ -12,7 +12,7 @@ import process from "node:process";
 import { after, describe, it } from "node:test";
 
 import { ROWS, variant } from "./cage/variant.ts";
-import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeInodePin, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillMeasurement, whyNothing, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
+import { CageRefusal, exchange, judgeControllers, asRefusal, judgeArch, judgeCorePattern, judgeSystemd, judgeHugePages, judgeAccount, judgeCiOnly, judgeTipc, DYNAMIC_USER, skeleton, judgeInterpreter, judgeReadBack, judgeSkeleton, judgeSocket, judgeSocketUnit, judgeTrust, judgeUnits, judgeLauncher, judgeLauncherSource, judgeOvercommit, judgeSignalBudget, SIGNALS_PER_RUN, SIGNAL_MARGIN, judgeHostMemory, judgeInodePin, judgeSocketBuffers, judgeUsrLayout, FILL_FLOOR_PER_RUN, judgeFill, type FillKind, type FillMeasurement, specAt, whyNothing, UNCHARGED_PER_RUN, HOST_MARGIN, INODE_PIN, WMEM_MAX_MEASURED, LAUNCHER_SOURCE, LAUNCHER_SOURCE_DIGEST, judgeFilters, judgeLock, judgeRun, LAUNCHER, SECCOMP_FILTERS_SYSTEMD, preflight, readFrame, REFUSAL_MAX, UNITS, visited, type SocketFacts, type UnitFacts, DENTRY_PIN, dentryPage, devName, hostInodes, linkEnd, mountsOf, type Ext4Count, type UsrPath } from "./cage/client.ts";
 import { NAMESPACES, SETUID, type ReadBack } from "./cage/program.ts";
 
 const NODE_UID = 1001;
@@ -565,13 +565,32 @@ void describe("CSR-WO-3002 part B: the cage fixture's client fails closed", () =
     const files = [{ kind: "files", n: 21, kept: 9473, stopped: "budget", fill_ms: 2995, at_ms: 4688 }, { kind: "vmas", n: 21, kept: 12971, stopped: "deadline", at_ms: 7698 }];
     const f: FillMeasurement = { ...one, name: "files, 1 run", kind: "files", runs: [[...files, { slabfrag: "files", stopped: "deadline", charged: 1 }]], asked: ["21", "21"] };
     assert.deepEqual(judgeFill(f), []);
-    for (const stopped of ["deadline", "budget"]) assert.match(judgeFill({ ...f, runs: [[files[0] ?? {}, { slabfrag: "files", stopped, charged: 1 }]] }).join(), new RegExp(`files, 1 run, run 1: truncated: it ran files of files, mappings, and stopped at ${stopped}$`), stopped);
+    // "end" is the shape main run 52220085972 printed for four uncapped files runs at once: the files to the run's end.
+    for (const stopped of ["deadline", "budget", "end"]) assert.match(judgeFill({ ...f, runs: [[files[0] ?? {}, { slabfrag: "files", stopped, charged: 1 }]] }).join(), new RegExp(`files, 1 run, run 1: truncated: it ran files of files, mappings, and stopped at ${stopped}$`), stopped);
     // Four ordered runs at once, capped (c3, the architect's ruling on decision 7): the cap is no phase, a phase at its
-    // cap ran, and a capped run without its mappings is truncated as any other; outside the ordered form c3 is no phase.
+    // cap ran, and a capped run without its mappings is truncated as any other.
     const capped = (whole as Record<string, unknown>[]).map((l) => ("kept" in l && l["kind"] === "dgram" ? { ...l, stopped: "cap" } : l));
     assert.deepEqual(judgeFill({ ...one, runs: [capped], asked: ["c3", ...spec] }), []);
     assert.deepEqual(judgeFill({ ...one, runs: [capped.filter((l) => l["kind"] !== "vmas")], asked: ["c3", ...spec] }), ["ordered, 1 run, run 1: truncated: it ran dgram 100, dgram 704, dgram 1728, dgram 3776, dgram 7872, files of dgram 100, dgram 704, dgram 1728, dgram 3776, dgram 7872, files, mappings, and stopped at none"]);
-    assert.match(judgeFill({ ...one, kind: "all", runs: [[{ kind: "files", kept: 1 }, { slabfrag: "all", stopped: "none" }]], asked: ["c3"] }).join(), /truncated: it ran no phase of c3 \(not a phase the probe knows\)/);
+    // The same rule in every form that runs more than one phase at four at once (main run 52220085972): c3 is no phase
+    // of the all form or the files form either. Four all runs at once, capped, in that run's shape: every phase ran,
+    // so it passes; the shape that run printed, the files to the run's end and no mappings, is still truncated.
+    // specAt: at four runs at once, every form with more than one phase is capped, the files form included; one run is
+    // not, nor the SysV form, nor a form of one phase.
+    const forms: [FillKind, string[]][] = [["dgram", ["7872:4", "3776:8", "100:23"]], ["files", ["21", "21"]], ["all", ["7872:4", "100:23", "21", "21"]], ["ordered", spec]];
+    for (const [kind, s] of forms) {
+      assert.deepEqual(specAt(kind, s, 4), ["c3", ...s], `${kind} at four is capped`);
+      assert.deepEqual(specAt(kind, s, 1), s, `${kind} at one is not`);
+    }
+    assert.deepEqual(specAt("msg", ["4048:8", "2000:16"], 4), ["4048:8", "2000:16"]);
+    assert.deepEqual(specAt("dgram", ["7872:4"], 4), ["7872:4"]);
+    const allSpec = ["c3", "7872:4", "3776:8", "1728:16", "704:16", "100:23", "21", "21"];
+    const sent = [7872, 3776, 1728, 704, 100].map((size) => ({ kind: "dgram", size, kept: 1728, stopped: "cap" }));
+    const all: FillMeasurement = { ...one, name: "all, 1 run", kind: "all", asked: allSpec, runs: [[...sent, { kind: "files", n: 21, kept: 2597, stopped: "cap", fill_ms: 937, at_ms: 2716 }, { kind: "vmas", n: 21, kept: 5023, stopped: "deadline", at_ms: 7102 }, { slabfrag: "all", stopped: "deadline", charged: 1, at_ms: 7102 }]] };
+    assert.deepEqual(judgeFill(all), []);
+    assert.deepEqual(judgeFill({ ...all, runs: [[...sent, { kind: "files", n: 21, kept: 5279, stopped: "end", fill_ms: 2630, at_ms: 7419 }, { slabfrag: "all", stopped: "end", charged: 1, at_ms: 7419 }]] }), ["all, 1 run, run 1: truncated: it ran dgram 7872, dgram 3776, dgram 1728, dgram 704, dgram 100, files of dgram 7872, dgram 3776, dgram 1728, dgram 704, dgram 100, files, mappings, and stopped at end"]);
+    assert.deepEqual(judgeFill({ ...f, asked: ["c3", "21", "21"], runs: [[{ ...files[0], stopped: "cap" }, files[1] ?? {}, { slabfrag: "files", stopped: "deadline", charged: 1 }]] }), []);
+    assert.match(judgeFill({ ...f, asked: ["c3", "21", "21"], runs: [[{ ...files[0], stopped: "cap" }, { slabfrag: "files", stopped: "end", charged: 1 }]] }).join(), /files, 1 run, run 1: truncated: it ran files of files, mappings, and stopped at end$/);
     // In the ordered form only one digit is a cap (the program passes no other), and any other token is no phase it knows.
     for (const t of ["c10", "q1"]) assert.match(judgeFill({ ...one, runs: [whole], asked: [t, ...spec] }).join(), new RegExp(`of ${t} \\(not a phase the probe knows\\)`), t);
     // The datagram form: each size is a phase, matched by its size.
