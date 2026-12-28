@@ -104,3 +104,53 @@ Branch `wo/CSR-WO-3007`, from `main` at `9881a28`. `main`'s FEEDBACK at the bran
 - Public text is class-level: no issuer or product name, no reproduction, no request parameters, claim values or
   identifiers.
 - The CI run at the parked head is in the PR's description.
+
+## 6. R1: the external red team's round
+
+The external red team found nothing above Low and no way past C8. The architect's three items:
+
+1. **Text.** CHECKS.md C7, C8 and the stated limit, and the architecture's line, now say:
+   - C8 recognises only a top-level claim named exactly `act`, with no case folding, normalisation or near match;
+   - delegation an issuer leaves unrecorded, or records under any other claim name, is served as the subject.
+   The limit names a token minted for a client other than the one the subject authorised, by token exchange or
+   impersonation, so it does not describe an ordinary login. The `CHECKS.md` test pins the new wording.
+2. **An injected verifier.** `CHECKS.md` says an embedder that injects its own verifier into the transport, or as the
+   delegated approver's verifier, must apply C8 itself.
+   - The node's own start, by its entry or `startNodeFromEnv`, always uses the core's verifier for its listener and
+     its delegated approver.
+   - An in-process caller that builds its own settings for `PreparedNode.prepare` is an embedder, and an installed core
+     starts only by its entry. The round's change review found that case; the sentence names it.
+3. **The routes' audit row. Chosen: pass the reason.** The approval routes (`approval/listener.ts`) and the window
+   routes (`ceiling/routes.ts`) counted a delegated approver's refused bearer with no reason. Each now passes the
+   verifier's refusal reason to the row, as the transport does.
+   - The row's shape is otherwise unchanged. `approval-unauthenticated-burst` already carried its `reasons` tally, for
+     contract breaches and proposal refusals. APR-22 says so, so `CHECKS.md` needs no exception.
+   - The reason can carry no caller text. A refusal's reason is kept only when it is one of `REFUSAL_REASONS`, and
+     the tally's names are bounded by the audit policy.
+   - The 401 is the same body whatever the reason.
+   - **Red-proofs, with the core's verifier and the test issuer:**
+     - on the approval routes, a delegated token is 401 and counted as `act`, and a wrong audience is counted as `aud`;
+     - on the window routes, a delegated token deciding a window is 401 and counted as `act`.
+     Without the route change, both fail.
+   - **Rows:** `listener-refusal-reason` and `routes-refusal-reason`; each stub counts the refusal with no reason.
+
+**Stubs remade.** Five existing stubs whose context ran through R1's lines were made again from the committed tree:
+`approval-unauthenticated-aggregated`, `listener-contract-counted`, `routes-contract-counted`,
+`window-requests-verified-only` and `auth-c8-checks-row`. Each deletes what it deleted before.
+`window-requests-verified-only` also restores the counting line it narrows, so it still builds. Each of the seven
+stubs this round added or changed typechecks applied alone.
+
+**Rows.** After merging `main` (`81df71f`), every row over the files the branch changed was run: 88 rows, each red by
+assertion, compared by id. The coverage gate passes.
+
+**Passes on R1's diff:**
+- **Change review: no findings, no hardening items.**
+  - It confirmed the reason is bounded to the fixed list and the tally's names fit the audit policy.
+  - It found the row's shape unchanged and the 401 not varying by reason.
+  - It confirmed the text matches the code. Its one precision point, `PreparedNode.prepare`, is in item 2.
+  - **Info, logged as backlog:** the name `malformed` is both a verifier reason and a window-proposal refusal, so one
+    tally can merge a malformed bearer with a malformed proposal. That loses forensic precision only. A prefix or a
+    distinct name would fix it; out of this round's scope.
+- **Reduction pass (diff):** −0 net · 0 duplicates removed · 0 dead paths removed · 0 protected kept · 1 finding, not
+  taken. The proposed cut was the wrong-audience case in the approval-route test. It stays, because it is the only
+  proof that the route passes the verifier's reason through rather than naming `act` itself.

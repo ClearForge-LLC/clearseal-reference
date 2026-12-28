@@ -64,8 +64,10 @@ serves it as the subject. Operators turn token exchange and impersonation off at
 where the issuer allows it.
 
 **A verifier an embedder injects.** C8, like every row here, is the core's verifier's. An embedder that injects its own
-verifier into the transport, or as the delegated approver's verifier, must apply C8 itself. The node's own path always
-uses the core's verifier, for its listener and its delegated approver alike (`node/settings.ts`).
+verifier into the transport, or as the delegated approver's verifier, must apply C8 itself. The node's own start, by its
+entry or `startNodeFromEnv`, always uses the core's verifier for its listener and its delegated approver
+(`node/settings.ts`). An in-process caller that builds its own settings for `PreparedNode.prepare` is an embedder, and
+an installed core starts only by its entry.
 
 ## JWKS
 
