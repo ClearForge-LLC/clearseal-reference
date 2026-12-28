@@ -48,9 +48,26 @@ Sources:
 | C4a | `exp` is no further than `now + skew + AUTH_MAX_TOKEN_LIFETIME_S` (default 86400 s, 60 to 604800): the issuer sets the lifetime, this bounds it, and it needs no `iat` | CSR-WO-1003a; red-team F4 | `invalid_token` | `exp-horizon` |
 | C5 | `nbf`, when present, is a number and `nbf < now + skew` | RFC 7519 | `invalid_token` | `nbf` |
 | C6 | `iat`, when present, is a number and not later than `now + skew` | RFC 7519 | `invalid_token` | `iat` |
-| C7 | `sub` is required: a non-empty string of at most 256 UTF-16 code units. It is the principal's id, and nothing else in the token is trusted for identity | RFC 8725 *Validate Issuer and Subject*; architecture §5 *Authorization server* | `invalid_token` | `sub` |
+| C7 | `sub` is required: a non-empty string of at most 256 UTF-16 code units. It is the principal's id only when the token has no top-level claim named exactly `act` (C8), and nothing else in the token is trusted for identity | RFC 8725 *Validate Issuer and Subject*; architecture §5 *Authorization server* | `invalid_token` | `sub` |
+| C8 | A token whose payload has a top-level claim named exactly `act` is refused, whatever `act` holds: an object, an empty object, `null`, a string or an array. `act` names a party acting on the subject's behalf, so the call is not the subject's own, and serving it as `sub` would name the wrong caller. C8 recognises only that one claim: it does no case folding, normalisation or near match, and delegation an issuer leaves unrecorded, or records under any other claim name, is served as the subject (the stated limit below). Runs after C7, whatever the token's `typ`. No setting turns it off. Delegation is accepted in no form until caller entitlement (`CSR-WO-6001`) can name the pair of subject and acting party | RFC 8693 §4.1 (`act`), §4.4 (`may_act`) | `invalid_token` | `act` |
 
 **The skew** is `AUTH_CLOCK_SKEW_S`, default 60 s: a stated constant, not a library default.
+
+**`may_act` is not a grant.** The verifier never reads `may_act` (RFC 8693 §4.4). A token that carries `may_act`
+without `act` is judged by the rows above as any other token, and its principal is its `sub`. No change may take
+`may_act` as permission for anyone to act.
+
+**Stated limit: delegation the token does not state as `act`.** C8 sees only a top-level `act`. A token minted for a
+client other than the one the subject authorised, by token exchange or by impersonation, is indistinguishable from the
+subject's own token when the issuer records no `act`, or records the acting party under another claim name, and the node
+serves it as the subject. Operators turn token exchange and impersonation off at the issuer, or narrow them by policy,
+where the issuer allows it.
+
+**A verifier an embedder injects.** C8, like every row here, is the core's verifier's. An embedder that injects its own
+verifier into the transport, or as the delegated approver's verifier, must apply C8 itself. The node's own start, by its
+entry or `startNodeFromEnv`, always uses the core's verifier for its listener and its delegated approver
+(`node/settings.ts`). An in-process caller that builds its own settings for `PreparedNode.prepare` is an embedder, and
+an installed core starts only by its entry.
 
 ## JWKS
 

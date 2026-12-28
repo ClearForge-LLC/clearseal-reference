@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/auth/CHECKS.md b/packages/core/src/auth/CHECKS.md
+index 9fbc7bf4..d44c5e89 100644
+--- a/packages/core/src/auth/CHECKS.md
++++ b/packages/core/src/auth/CHECKS.md
+@@ -49,7 +49,6 @@ Sources:
+ | C5 | `nbf`, when present, is a number and `nbf < now + skew` | RFC 7519 | `invalid_token` | `nbf` |
+ | C6 | `iat`, when present, is a number and not later than `now + skew` | RFC 7519 | `invalid_token` | `iat` |
+ | C7 | `sub` is required: a non-empty string of at most 256 UTF-16 code units. It is the principal's id only when the token has no top-level claim named exactly `act` (C8), and nothing else in the token is trusted for identity | RFC 8725 *Validate Issuer and Subject*; architecture §5 *Authorization server* | `invalid_token` | `sub` |
+-| C8 | A token whose payload has a top-level claim named exactly `act` is refused, whatever `act` holds: an object, an empty object, `null`, a string or an array. `act` names a party acting on the subject's behalf, so the call is not the subject's own, and serving it as `sub` would name the wrong caller. C8 recognises only that one claim: it does no case folding, normalisation or near match, and delegation an issuer leaves unrecorded, or records under any other claim name, is served as the subject (the stated limit below). Runs after C7, whatever the token's `typ`. No setting turns it off. Delegation is accepted in no form until caller entitlement (`CSR-WO-6001`) can name the pair of subject and acting party | RFC 8693 §4.1 (`act`), §4.4 (`may_act`) | `invalid_token` | `act` |
+ 
+ **The skew** is `AUTH_CLOCK_SKEW_S`, default 60 s: a stated constant, not a library default.
+ 

@@ -288,6 +288,10 @@ auth-c4a-horizon
 auth-c5-nbf
 auth-c6-iat
 auth-c7-sub
+auth-c8-act
+auth-c8-after-c7
+auth-c8-reason
+auth-c8-checks-row
 auth-g1-blank-config
 auth-j1-https
 auth-j2-ttl
@@ -901,6 +905,8 @@ approval-verifier-contract
 approval-timed-out-sentinel
 listener-contract-counted
 routes-contract-counted
+listener-refusal-reason
+routes-refusal-reason
 runner-suite-skip-counted
 runner-filter-refused
 runner-node-options-refused

@@ -173,6 +173,8 @@ export class JwtVerifier implements Verifier {
     if (iat !== undefined && (typeof iat !== "number" || !Number.isFinite(iat) || iat > now + this.#skewS)) return fail("iat");
     const sub = payload["sub"]; // C7
     if (typeof sub !== "string" || sub.length === 0 || sub.length > 256) return fail("sub");
+    // C8: a token naming an acting party (RFC 8693 `act`) is not its subject's own call; refused whatever `act` holds.
+    if (Object.hasOwn(payload, "act")) return fail("act");
     return { ok: true, principal: { id: sub } };
   }
 }

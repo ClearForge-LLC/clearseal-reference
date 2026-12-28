@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/auth/verifier.ts b/packages/core/src/auth/verifier.ts
+index cfc0b42e..6571fc97 100644
+--- a/packages/core/src/auth/verifier.ts
++++ b/packages/core/src/auth/verifier.ts
+@@ -174,7 +174,7 @@ export class JwtVerifier implements Verifier {
+     const sub = payload["sub"]; // C7
+     if (typeof sub !== "string" || sub.length === 0 || sub.length > 256) return fail("sub");
+     // C8: a token naming an acting party (RFC 8693 `act`) is not its subject's own call; refused whatever `act` holds.
+-    if (Object.hasOwn(payload, "act")) return fail("act");
++    if (Object.hasOwn(payload, "act")) return fail("sub");
+     return { ok: true, principal: { id: sub } };
+   }
+ }

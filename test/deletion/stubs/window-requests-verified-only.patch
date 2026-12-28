@@ -1,5 +1,5 @@
 diff --git a/packages/core/src/ceiling/routes.ts b/packages/core/src/ceiling/routes.ts
-index 148f985..497ec9a 100644
+index eb19ced7..497ec9a6 100644
 --- a/packages/core/src/ceiling/routes.ts
 +++ b/packages/core/src/ceiling/routes.ts
 @@ -129,12 +129,12 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean>
@@ -7,8 +7,9 @@ index 148f985..497ec9a 100644
        return true;
      }
 -    if (verdict === undefined || verdict === "timeout" || verdict.kind !== "principal") {
+-      service.noteUnauthenticated(verdict !== undefined && verdict !== "timeout" && verdict.kind === "refused" ? verdict.reason : undefined);
 +    if (verdict === "timeout") {
-       service.noteUnauthenticated();
++      service.noteUnauthenticated();
        fail(401, { error: "unauthenticated" });
        return true;
      }

@@ -286,8 +286,8 @@ export async function startApprovalListener(service: ApprovalService, main: { ho
     }
     const approver = verdict.kind === "principal" ? verdict.id : "";
     if (approver === "") {
-      // APR-22: counted into one row per window, not a row each.
-      service.noteUnauthenticated();
+      // APR-22: counted into one row per window, not a row each, by the verifier's reason as the transport counts it.
+      service.noteUnauthenticated(verdict.kind === "refused" ? verdict.reason : undefined);
       fail(401, { error: "unauthenticated" });
       return;
     }
