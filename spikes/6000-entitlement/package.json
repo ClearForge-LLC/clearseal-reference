@@ -1,0 +1,11 @@
+{
+  "name": "@clearseal/spike-6000-entitlement",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CSR-WO-6000a: the core's verifier and transport, and a stock MCP client, against a self-hosted issuer on loopback. Not a workspace, not a dependency of any package; no dependency of its own (the client is the SDK the core already pins).",
+  "scripts": {
+    "verdict": "node node-verdict.ts",
+    "e2e": "node e2e.ts"
+  }
+}
