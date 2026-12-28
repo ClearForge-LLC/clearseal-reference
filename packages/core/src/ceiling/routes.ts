@@ -130,7 +130,7 @@ export async function serveWindowRoute(c: WindowRouteContext): Promise<boolean> 
       return true;
     }
     if (verdict === undefined || verdict === "timeout" || verdict.kind !== "principal") {
-      service.noteUnauthenticated();
+      service.noteUnauthenticated(verdict !== undefined && verdict !== "timeout" && verdict.kind === "refused" ? verdict.reason : undefined);
       fail(401, { error: "unauthenticated" });
       return true;
     }

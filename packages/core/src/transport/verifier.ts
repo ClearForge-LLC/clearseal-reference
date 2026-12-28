@@ -32,7 +32,7 @@ export type ContractBreach = "verifier-threw" | "not-a-verdict" | "verdict-unrea
 
 /** The refusal reasons the core's own verifier gives (`auth/verifier.ts` takes its reasons from this type), the one
  *  list (R5): a refused verdict's `reason` is kept only when it is one of these. */
-export const REFUSAL_REASONS = Object.freeze(["missing", "scheme", "malformed-bearer", "malformed", "payload", "header", "alg", "crit", "typ", "kid", "unknown-kid", "jwks-unavailable", "key-mismatch", "signature", "iss", "aud", "exp", "exp-horizon", "nbf", "iat", "sub"] as const);
+export const REFUSAL_REASONS = Object.freeze(["missing", "scheme", "malformed-bearer", "malformed", "payload", "header", "alg", "crit", "typ", "kid", "unknown-kid", "jwks-unavailable", "key-mismatch", "signature", "iss", "aud", "exp", "exp-horizon", "nbf", "iat", "sub", "act"] as const);
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 
 /** The longest retry-after an unavailable verdict may ask for, in seconds: the transport's own bound on Retry-After. */

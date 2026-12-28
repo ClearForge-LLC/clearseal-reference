@@ -4900,6 +4900,92 @@
       ]
     },
     {
+      "id": "auth-c8-act",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3007, C8: a token with a top-level act is refused, whatever act holds (the stub deletes the check, so a delegated token is served as its sub)",
+      "touches": [
+        "packages/core/src/auth/verifier.ts"
+      ],
+      "stub": "stubs/auth-c8-act.patch",
+      "tests": [
+        "packages/core/test/auth/verifier.test.ts",
+        "packages/core/test/auth/transport.test.ts"
+      ],
+      "mustFail": [
+        "C8 act an object naming an acting party → invalid_token / act",
+        "C8 act an empty object → invalid_token / act",
+        "C8 act null → invalid_token / act",
+        "C8 act a string → invalid_token / act",
+        "C8 act an array → invalid_token / act",
+        "C8 act beside may_act → invalid_token / act",
+        "C8 act with typ JWT → invalid_token / act",
+        "C8 act with typ absent → invalid_token / act",
+        "C8 act with typ at+jwt, strict typ required → invalid_token / act",
+        "C8 act spelled with a Unicode escape in its key → invalid_token / act",
+        "C8 a delegated token (act): 401 invalid_token, not dispatched; its reason reaches the audit seam and never the client",
+        "closing the transport writes the window's row: every refusal above by its reason"
+      ],
+      "checks": [
+        "C8"
+      ]
+    },
+    {
+      "id": "auth-c8-after-c7",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3007, C8 runs after C7 (the stub moves the check above C7, so a token with act and no sub is refused act, not sub)",
+      "touches": [
+        "packages/core/src/auth/verifier.ts"
+      ],
+      "stub": "stubs/auth-c8-after-c7.patch",
+      "tests": [
+        "packages/core/test/auth/verifier.test.ts"
+      ],
+      "mustFail": [
+        "C8 after C7: a token with act and no sub is refused sub"
+      ]
+    },
+    {
+      "id": "auth-c8-reason",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3007, C8's reason is act (the stub refuses with the reason sub, so the audit row cannot tell a delegated token from a bad subject)",
+      "touches": [
+        "packages/core/src/auth/verifier.ts"
+      ],
+      "stub": "stubs/auth-c8-reason.patch",
+      "tests": [
+        "packages/core/test/auth/verifier.test.ts",
+        "packages/core/test/auth/transport.test.ts"
+      ],
+      "mustFail": [
+        "C8 act an object naming an acting party → invalid_token / act",
+        "C8 act an empty object → invalid_token / act",
+        "C8 act null → invalid_token / act",
+        "C8 act a string → invalid_token / act",
+        "C8 act an array → invalid_token / act",
+        "C8 act beside may_act → invalid_token / act",
+        "C8 act with typ JWT → invalid_token / act",
+        "C8 act with typ absent → invalid_token / act",
+        "C8 act with typ at+jwt, strict typ required → invalid_token / act",
+        "C8 act spelled with a Unicode escape in its key → invalid_token / act",
+        "closing the transport writes the window's row: every refusal above by its reason"
+      ]
+    },
+    {
+      "id": "auth-c8-checks-row",
+      "section8": "401 + protected-resource metadata; audience-bound verify",
+      "control": "CSR-WO-3007, CHECKS.md states C8 and its reason (the stub deletes the C8 row)",
+      "touches": [
+        "packages/core/src/auth/CHECKS.md"
+      ],
+      "stub": "stubs/auth-c8-checks-row.patch",
+      "tests": [
+        "packages/core/test/auth/verifier.test.ts"
+      ],
+      "mustFail": [
+        "CHECKS.md states C8 with its reason act, and that may_act is not a grant"
+      ]
+    },
+    {
       "id": "auth-g1-blank-config",
       "section8": "401 + protected-resource metadata; audience-bound verify",
       "control": "CSR-WO-2008c §1.3, G1: a blank AUTH_ISSUER, AUTH_JWKS_URL or AUTH_AUDIENCE refuses start (the stub deletes the check)",
@@ -14443,6 +14529,36 @@
       ],
       "mustFail": [
         "on the window routes too: a verifier that throws on a delegated decision of a window is 500, counted as verifier-threw"
+      ]
+    },
+    {
+      "id": "listener-refusal-reason",
+      "section8": "Approval gate; grant ≠ redemption; expiry",
+      "control": "CSR-WO-3007 R1, APR-22, G4: on the approval routes a delegated approver's refused bearer is counted by the verifier's reason, as the transport counts it (the stub counts it with no reason)",
+      "touches": [
+        "packages/core/src/approval/listener.ts"
+      ],
+      "stub": "stubs/listener-refusal-reason.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "on the approval routes: a delegated token (act) is 401 and counted as act, and a wrong audience as aud"
+      ]
+    },
+    {
+      "id": "routes-refusal-reason",
+      "section8": "Capability ceiling and tiered windows",
+      "control": "CSR-WO-3007 R1, WIN-13, G4: on a window's delegated decision a refused bearer is counted by the verifier's reason (the stub counts it with no reason)",
+      "touches": [
+        "packages/core/src/ceiling/routes.ts"
+      ],
+      "stub": "stubs/routes-refusal-reason.patch",
+      "tests": [
+        "packages/core/test/approval/delegated-verifier.test.ts"
+      ],
+      "mustFail": [
+        "on the window routes: a delegated token (act) deciding a window is 401 and counted as act"
       ]
     },
     {
