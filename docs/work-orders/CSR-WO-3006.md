@@ -1,6 +1,12 @@
 # CSR-WO-3006 — The Lows backlog, a robust inode bound, and a trigger for code from outside the project
 
-> **Status: written 2026-12-27, not fired.** The backlog the external re-tests of `-3000` and `-3005a` left as Lows
+> **Status: merged `9881a28` (PR #180, 2026-12-27).** Its external red team found nothing above Low; fix round R1
+> fixed the six Lows with red-proofs and corrected the text its Infos name (FEEDBACK §6). Group C's pull-request job is
+> built on the gate's option (b). The gate's steps for it, done 2026-12-27: the repository's Actions policy allowing
+> only `pull_request_target` for `.github/workflows/author.yml` is active; the job's first run passed on PR #181; and
+> `pull-request author` is required on `main`, pinned to the GitHub Actions app, with runs from all outside
+> contributors held for approval. Earlier status, kept for the record: written 2026-12-27,
+> not fired. The backlog the external re-tests of `-3000` and `-3005a` left as Lows
 > and Infos, grouped by subsystem, plus one fragile CI figure and the trigger that brings the rest of `-3005` back.
 > Security-relevant (the core's cage changes): the architect reviews it, a change review and an adversarial subagent
 > run before park, and an external red team runs only if either finds a Medium or above. The stop rule holds.
