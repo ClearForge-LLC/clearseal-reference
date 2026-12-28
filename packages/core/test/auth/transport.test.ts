@@ -142,6 +142,16 @@ void describe("refusals at the transport (G3, H1, H3, WO §5.5)", () => {
     assert.deepEqual(audits.slice(before), [], "counted by its reason, `aud` (G4)");
   });
 
+  void it("C8 a delegated token (act): 401 invalid_token, not dispatched; its reason reaches the audit seam and never the client", async () => {
+    const before = audits.length;
+    const r = await call("whoami", token({ sub: "alice", act: { sub: "mallory" } }));
+    transcript("delegated token", "curl -i -X POST /mcp -H 'Authorization: Bearer <token, sub alice, act mallory>'", r);
+    assert.equal(r.status, 401);
+    assert.equal(r.headers["www-authenticate"], `Bearer resource_metadata="${PRM_URL}", error="invalid_token"`);
+    assert.ok(!/\bact\b|alice|mallory/.test(`${r.text}${String(r.headers["www-authenticate"])}`), "no check or claim value reaches the client");
+    assert.deepEqual(audits.slice(before), [], "counted by its reason, `act` (G4)");
+  });
+
   void it("H3 a scheme other than Bearer: 401 with the challenge and no error code (RFC 6750)", async () => {
     const r = await raw(t, { headers: { ...modernHeaders("tools/call", "whoami"), authorization: "Basic dXNlcjpwYXNz" }, body: JSON.stringify(modernBody("tools/call", { name: "whoami", arguments: {} })) });
     assert.equal(r.status, 401);
@@ -247,7 +257,7 @@ void describe("G3, G4: the reasons reach the audit, in the unauthenticated-burst
     const row = JSON.parse(json ?? "{}") as { principal: string; reasons: string };
     assert.equal(row.principal, "unauthenticated");
     const reasons = new Map(row.reasons.split(",").map((p) => p.split(":") as [string, string]));
-    for (const reason of ["missing", "aud", "token-elsewhere", "scheme", "duplicate-authorization"]) assert.ok(reasons.has(reason), `${reason} is tallied: ${row.reasons}`);
+    for (const reason of ["missing", "aud", "act", "token-elsewhere", "scheme", "duplicate-authorization"]) assert.ok(reasons.has(reason), `${reason} is tallied: ${row.reasons}`);
     assert.ok(!/them\.example|mallory|alice|bob/.test(written[0] ?? ""), "no claim value reaches the row");
   });
 });

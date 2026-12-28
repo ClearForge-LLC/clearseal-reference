@@ -1,6 +1,6 @@
 // The AS-agnostic resource-server verifier (CSR-WO-1003 §1.4). It is configured by an issuer, a
 // JWKS URL and an audience; it implements CHECKS.md row by row, and each check carries its id. The
-// principal is the token's `sub` and nothing else. Every failure gives the client an RFC 6750 code
+// principal is the token's `sub` and nothing else, and a token naming an acting party is refused (C8). Every failure gives the client an RFC 6750 code
 // only; the one-word reason goes to the audit seam.
 
 import { X509Certificate } from "node:crypto";
@@ -173,6 +173,8 @@ export class JwtVerifier implements Verifier {
     if (iat !== undefined && (typeof iat !== "number" || !Number.isFinite(iat) || iat > now + this.#skewS)) return fail("iat");
     const sub = payload["sub"]; // C7
     if (typeof sub !== "string" || sub.length === 0 || sub.length > 256) return fail("sub");
+    // C8: a token naming an acting party (RFC 8693 `act`) is not its subject's own call; refused whatever `act` holds.
+    if (Object.hasOwn(payload, "act")) return fail("act");
     return { ok: true, principal: { id: sub } };
   }
 }

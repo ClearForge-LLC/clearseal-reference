@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { createHash, createHmac, createPublicKey, randomBytes, verify as cryptoVerify } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 
 import { AuthConfigError, JwtVerifier, type JwtVerifierConfig, jwtVerifierFromEnv } from "../../src/auth/verifier.ts";
@@ -155,6 +156,22 @@ const ROWS: Row[] = [
   { id: "C7", name: "sub empty", headers: () => bearer(issuer.mint(claims({ sub: "" }))), error: "invalid_token", reason: "sub" },
   { id: "C7", name: "sub of 257 characters", headers: () => bearer(issuer.mint(claims({ sub: "s".repeat(257) }))), error: "invalid_token", reason: "sub" },
   { id: "C7", name: "sub a number", headers: () => bearer(issuer.mint(claims({ sub: 42 }))), error: "invalid_token", reason: "sub" },
+  { id: "C8", name: "act an object naming an acting party", headers: () => bearer(issuer.mint(claims({ act: { sub: "agent-7" } }))), error: "invalid_token", reason: "act" },
+  { id: "C8", name: "act an empty object", headers: () => bearer(issuer.mint(claims({ act: {} }))), error: "invalid_token", reason: "act" },
+  { id: "C8", name: "act null", headers: () => bearer(issuer.mint(claims({ act: null }))), error: "invalid_token", reason: "act" },
+  { id: "C8", name: "act a string", headers: () => bearer(issuer.mint(claims({ act: "agent-7" }))), error: "invalid_token", reason: "act" },
+  { id: "C8", name: "act an array", headers: () => bearer(issuer.mint(claims({ act: [{ sub: "agent-7" }] }))), error: "invalid_token", reason: "act" },
+  { id: "C8", name: "act beside may_act", headers: () => bearer(issuer.mint(claims({ act: { sub: "agent-7" }, may_act: { sub: "agent-7" } }))), error: "invalid_token", reason: "act" },
+  { id: "C8", name: "act with typ JWT", headers: () => bearer(issuer.mint(claims({ act: { sub: "agent-7" } }), { header: { typ: "JWT" } })), error: "invalid_token", reason: "act" },
+  { id: "C8", name: "act with typ absent", headers: () => bearer(issuer.mint(claims({ act: { sub: "agent-7" } }), { header: { typ: undefined } })), error: "invalid_token", reason: "act" },
+  { id: "C8", name: "act with typ at+jwt, strict typ required", headers: () => bearer(issuer.mint(claims({ act: { sub: "agent-7" } }))), error: "invalid_token", reason: "act", config: { requireAtJwt: true } },
+  {
+    id: "C8",
+    name: "act spelled with a Unicode escape in its key",
+    headers: () => bearer(issuer.sign(`${seg(hdr())}.${b64(JSON.stringify(claims()).replace("{", '{"\\u0061ct":{"sub":"agent-7"},'))}`)),
+    error: "invalid_token",
+    reason: "act",
+  },
 ];
 
 void describe("the refusal matrix: one row per check (CHECKS.md, WO §3.3)", () => {
@@ -181,7 +198,59 @@ void describe("the refusal matrix: one row per check (CHECKS.md, WO §3.3)", () 
 
   void it("every row's check id is one CHECKS.md defines", () => {
     const ids = new Set(ROWS.map((r) => r.id));
-    for (const id of ["H2", "H3", "H4", "H5", "H6", "H7", "H9", "H10", "K1", "K2", "K3", "C1", "C2", "C3", "C4", "C5", "C6", "C7"]) assert.ok(ids.has(id), id);
+    for (const id of ["H2", "H3", "H4", "H5", "H6", "H7", "H9", "H10", "K1", "K2", "K3", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"]) assert.ok(ids.has(id), id);
+  });
+});
+
+void describe("C8 (CSR-WO-3007): a delegated token is not its subject", () => {
+  const act = { act: { sub: "agent-7" } };
+  const refusedFor = async (label: string, token: string, reason: string): Promise<void> => {
+    const verdict = await mk().verify(bearer(token));
+    console.log(`C8 | ${label} | ${why(verdict) ?? "refused"}`);
+    assert.equal(why(verdict), reason);
+  };
+
+  void it("C8 after C7: a token with act and no sub is refused sub", async () => {
+    await refusedFor("act, sub missing", issuer.mint(claims({ ...act, sub: undefined })), "sub");
+  });
+
+  void it("C8 after the other claims: a token with act is refused by aud, exp and signature first", async () => {
+    await refusedFor("act, aud them", issuer.mint(claims({ ...act, aud: "https://them.example.invalid" })), "aud");
+    await refusedFor("act, exp past", issuer.mint(claims({ ...act, exp: nowS() - 90 })), "exp");
+    await refusedFor("act, another key", attacker.mint(claims(act)), "signature");
+  });
+
+  void it("C8 reads the top level only: act inside another claim is judged as before, its principal the sub", async () => {
+    for (const extra of [{ ext: { act: { sub: "agent-7" } } }, { may_act: { act: { sub: "agent-7" } } }, { actor: { sub: "agent-7" } }, { ACT: { sub: "agent-7" } }]) {
+      const verdict = await mk().verify(bearer(issuer.mint(claims(extra))));
+      assert.deepEqual(verdict, { ok: true, principal: { id: "user-42" } }, JSON.stringify(extra));
+    }
+  });
+
+  void it("C8: act as the payload's __proto__ member is an ordinary nested member, not a top-level act", async () => {
+    const raw = JSON.stringify(claims()).replace("{", '{"__proto__":{"act":{"sub":"agent-7"}},');
+    const verdict = await mk().verify(bearer(issuer.sign(`${seg(hdr())}.${b64(raw)}`)));
+    assert.deepEqual(verdict, { ok: true, principal: { id: "user-42" } });
+  });
+
+  void it("C8: two act members are refused by the strict parser (C1) before C8", async () => {
+    const raw = JSON.stringify(claims()).replace("{", '{"act":{"sub":"agent-7"},"act":null,');
+    await refusedFor("act twice", issuer.sign(`${seg(hdr())}.${b64(raw)}`), "payload");
+  });
+
+  void it("may_act is not a grant: a token with may_act and no act is accepted exactly as before, its principal the sub", async () => {
+    const verdict = await mk().verify(bearer(issuer.mint(claims({ may_act: { sub: "agent-7" } }))));
+    assert.deepEqual(verdict, { ok: true, principal: { id: "user-42" } });
+  });
+
+  void it("CHECKS.md states C8 with its reason act, and that may_act is not a grant", () => {
+    const checks = readFileSync(new URL("../../src/auth/CHECKS.md", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+    const row = checks.split("\n").find((l) => l.startsWith("| C8 |"));
+    assert.ok(row !== undefined, "CHECKS.md has a C8 row");
+    assert.match(row, /top-level `act`/);
+    assert.match(row, /RFC 8693 §4\.1/);
+    assert.match(row, /\| `invalid_token` \| `act` \|$/);
+    assert.match(checks, /\*\*`may_act` is not a grant\.\*\* The verifier never reads `may_act`/);
   });
 });
 
