@@ -1,5 +1,6 @@
-// CSR-WO-6000a T1 and T7: a stock MCP client (the SDK's own Client, transport and OAuth flow) led by the node's 401
-// and protected-resource metadata through the issuer to a tool call that succeeds, then across a signing-key rotation.
+// CSR-WO-6000a T1 and T7: the stock MCP client (this spike's pinned @modelcontextprotocol/client: its own Client,
+// transport and OAuth flow) led by the node's 401 and protected-resource metadata through the issuer to a tool call
+// that succeeds, then across a signing-key rotation.
 // A spike: no package imports this. Loopback only: every request the client makes is held to loopback, and the node
 // binds 127.0.0.1.
 //
@@ -23,10 +24,7 @@ import { randomBytes } from "node:crypto";
 import process from "node:process";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import { auth, type OAuthClientProvider, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { auth, Client, type OAuthClientInformationMixed, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState, type OAuthTokens, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
 import { JwtVerifier } from "../../packages/core/src/auth/verifier.ts";
 import { recordingCageFactory } from "../../packages/core/src/containment/cage.ts";
 import type { PinnableTool } from "../../packages/core/src/pinning/manifest.ts";
@@ -93,6 +91,11 @@ class HostStorage implements OAuthClientProvider {
   tokens(): OAuthTokens | undefined { return this.saved; }
   saveTokens(tokens: OAuthTokens): void { this.saved = tokens; }
   redirectToAuthorization(url: URL): void { this.authorizationUrl = url; }
+  // The authorization server the flow discovered, kept beside the verifier, so the client checks on the callback that
+  // the code came from that server.
+  discovered: OAuthDiscoveryState | undefined;
+  saveDiscoveryState(d: OAuthDiscoveryState): void { this.discovered = d; }
+  discoveryState(): OAuthDiscoveryState | undefined { return this.discovered; }
   saveCodeVerifier(v: string): void { this.verifier = v; }
   codeVerifier(): string { return this.verifier; }
 }
@@ -138,12 +141,14 @@ const browser = spawnSync(env("SPIKE_BROWSER"), [], { input: az.href, encoding: 
 // Parsed without echoing it on failure: the redirect carries the code.
 const back = URL.canParse(browser.stdout.trim()) ? new URL(browser.stdout.trim()) : new URL("http://invalid.invalid/");
 const code = back.searchParams.get("code");
-say("browser", { redirectedToClient: back.href.startsWith(REDIRECT), code: code !== null, stateKept: back.searchParams.get("state") === host.sent });
-if (code === null) throw new Error("the issuer gave no code");
+const stateKept = back.searchParams.get("state") === host.sent;
+say("browser", { redirectedToClient: back.href.startsWith(REDIRECT), code: code !== null, stateKept, issInCallback: back.searchParams.has("iss"), discoveryStateKept: host.discovered !== undefined });
+// The client leaves `state` to its host: a callback whose state is not the one sent is not redeemed.
+if (code === null || !stateKept) throw new Error("the issuer gave no code, or not for this request");
 
 // The SDK exchanges the code, then connects and calls the tool.
 const t1 = transportFor();
-await t1.finishAuth(code);
+await t1.finishAuth(back.searchParams);
 const access = host.saved?.access_token ?? "";
 const c0 = jwtPart(access, 1);
 say("token", {
