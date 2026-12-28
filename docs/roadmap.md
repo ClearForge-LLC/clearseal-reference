@@ -375,8 +375,8 @@ walkthrough's job is optional, so it does not block a merge.
 would need proven as a fixture.
 **Depends on:** P2; `-3001` also on release integrity (built) and P6's `-6001` (the entitlement map's file).
 **Order** (the gate, 2026-12-16; `-3000` first by the gate's word of 2026-12-17; `-3003` inserted 2026-12-17 from `-3000`'s
-stop; `-3004` inserted 2026-12-18; `-3004a` split from it 2026-12-22): `-3003` → `-3004` → `-3004a` → `-3000` (amended) → `-6000` →
-`-6001` → `-3002` → `-3005a` → `-3006` → `-3001`, with the rest of `-3005` (proposed) after `-3005a`, its place the gate's call. `-6000`
+stop; `-3004` inserted 2026-12-18; `-3004a` split from it 2026-12-22; `-3007` inserted 2026-12-28 from `-6000a`'s stop):
+`-3003` → `-3004` → `-3004a` → `-3000` (amended) → `-6000` → `-6001` → `-3002` → `-3005a` → `-3006` → `-3007` → `-3001`, with the rest of `-3005` (proposed) after `-3005a`, its place the gate's call. `-6000`
 goes as soon as its inputs are in place. Between `-3003` and `-3004`, `main` is frozen and tagged `v0.3.0-rc.1` for an
 outside review (the gate, 2026-12-20).
 **Invariants in play:** N1, N6, N7, N8.
@@ -437,6 +437,11 @@ outside review (the gate, 2026-12-20).
   repository's Actions policy allowing only `pull_request_target` for `.github/workflows/author.yml` is active; the
   job's first run passed on PR #181; and `pull-request author` is required on `main`, pinned to the GitHub Actions
   app, with runs from all outside contributors held for approval.
+- `CSR-WO-3007` — built, merged `6298282` 2026-12-28 (PR #182): a delegated token is not its subject. A token
+  naming an acting party (a top-level `act`, RFC 8693) is refused (C8), found by `-6000a`'s measurement of an issuer
+  that permits token exchange, which it interrupted. Its external red team found nothing above Low and no way past C8;
+  fix round R1 stated what C8 recognises and its limit, and counts a refused bearer on the approval and window routes
+  by the verifier's reason.
 - `CSR-WO-3005` — (proposed 2026-12-23; placement the gate's call) editions in their own process: each edition runs in
   a long-lived child built on the loader's locked-down child and on `-3002`'s measured sandbox, and the node talks to
   it with serialized data only, so what `-3004` and `-3004a` state as limits against a hostile edition becomes a

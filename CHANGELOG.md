@@ -25,6 +25,7 @@ The tags so far, each beside the commit it names. These lines record tags that a
 - `v0.2`: `ClearForge-LLC/clearseal-reference@9421cce7f076edca488bc30161d7d6b41e1a7cc0`
 - `v0.3.0-rc.1`, a pre-release, frozen for an outside review: `ClearForge-LLC/clearseal-reference@26f9bfece93090bf337b9bf3a2161f509e92ce1d`
 - `v0.3.0-rc.2`, a pre-release: `ClearForge-LLC/clearseal-reference@9881a282c9481948fc3ff7ac694238ea4bcbd72c`
+- `v0.3.0-rc.3`, a pre-release: `ClearForge-LLC/clearseal-reference@35d061b07dfa4de6a40e9840510a5d2f2d916bd7`
 
 ## [Unreleased]
 
@@ -485,6 +486,12 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Changed
 
+- **CSR-WO-3007:** a delegated token is not its subject (C8) (with fix round R1) (#182): the verifier refuses a token
+  whose payload has a top-level claim named exactly `act` (RFC 8693 §4.1), whatever it holds, with the refusal reason
+  `act`, so a token minted for an acting client is never served as its subject. `may_act` is never read as a grant.
+  The approval and window routes count a refused bearer by the verifier's reason, as the transport does. CHECKS.md
+  states the limit: delegation an issuer leaves unrecorded, or records under another claim name, is served as the
+  subject, and an embedder that injects its own verifier must apply C8 itself.
 - **CSR-WO-3006:** the Lows backlog, a robust inode bound, and a check for code from outside the project (with fix
   round R1) (#180): the cage retries once, with every check run again, an open or a listing on procfs whose file moved
   between its resolve and its open (CNT-19); refuses a create on a kernel file system before the open (CNT-20); and
@@ -621,6 +628,10 @@ The tags so far, each beside the commit it names. These lines record tags that a
 
 ### Fixed
 
+- **Cage CI:** cap every slab form that runs more than one phase at four runs at once (#183): the CI slab measurement
+  sized only the ordered form that way, so the all and files forms at four runs at once could stop a run before its
+  last phase on a slow runner. One rule now caps every form with more than one phase, and a hermetic red-proof covers
+  each. A truncated run still fails, and no bound changes.
 - **CSR-WO-1006a:** two transport corrections from the `-1006` adversarial pass, before the P1
   exit red-team.
   - Dispatch calls a handler as a plain function, so its `this` is `undefined`. Before, `this` was
