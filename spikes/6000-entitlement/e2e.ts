@@ -72,14 +72,14 @@ const loopbackFetch = async (input: string | URL, init?: RequestInit): Promise<R
   return res;
 };
 
-// The host's storage for the SDK's OAuth flow, and nothing more: the SDK decides every request.
+// The host's storage for the client's OAuth flow, and nothing more: the client decides every request.
 const REDIRECT = "http://127.0.0.1:18999/callback";
 class HostStorage implements OAuthClientProvider {
   info: OAuthClientInformationMixed | undefined;
   saved: OAuthTokens | undefined;
   verifier = "";
   authorizationUrl: URL | undefined;
-  // The SDK sends `state` only when its host gives one; this issuer refuses an authorization request without it.
+  // The client sends `state` only when its host gives one; this issuer refuses an authorization request without it.
   readonly sent = randomBytes(16).toString("base64url");
   state(): string { return this.sent; }
   get redirectUrl(): string { return REDIRECT; }
@@ -146,7 +146,7 @@ say("browser", { redirectedToClient: back.href.startsWith(REDIRECT), code: code 
 // The client leaves `state` to its host: a callback whose state is not the one sent is not redeemed.
 if (code === null || !stateKept) throw new Error("the issuer gave no code, or not for this request");
 
-// The SDK exchanges the code, then connects and calls the tool.
+// The client exchanges the code, then connects and calls the tool.
 const t1 = transportFor();
 await t1.finishAuth(back.searchParams);
 const access = host.saved?.access_token ?? "";

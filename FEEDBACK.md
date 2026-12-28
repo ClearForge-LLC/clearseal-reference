@@ -55,25 +55,32 @@ names an acting party, measured again on this branch with `main` merged (T5).
 
 ### T1, client registration: **measured, local client only**
 
-The stock MCP client (the SDK the core already pins: its own `Client`, Streamable HTTP transport and OAuth flow) connects
-without a hand-made client, once the issuer's dynamic registration is on.
+The stock MCP client connects without a hand-made client, once the issuer's dynamic registration is on. The client is
+`@modelcontextprotocol/client` 2.5.0, pinned in the spike's own lockfile (Gates), with its own `Client`, Streamable
+HTTP transport and OAuth flow. The spike's host gives it only storage and the user's browser.
 - **The sequence the client made, unaided:**
   1. its first request to the node got 401;
   2. it read the node's protected-resource metadata, then the issuer's metadata;
   3. it registered itself at the issuer's registration endpoint (201): a public client, with no secret and token
      endpoint auth method `none`;
   4. it asked for authorization with PKCE S256 and `resource` set to the node's URL.
-- **Client ID metadata documents:** the issuer's metadata says they are not supported, so the SDK fell back to
+- **Client ID metadata documents:** the issuer's metadata says they are not supported, so the client fell back to
   registration, as it should.
   - **Not run with the setting turned on.** The issuer must fetch the document from an `https` host it can reach, and
     from its container on loopback it cannot reach the build host. The hosted client's run waits for part two.
 - **Three things a deployment must know:**
   - Registration is an **unauthenticated write endpoint** when turned on, as the issuer's own help says. Anyone who can
     reach it can register a client.
-  - A self-registered client gets a **consent screen** at its first authorization, which the SDK asks for
+  - A self-registered client gets a **consent screen** at its first authorization, which the client asks for
     (`prompt=consent`). The user must approve it.
-  - The issuer **requires `state`** (400 without it). The SDK sends `state` only when its host provides one (the
-    provider's optional `state()`), so a host that does not provide it cannot sign in to this issuer.
+  - The issuer **requires `state`** (400 without it). The client sends `state` only when its host provides one (the
+    provider's optional `state()`), and leaves checking it to the host. A host that does not provide it cannot sign in
+    to this issuer.
+- **One thing a host must give the client:** its discovery state, kept beside the PKCE verifier. Without it the client
+  warns that it cannot check, on the callback, that the code came from the authorization server it discovered. This
+  issuer does not advertise RFC 9207's `iss` in the authorization response, and its callback carries none, so that
+  check is the client's only defence against an authorization-server mix-up here. The spike's host keeps the state,
+  and the check ran.
 
 ### T2, audience binding: **measured**
 
@@ -110,7 +117,7 @@ tokens.
 - **What the node did before `-3007`.** It accepted the exchanged token as the user, because C7 took `sub` as the whole
   principal. A token a user meant for node B became, through any machine client, that user at node A.
 - **What the node does now.** It refuses any token with a top-level `act` (C8). Measured again fresh on 2026-12-28,
-  with new tokens:
+  with new tokens, against `main` at `35d061b`. The issuer granted all four exchanges (200):
 
   | Token | Node A | Node B |
   |---|---|---|
@@ -145,7 +152,7 @@ tokens.
   - The token was bound to the node, its `client_id` was the registered client, and it lived 1,800 s.
   - The tool's principal was the token's own subject.
 - **The signing-key rotation, end to end.** The issuer was restarted with a new primary key and the old one still
-  published. The SDK then refreshed by itself, from its refresh token.
+  published. The client then refreshed by itself, from its refresh token.
   - The new token was signed by the new key and kept its subject, client and audience.
   - The node fetched its key set once, for the key it did not know, and accepted the next call at once. In a second run,
     where the new key was already published when the node first fetched, it accepted with no fetch.
@@ -169,6 +176,11 @@ tokens.
     it needs the issuer's policy to be narrow, which this issuer's is not (T5).
   - **A machine and a user are told apart, by construction, only by `sub` equal to `client_id`.** If the map is to treat them
     differently, that is the rule it has to state. No other claim says it.
+  - **Any client a user consents to is that user at the node.** A self-registered client's token carries the same
+    subject as the first-party client's for that user, and only `client_id` differs. With registration open, the map
+    must name the clients it admits by `client_id`, never by a name a client registers.
+  - **`scope` is a free claim.** A registered client can obtain, with the user's consent, a token whose `scope` holds
+    strings it chose. The map must not grant anything by `scope` alone.
   - **`scope` is an array here.** If `-6001` reads scope, it accepts both an array and a space-separated string, or it
     states which it accepts.
 - **The recipe sketch for `-3001`, for this issuer.**
@@ -185,9 +197,13 @@ tokens.
 
 ## Adversarial pass
 
-A fresh subagent, on loopback only and with tokens this issuer mints, tried in about 150 attempts to make a node accept
+Two fresh subagents, on loopback only and with tokens this issuer mints, found **no finding** between them. The first
+covered the first-party client, the machine clients and exchange. The second covered the first's one gap: a
+self-registered client's path through the user's consent. I re-ran a part of each myself, and they matched.
+
+**First pass.** A fresh subagent, on loopback only and with tokens this issuer mints, tried in about 150 attempts to make a node accept
 a token it should refuse. **No finding.** Every acceptance was a token bound to that node's own audience with no `act`,
-and its principal was the token's own subject. I re-ran its exchange cases myself, and they matched.
+and its principal was the token's own subject.
 - **Another node's audience.**
   - Two resources at authorize are refused, and so is a resource at the token step that differs from the one at
     authorize.
@@ -216,9 +232,39 @@ and its principal was the token's own subject. I re-ran its exchange cases mysel
   beyond one 429.
 - **Side effects at the throwaway issuer:** many tokens, and four self-registered clients, all destroyed with it.
 
+**Second pass: self-registered clients**, run after `main` was merged, about 50 attempts. Every acceptance
+was a registered client's own authorization, approved by the user, bound to that node, with principal = subject and no
+`act`.
+- **The wrong node.**
+  - A resource at the token step that differs from the one at authorize, or is missing there, is refused.
+  - Two resources and an `audience` parameter are refused.
+  - A refresh naming another resource is refused (and the refresh token is spent).
+  - A refresh with `audience` or a new scope keeps the binding.
+  - An unbound token, or one bound to an unregistered resource, is refused by the node with `aud`.
+- **Cross-client use.** Each of these is refused:
+  - a code or a refresh token redeemed by another registered client, the first-party client's code or refresh token
+    redeemed by a registered client, and the reverse;
+  - a code replayed, a redirect URI that differs, a wrong or missing PKCE verifier, and an authorization without PKCE.
+  A client registered under the first-party client's name gets its own `client_id`, and a `client_id` asked for at
+  registration is ignored.
+- **Consent.**
+  - A registered client is shown the consent page every time.
+  - A denial gives no code. A consent id cannot be replayed, approved after a denial, or approved from another user's
+    session, or with none.
+  - `prompt=none` gives `consent_required`, and flags asking to skip consent are ignored.
+- **Registration.** Only public clients with the code and refresh grants may register. Machine grants, exchange,
+  confidential auth methods and token response types are refused, and fields naming a subject, an actor or trust are
+  ignored. So a self-registered client cannot reach exchange or `client_credentials`.
+- **Not tried:** a redirect to a non-loopback `https` URI (which registration accepts), because it needs a listener off
+  loopback; and concurrent double-submits of one consent.
+
 ## Reduction pass
 
 Reduction pass (diff): −10 net · 6 duplicates removed · 0 dead paths removed · 0 protected kept · 2 findings below
+
+Second round (the pinned client and this round's text): −3 net · 4 duplicates removed · 0 dead paths removed · 0
+protected kept · 0 findings left. All six cuts proposed were taken, the last of them a claim about the core's older
+SDK, which the spike no longer runs.
 
 - **Taken:**
   - One JWT decoder (`jwtPart`, in `loopback-jwks.ts`) replaces three copies.
@@ -231,9 +277,15 @@ Reduction pass (diff): −10 net · 6 duplicates removed · 0 dead paths removed
 
 ## Gates
 
-- **Scope fence:** nothing under `packages/` changed. The spike has no dependency of its own (the client is the SDK the
-  core already pins), so it has no lockfile to audit. No production environment or node was touched, and the build host
-  was never exposed: the issuer, the node and the client stayed on 127.0.0.1.
+- **Scope fence:** nothing under `packages/` changed. No production environment or node was touched, and the build
+  host was never exposed: the issuer, the node and the client stayed on 127.0.0.1.
+- **The spike's lockfile, audited by hand before commit:** 14 packages, `@modelcontextprotocol/client` 2.5.0 and its 13
+  dependencies, resolved with `--before` the age floor and with install scripts off.
+  - Each was checked against the registry: published on or before 2026-12-14, resolved from the public registry, and
+    with a `sha512` integrity hash.
+  - None has an install script.
+  - `npm audit` on the lockfile alone scanned all of them and reports none at any severity.
+  - The newest release, 2.6.0 (2026-12-17), fails the age floor and is not used.
 - **The issuer-specific half stays off the repository:** its admin and login calls, the browser stand-in and the run
   script are in the build host's scratch, with every credential in mode-600 files, and they are destroyed with the
   issuer.
