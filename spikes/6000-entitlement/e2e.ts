@@ -24,7 +24,6 @@ import { randomBytes } from "node:crypto";
 import process from "node:process";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import { auth, Client, type OAuthClientInformationMixed, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState, type OAuthTokens, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
 import { JwtVerifier } from "../../packages/core/src/auth/verifier.ts";
 import { recordingCageFactory } from "../../packages/core/src/containment/cage.ts";
 import type { PinnableTool } from "../../packages/core/src/pinning/manifest.ts";
@@ -34,6 +33,26 @@ import { startTransport } from "../../packages/core/src/transport/server.ts";
 import { pinForTest } from "../../packages/core/test/fixtures/pin.ts";
 import { tag } from "../../packages/core/test/fixtures/tools.ts";
 import { env, jwtPart, LOOPBACK, startLoopbackJwks, subjectOf } from "./loopback-jwks.ts";
+
+/** The slice of the client this spike uses, declared here, as spikes/2010-interop does: the spike is not a workspace,
+ *  so the repository's lint runs without its node_modules and cannot resolve the client's own types. */
+type OAuthTokens = { access_token: string; refresh_token?: string };
+type FetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>;
+interface ClientLike {
+  connect(transport: unknown): Promise<void>;
+  close(): Promise<void>;
+  listTools(): Promise<{ tools: { name: string }[] }>;
+  callTool(params: { name: string; arguments: Record<string, unknown> }): Promise<{ content: unknown; isError?: boolean }>;
+}
+interface TransportLike { finishAuth(callbackParams: URLSearchParams): Promise<void> }
+type Sdk = {
+  Client: new (info: { name: string; version: string }) => ClientLike;
+  StreamableHTTPClientTransport: new (url: URL, options: { authProvider: unknown; fetch: FetchFn }) => TransportLike;
+  UnauthorizedError: abstract new (...args: never[]) => Error;
+  auth: (provider: unknown, options: { serverUrl: string; fetchFn: FetchFn }) => Promise<string>;
+};
+const SDK_MODULE = "@modelcontextprotocol/client";
+const { auth, Client, StreamableHTTPClientTransport, UnauthorizedError } = (await import(SDK_MODULE)) as Sdk;
 
 const say = (step: string, facts: Record<string, unknown>): void => { process.stdout.write(`${JSON.stringify({ step, ...facts })}\n`); };
 
@@ -63,7 +82,7 @@ const node = await startTransport({
 
 // What the client asked of whom: the method, the party (node or issuer) and the path, with the status.
 const asked: string[] = [];
-const loopbackFetch = async (input: string | URL, init?: RequestInit): Promise<Response> => {
+const loopbackFetch: FetchFn = async (input, init) => {
   const url = new URL(input instanceof URL ? input.href : input);
   if (!LOOPBACK.has(url.hostname)) throw new Error("the client reached beyond loopback");
   const res = await fetch(url, init);
@@ -74,8 +93,8 @@ const loopbackFetch = async (input: string | URL, init?: RequestInit): Promise<R
 
 // The host's storage for the client's OAuth flow, and nothing more: the client decides every request.
 const REDIRECT = "http://127.0.0.1:18999/callback";
-class HostStorage implements OAuthClientProvider {
-  info: OAuthClientInformationMixed | undefined;
+class HostStorage {
+  info: Record<string, unknown> | undefined;
   saved: OAuthTokens | undefined;
   verifier = "";
   authorizationUrl: URL | undefined;
@@ -83,27 +102,27 @@ class HostStorage implements OAuthClientProvider {
   readonly sent = randomBytes(16).toString("base64url");
   state(): string { return this.sent; }
   get redirectUrl(): string { return REDIRECT; }
-  get clientMetadata(): OAuthClientMetadata {
+  get clientMetadata(): Record<string, unknown> {
     return { client_name: "spike stock client", redirect_uris: [REDIRECT], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none", scope: "openid offline_access" };
   }
-  clientInformation(): OAuthClientInformationMixed | undefined { return this.info; }
-  saveClientInformation(info: OAuthClientInformationMixed): void { this.info = info; }
+  clientInformation(): Record<string, unknown> | undefined { return this.info; }
+  saveClientInformation(info: Record<string, unknown>): void { this.info = info; }
   tokens(): OAuthTokens | undefined { return this.saved; }
   saveTokens(tokens: OAuthTokens): void { this.saved = tokens; }
   redirectToAuthorization(url: URL): void { this.authorizationUrl = url; }
   // The authorization server the flow discovered, kept beside the verifier, so the client checks on the callback that
   // the code came from that server.
-  discovered: OAuthDiscoveryState | undefined;
-  saveDiscoveryState(d: OAuthDiscoveryState): void { this.discovered = d; }
-  discoveryState(): OAuthDiscoveryState | undefined { return this.discovered; }
+  discovered: unknown;
+  saveDiscoveryState(d: unknown): void { this.discovered = d; }
+  discoveryState(): unknown { return this.discovered; }
   saveCodeVerifier(v: string): void { this.verifier = v; }
   codeVerifier(): string { return this.verifier; }
 }
 const host = new HostStorage();
-const transportFor = (): StreamableHTTPClientTransport => new StreamableHTTPClientTransport(new URL(resource), { authProvider: host, fetch: loopbackFetch });
+const transportFor = (): TransportLike => new StreamableHTTPClientTransport(new URL(resource), { authProvider: host, fetch: loopbackFetch });
 
 /** One tool call: whether it answered, and whether its principal is the access token's own subject. */
-const callOnce = async (client: Client): Promise<Record<string, unknown>> => {
+const callOnce = async (client: ClientLike): Promise<Record<string, unknown>> => {
   try {
     const r = await client.callTool({ name: "whoami", arguments: {} });
     const text = (r.content as { type: string; text?: string }[])[0]?.text;
@@ -121,7 +140,7 @@ try {
 } catch (e) {
   refused = e instanceof UnauthorizedError ? "UnauthorizedError" : e instanceof Error ? e.constructor.name : "unknown";
 }
-const info = host.info as Record<string, unknown> | undefined;
+const info = host.info;
 say("first connection", { refusedWith: refused, asked: asked.splice(0) });
 say("registration (T1)", { registered: info !== undefined, responseFields: Object.keys(info ?? {}).sort(), clientSecretIssued: typeof info?.["client_secret"] === "string", authMethod: info?.["token_endpoint_auth_method"] });
 const az = host.authorizationUrl;

@@ -290,4 +290,10 @@ SDK, which the spike no longer runs.
   script are in the build host's scratch, with every credential in mode-600 files, and they are destroyed with the
   issuer.
 - **Before the push:** the full `node scripts/check.mjs` passed on the merged tree (25 steps, each exited 0); the spike
-  lints and typechecks under its own `tsconfig.json`; the leak gate is clean on the tree and the history.
+  lints and typechecks under its own `tsconfig.json`, with its `node_modules` removed, as CI runs it; the leak gate is
+  clean on the tree and the history.
+- **A CI failure, fixed.** The first push with the pinned client failed lint on CI: `e2e.ts` imported the client
+  statically, CI installs only the root lockfile, and so the client's types did not resolve. Lint had passed here
+  only because the spike's own `node_modules` was present. `e2e.ts` now declares the slice of the client it uses and
+  loads the client by a dynamic import, as `spikes/2010-interop` does. T1 and T7 were run again after the change, with
+  the same results.
