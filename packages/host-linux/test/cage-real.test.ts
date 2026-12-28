@@ -23,7 +23,7 @@ import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { withinBound } from "../../core/test/fixtures/wall-clock.ts";
-import { CageRefusal, DYNAMIC_USER, INODE_PIN, hostInodes, judgeHostMemory, judgeInodePin, pinTerm, judgeFill, phasesOf, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, whyNothing, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
+import { CageRefusal, DYNAMIC_USER, INODE_PIN, hostInodes, judgeHostMemory, judgeInodePin, pinTerm, judgeFill, specAt, SIGNALS_PER_RUN, UNCHARGED_PER_RUN, whyNothing, exchange, hostNamespaces, judgeAccount, judgeFilters, judgeLock, judgeReadBack, preflight, readFrame, runCaged, SECCOMP_FILTERS_SYSTEMD, UNITS } from "./cage/client.ts";
 import { PROBE, ROUTES, SETUID, SYS_SUBTREES, type ReachTargets } from "./cage/program.ts";
 import { ROWS, variant, type DirectiveRow } from "./cage/variant.ts";
 
@@ -922,7 +922,6 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
     /** CSR-WO-3006 R1: four ordered runs at once fill each phase to this fraction (1/K) of the room it began with. On
      *  the slowest runner measured (run 52134096068) three of four such runs took 7.25 s to reach the mappings at full
      *  fill, against a deadline near 7.2 s; a third of each fill is about 2.4 s there. */
-    const CAP_AT_FOUR = 3;
     const perSlab = (o: Record<string, number>, names: string[]): number => names.map((n) => o[n]).find((v) => v !== undefined) ?? 8;
     const kmalloc = (o: Record<string, number>, size: string): number => perSlab(o, [`kmalloc-cg-${size}`, `kmalloc-${size}`]);
 
@@ -957,11 +956,10 @@ void describe("CSR-WO-3002 part B: the per-process cage on a real service manage
           // CSR-WO-3006 R1 (the architect's ruling on decision 7): four ordered runs at once fill each phase to a third of
           // the room it began with (c3), so all seven phases run in their time on the slowest runner measured; one run
           // fills each to its budget and certifies the worst order's fill against UNCHARGED_PER_RUN. The same rule holds
-          // for every form that runs more than one phase at four at once (main run 52220085972: four runs of the all
-          // form at once on a slow runner filled the files to the run's end, and never reached the mappings). The
-          // SysV form is not capped: its route is refused through the shipped unit, and without the launcher its
-          // phases are measured, not judged.
-          const spec = count === 4 && k.kind !== "msg" && phasesOf(k.kind, k.spec).length > 1 ? [`c${String(CAP_AT_FOUR)}`, ...k.spec] : [...k.spec];
+          // for every form that runs more than one phase at four at once (specAt, client.ts; main run 52220085972: four
+          // runs at once on a slow runner, of the all form and then of the files form, filled the files to the run's
+          // end and never reached the mappings).
+          const spec = specAt(k.kind, k.spec, count);
           const req = { op: "slabfrag", kind: k.kind, runMs: k.kind === "ordered" ? 7500 : 7000, holdMs: k.kind === "ordered" ? 300 : 1500, spec };
           const sun0 = meminfo("SUnreclaim");
           const at = Date.now();

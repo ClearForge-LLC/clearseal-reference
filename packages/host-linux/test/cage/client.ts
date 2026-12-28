@@ -892,6 +892,18 @@ export function phasesOf(kind: FillKind, spec: readonly string[]): { name: strin
   return out;
 }
 
+/** The cap at four runs at once: each phase fills a third of the room it began with (c3). */
+export const CAP_AT_FOUR = 3;
+
+/** CSR-WO-3006 R1 (the architect's ruling on decision 7), extended to every form that runs more than one phase: the
+ *  spec a slab run of `kind` is sent at `count` runs at once. At four, every form with more than one phase (datagrams,
+ *  files, all, ordered) is capped, so each run completes every phase in its time; one run fills each phase to its
+ *  budget. The SysV form is not capped: refused through the shipped unit, and measured, not judged, without the
+ *  launcher. */
+export function specAt(kind: FillKind, spec: readonly string[], count: number): string[] {
+  return count === 4 && kind !== "msg" && phasesOf(kind, spec).length > 1 ? [`c${String(CAP_AT_FOUR)}`, ...spec] : [...spec];
+}
+
 /** CSR-WO-3006 R1: why a run's frame says it stopped, for the stops that end a run as no measure. */
 const STOPPED_AS: Readonly<Record<string, string>> = {
   unreadable: "its probe could not read its own charge",
