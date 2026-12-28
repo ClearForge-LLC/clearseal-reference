@@ -108,29 +108,13 @@ tokens.
 
 ### T5, token exchange: **measured; the flag, and its fix**
 
-- **What the issuer allows.** Any confidential machine client can exchange any user access token it holds, whatever its
-  audience, for a token bound to any resource the client names. It is delegation, never impersonation: the issuer
-  records the acting client in `act`.
-  - The exchanged token's subject is the user's, and its `client_id` is the acting client's.
-  - The issuer checks that the actor token is the caller's own, that the subject is still active, and that the scope
-    narrows. It does not check that the user permitted that client: there is no `may_act` and no consent.
-- **What the node did before `-3007`.** It accepted the exchanged token as the user, because C7 took `sub` as the whole
-  principal. A token a user meant for node B became, through any machine client, that user at node A.
-- **What the node does now.** It refuses any token with a top-level `act` (C8). Measured again fresh on 2026-12-28,
-  with new tokens, against `main` at `35d061b`. The issuer granted all four exchanges (200):
-
-  | Token | Node A | Node B |
-  |---|---|---|
-  | login, bound to node B | refused `aud` | accepted, principal = subject |
-  | login, bound to node A | accepted, principal = subject | refused `aud` |
-  | login, no resource | refused `aud` | refused `aud` |
-  | machine token, no resource | refused `aud` | refused `aud` |
-  | exchange by agent-a, subject bound to node B, resource node A | **refused `act`** | refused `aud` |
-  | exchange by agent-a, subject unbound, resource node A | **refused `act`** | refused `aud` |
-  | exchange by agent-b, subject bound to node B, resource node A | **refused `act`** | refused `aud` |
-  | exchange by agent-a, subject bound to node B, resource node B | refused `aud` | **refused `act`** |
-
-  Each **refused `act`** was accepted, as the user, before C8.
+This issuer offers token exchange (RFC 8693) by default, without asking the user, and records the acting client in a
+top-level `act`. Before `-3007`, a token minted by token exchange for another node was served as its subject, because
+C7 took `sub` as the whole principal. With C8, every such case is refused with reason `act`. Measured again on
+2026-12-28 with fresh tokens, against `main` at `35d061b`: four exchanged tokens, each refused `act` at the node it
+was bound to and `aud` at the other, where each had been accepted as its subject before C8. The plain-login sibling
+matrix still refuses by `aud`: each node accepts a token bound to its own audience, with principal = subject, and
+refuses every other with `aud`.
 
 ### T6, lifetime and revocation: **measured**
 
@@ -216,13 +200,9 @@ and its principal was the token's own subject.
   - A refresh naming another resource is refused (`invalid_target`), and a refresh by another client is refused
     (`invalid_grant`).
   - A refresh of an unbound grant that names a resource stays unbound.
-- **An exchanged token whose subject hides its caller.**
-  - Every exchange the issuer grants carries a top-level `act`, and the node refuses it with `act`. The variants: other
-    subjects (another user, an unbound token, a machine token, an exchanged token), other requested and actor token
-    types, `audience` beside `resource`, and scope tricks.
-  - Impersonation is refused in every variant. An actor token the caller does not own is refused, the first-party
-    client cannot exchange, and a public client cannot authenticate to exchange.
-  - **No path gave a token for a node with a user's subject and no `act`.**
+- **An exchanged token whose subject hides its caller.** Every exchange the issuer granted carried a top-level `act`,
+  and the node refused each with `act`; impersonation was refused in every variant. **No path gave a token for a node
+  with a user's subject and no `act`.**
 - **A machine token passed off as a user.** A machine client cannot obtain a user's subject:
   - a password, implicit, JWT-bearer or device grant is refused;
   - extra parameters naming a user are ignored;
