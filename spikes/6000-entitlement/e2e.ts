@@ -1,29 +1,37 @@
-// CSR-WO-6000a T1 and T7: the stock MCP client (this spike's pinned @modelcontextprotocol/client: its own Client,
+// CSR-WO-6000 T1 and T7: the stock MCP client (this spike's pinned @modelcontextprotocol/client: its own Client,
 // transport and OAuth flow) led by the node's 401 and protected-resource metadata through the issuer to a tool call
-// that succeeds, then across a signing-key rotation.
-// A spike: no package imports this. Loopback only: every request the client makes is held to loopback, and the node
-// binds 127.0.0.1.
+// that succeeds, then across a signing-key rotation where the issuer allows one, or a refresh where it does not.
+// A spike: no package imports this. The client reaches two parties only, the node and the issuer, and the node binds
+// 127.0.0.1.
 //
 // The node is the core's own transport (transport/server.ts) and verifier (auth/verifier.ts), unchanged, serving one
-// tool that answers with the caller's principal, at http://127.0.0.1:<SPIKE_NODE_PORT>/mcp, which is its resource and
-// its audience. The client registers itself by whatever the issuer's metadata offers (RFC 7591 registration, or a
-// client ID metadata document), never a client made by hand.
+// tool that answers with the caller's principal. Its resource and audience is SPIKE_RESOURCE when set: an https name
+// the spike resolves itself, to a TLS front on 127.0.0.1 with a certificate from the throwaway CA (SPIKE_TLS_*), never
+// through the system resolver. Otherwise it is http://127.0.0.1:<SPIKE_NODE_PORT>/mcp. The client registers itself by
+// whatever the issuer's metadata offers (RFC 7591 registration, or a client ID metadata document), never a client
+// made by hand.
 //
 // The user's browser is the one step a stock client hands to its host: SPIKE_BROWSER names a program, outside the
 // repository, that reads the authorization URL on stdin, signs the test user in, and prints the URL the issuer
 // redirected to. Between the first call and the rotation the spike prints {"need":"rotate"} and waits for a line on
-// stdin, while its driver rotates the issuer's signing key.
+// stdin, while its driver rotates the issuer's signing key; with SPIKE_ROTATE=0 it refreshes instead, without waiting.
 //
 // Output: one JSON line a step, with names, shapes, counts and booleans only. Never a token, a code, a claim's value,
 // a client id or a key.
 //
-// Environment: as loopback-jwks.ts, and SPIKE_NODE_PORT and SPIKE_BROWSER.
+// Environment: as loopback-jwks.ts, and SPIKE_NODE_PORT, SPIKE_BROWSER, and optionally SPIKE_RESOURCE, SPIKE_REDIRECT
+// (the client's loopback redirect URI) and SPIKE_ROTATE.
 
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { request } from "node:https";
+import { connect, type AddressInfo } from "node:net";
 import process from "node:process";
 import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
+import { createServer as createTlsServer } from "node:tls";
 import { JwtVerifier } from "../../packages/core/src/auth/verifier.ts";
 import { recordingCageFactory } from "../../packages/core/src/containment/cage.ts";
 import type { PinnableTool } from "../../packages/core/src/pinning/manifest.ts";
@@ -32,7 +40,7 @@ import { compileSchema } from "../../packages/core/src/transport/schema.ts";
 import { startTransport } from "../../packages/core/src/transport/server.ts";
 import { pinForTest } from "../../packages/core/test/fixtures/pin.ts";
 import { tag } from "../../packages/core/test/fixtures/tools.ts";
-import { env, jwtPart, LOOPBACK, startLoopbackJwks, subjectOf } from "./loopback-jwks.ts";
+import { env, jwtPart, startLoopbackJwks, subjectOf } from "./loopback-jwks.ts";
 
 /** The slice of the client this spike uses, declared here, as spikes/2010-interop does: the spike is not a workspace,
  *  so the repository's lint runs without its node_modules and cannot resolve the client's own types. The specifier is
@@ -58,7 +66,9 @@ const say = (step: string, facts: Record<string, unknown>): void => { process.st
 
 const keys = await startLoopbackJwks();
 const port = Number(env("SPIKE_NODE_PORT"));
-const resource = `http://127.0.0.1:${String(port)}/mcp`;
+const named = process.env["SPIKE_RESOURCE"] ?? "";
+const resource = named !== "" ? named : `http://127.0.0.1:${String(port)}/mcp`;
+const nodeHost = new URL(resource).host;
 const issuerOrigin = new URL(keys.issuer).origin;
 
 // The node.
@@ -73,26 +83,56 @@ const audits: string[] = [];
 const node = await startTransport({
   registry: pinForTest([whoami], compileSchema, DEFAULT_LIMITS, true, { cageFor: (d, p) => recordingCageFactory(d, p) }),
   serverInfo: { name: "spike-node", version: "0" },
-  config: { host: "127.0.0.1", port, resourceUrl: resource },
+  config: { host: "127.0.0.1", port, resourceUrl: resource, ...(named !== "" ? { allowedHosts: [nodeHost] } : {}) },
   verifier: new JwtVerifier({ issuer: keys.issuer, jwksUrl: keys.jwksUrl, audience: resource, jwksCa: keys.jwksCa, jwksTtlS: 30 }),
   requestStateKey: randomBytes(32),
   // Event names and refusal reasons only: a row's other fields can carry a principal.
   audit: (event, fields) => { audits.push(typeof fields["reason"] === "string" ? `${event}:${fields["reason"]}` : event); },
 });
 
+// A named node: a TLS front on 127.0.0.1, passing each connection to the transport, and the client's own way to it,
+// which dials 127.0.0.1 with the node's name for SNI and the throwaway CA.
+let front: ReturnType<typeof createTlsServer> | undefined;
+let frontPort = 0;
+if (named !== "") {
+  front = createTlsServer({ cert: readFileSync(env("SPIKE_TLS_CERT")), key: readFileSync(env("SPIKE_TLS_KEY")) }, (sock) => {
+    const up = connect(Number(new URL(node.url).port), "127.0.0.1");
+    sock.pipe(up).pipe(sock);
+    up.on("error", () => sock.destroy());
+    sock.on("error", () => up.destroy());
+  });
+  await new Promise<void>((resolve) => front?.listen(0, "127.0.0.1", resolve));
+  frontPort = (front.address() as AddressInfo).port;
+}
+const ca = named !== "" ? readFileSync(env("SPIKE_TLS_CA")) : undefined;
+const toNamedNode = (url: URL, init?: RequestInit): Promise<Response> =>
+  new Promise((resolve, reject) => {
+    const headers: Record<string, string> = { host: nodeHost };
+    new Headers(init?.headers).forEach((v, k) => { headers[k] = v; });
+    const req = request({ host: "127.0.0.1", port: frontPort, servername: new URL(resource).hostname, ca, method: init?.method ?? "GET", path: url.pathname + url.search, headers }, (res) => {
+      const h = new Headers();
+      for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(", ") : v);
+      const status = res.statusCode ?? 0;
+      resolve(new Response(status === 204 || status === 304 ? null : (Readable.toWeb(res) as ReadableStream), { status, headers: h }));
+    });
+    req.on("error", reject);
+    init?.signal?.addEventListener("abort", () => req.destroy(new Error("aborted")));
+    req.end(typeof init?.body === "string" ? init.body : undefined);
+  });
+
 // What the client asked of whom: the method, the party (node or issuer) and the path, with the status.
 const asked: string[] = [];
-const loopbackFetch: FetchFn = async (input, init) => {
+const partyFetch: FetchFn = async (input, init) => {
   const url = new URL(input instanceof URL ? input.href : input);
-  if (!LOOPBACK.has(url.hostname)) throw new Error("the client reached beyond loopback");
-  const res = await fetch(url, init);
-  const party = url.origin === issuerOrigin ? "issuer" : url.origin === new URL(resource).origin ? "node" : "other";
+  const party = url.origin === issuerOrigin ? "issuer" : url.origin === new URL(resource).origin ? "node" : undefined;
+  if (party === undefined) throw new Error("the client reached beyond the node and the issuer");
+  const res = party === "node" && named !== "" ? await toNamedNode(url, init) : await fetch(url, init);
   asked.push(`${init?.method ?? "GET"} ${party} ${url.pathname} ${String(res.status)}`);
   return res;
 };
 
 // The host's storage for the client's OAuth flow, and nothing more: the client decides every request.
-const REDIRECT = "http://127.0.0.1:18999/callback";
+const REDIRECT = process.env["SPIKE_REDIRECT"] ?? "http://127.0.0.1:18999/callback";
 class HostStorage {
   info: Record<string, unknown> | undefined;
   saved: OAuthTokens | undefined;
@@ -119,7 +159,7 @@ class HostStorage {
   codeVerifier(): string { return this.verifier; }
 }
 const host = new HostStorage();
-const transportFor = (): TransportLike => new StreamableHTTPClientTransport(new URL(resource), { authProvider: host, fetch: loopbackFetch });
+const transportFor = (): TransportLike => new StreamableHTTPClientTransport(new URL(resource), { authProvider: host, fetch: partyFetch });
 
 /** One tool call: whether it answered, and whether its principal is the access token's own subject. */
 const callOnce = async (client: ClientLike): Promise<Record<string, unknown>> => {
@@ -156,7 +196,7 @@ say("authorization request", {
 if (az === undefined) throw new Error("the client asked for no authorization");
 
 // The user's browser, outside the repository.
-const browser = spawnSync(env("SPIKE_BROWSER"), [], { input: az.href, encoding: "utf8", timeout: 30_000 });
+const browser = spawnSync(env("SPIKE_BROWSER"), [], { input: az.href, encoding: "utf8", timeout: 120_000 });
 // Parsed without echoing it on failure: the redirect carries the code.
 const back = URL.canParse(browser.stdout.trim()) ? new URL(browser.stdout.trim()) : new URL("http://invalid.invalid/");
 const code = back.searchParams.get("code");
@@ -185,15 +225,18 @@ say("call", { tools, ...(await callOnce(client)), keySetFetches: keys.served() -
 
 // T7: the signing-key rotation. The driver restarts the issuer with a new primary key and the old one still published.
 const kid0 = jwtPart(access, 0)["kid"];
-say("rotate", { need: "rotate" });
+const rotate = process.env["SPIKE_ROTATE"] !== "0";
 const lines = createInterface({ input: process.stdin });
-for await (const l of lines) if (l.trim() === "rotated") break;
-const how = await auth(host, { serverUrl: resource, fetchFn: loopbackFetch });
+if (rotate) {
+  say("rotate", { need: "rotate" });
+  for await (const l of lines) if (l.trim() === "rotated") break;
+}
+const how = await auth(host, { serverUrl: resource, fetchFn: partyFetch });
 const access2 = host.saved?.access_token ?? "";
 const c1 = jwtPart(access2, 1);
 const fetches = keys.served();
 const after = await callOnce(client);
-say("after the rotation", {
+say(rotate ? "after the rotation" : "after a refresh, no rotation", {
   refreshedBy: how, newToken: access2 !== access, newKey: jwtPart(access2, 0)["kid"] !== kid0, subjectKept: c1["sub"] === c0["sub"], clientKept: c1["client_id"] === c0["client_id"], audKept: JSON.stringify(c1["aud"]) === JSON.stringify(c0["aud"]),
   ...after, keySetFetches: keys.served() - fetches, asked: asked.splice(0),
 });
@@ -206,5 +249,6 @@ if (after["answered"] !== true) {
 say("node audit events", { events: [...new Set(audits)].sort() });
 await client.close();
 await node.close();
+front?.close();
 keys.close();
 lines.close();

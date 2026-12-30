@@ -1,4 +1,4 @@
-// CSR-WO-6000a: the issuer's key set, served to the core's verifier on loopback over TLS. A spike: no package imports
+// CSR-WO-6000: the issuer's key set, served to the core's verifier on loopback over TLS. A spike: no package imports
 // this.
 //
 // The node refuses a key-set URL that is not https: (CHECKS J1), so this serves the issuer's key set on loopback over
@@ -7,10 +7,10 @@
 // issuer rotates in is seen as the node would see it, through its own cache.
 //
 // Environment (every path outside the repository): SPIKE_ISSUER (the `iss` the node expects), SPIKE_JWKS_SOURCE (the
-// issuer's own key-set URL, http on loopback), SPIKE_TLS_CERT, SPIKE_TLS_KEY and SPIKE_TLS_CA (PEM files).
+// issuer's own key-set URL: http on loopback for the self-hosted issuer, https for the hosted one, reached as any
+// client reaches it), SPIKE_TLS_CERT, SPIKE_TLS_KEY and SPIKE_TLS_CA (PEM files).
 
 import { readFileSync } from "node:fs";
-import { get } from "node:http";
 import { createServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import process from "node:process";
@@ -22,8 +22,8 @@ export const env = (name: string): string => {
   return v;
 };
 
-/** Loopback only: the spike never reaches or serves another address. */
-export const LOOPBACK = new Set(["127.0.0.1", "[::1]", "localhost"]);
+/** The loopback hosts an http key-set source may name. */
+const LOOPBACK = new Set(["127.0.0.1", "[::1]", "localhost"]);
 
 export interface LoopbackJwks {
   /** The `iss` the node expects. */
@@ -39,17 +39,9 @@ export interface LoopbackJwks {
 
 export async function startLoopbackJwks(): Promise<LoopbackJwks> {
   const source = new URL(env("SPIKE_JWKS_SOURCE"));
-  if (source.protocol !== "http:" || !LOOPBACK.has(source.hostname)) throw new Error("SPIKE_JWKS_SOURCE must be http on loopback");
+  if (source.protocol !== "https:" && (source.protocol !== "http:" || !LOOPBACK.has(source.hostname))) throw new Error("SPIKE_JWKS_SOURCE must be https, or http on loopback");
   const fetchSource = (): Promise<{ status: number; body: Buffer }> =>
-    new Promise((resolve, reject) => {
-      const req = get(source, { timeout: 3000 }, (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => { resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }); });
-      });
-      req.on("timeout", () => { req.destroy(new Error("timeout")); });
-      req.on("error", reject);
-    });
+    fetch(source, { signal: AbortSignal.timeout(5000) }).then(async (r) => ({ status: r.status, body: Buffer.from(await r.arrayBuffer()) }));
   let served = 0;
   const tls = createServer({ cert: readFileSync(env("SPIKE_TLS_CERT")), key: readFileSync(env("SPIKE_TLS_KEY")) }, (req, res) => {
     if (req.url !== "/jwks.json") {
