@@ -1,6 +1,7 @@
 # CSR-WO-6000 — Spike, then STOP: the entitlement map's key, against real issuers
 
-> **Status: written, not fireable yet.** First of P6, placed by the gate on 2026-12-16 inside P3's order
+> **Status: part two started 2026-12-30, the hosted issuer.** Earlier status, kept for the record: written, not
+> fireable yet. First of P6, placed by the gate on 2026-12-16 inside P3's order
 > (`-6000` → `-3000` → `-6001` → `-3002` → `-3001`). It needs inputs the gate holds (**Inputs**, below). Until they
 > are in place, `-3000` may go first if the gate says so.
 >
