@@ -12,8 +12,8 @@ tenant or environment name is in this file, the spike, a commit or the PR.
 - **The key is (subject, `client_id`)**, read from the access token's top-level `sub` and `client_id`. Both issuers
   put `client_id` in every access token, and neither puts `azp` in one.
 - **The node's audience check (C3) and its delegation check (C8) held against every token either issuer minted.**
-- **The node cannot rely on the issuer to keep a grant to one node.** `-6001`'s map, naming the clients each node
-  serves, does that work. §1 gives five rules for a node operator, and a self-check to run against any sign-in provider.
+- **`-6001`'s map, naming the clients each node serves, is the rule the design rests on.** §1 gives five rules for a
+  node operator, and a self-check to run against any sign-in provider.
 - **No machine token from the hosted issuer reached a node** (T2, T3).
 - §1 is the recommendation for `-6001`. It is **no longer provisional**, except where a test below says not run.
 
@@ -45,8 +45,8 @@ token that names an acting party.
   - Two resources registered by the gate, one for node A and one for node B. A third, node C's, is left unregistered
     on purpose.
   - Turned on: dynamic client registration, client ID metadata documents, and password sign-in. Sign-up and MFA are off.
-  - The spike created only what the gate approved, and deleted all of it at the end (Gates). It changed no setting,
-    resource or organisation.
+  - Two users were approved. Four were made, because a pair was replaced during set-up, and all were deleted (Gates).
+    The spike changed no setting, resource or organisation.
   - Every call to the issuer's own endpoints went over the internet, as any client's would. The build host was never
     exposed.
 - **Identities, by role.** Each was created for the spike and deleted at its end.
@@ -54,7 +54,7 @@ token that names an acting party.
     fresh browser for every token.
   - **The first-party app:** a confidential first-party client with a loopback redirect, through which users sign in.
   - **agent-a and agent-b:** machine clients, confidential, using `client_credentials`.
-  - **client-1 and client-2:** public clients registered dynamically, for the consented case of T2.
+  - **client-1 and client-2:** public clients registered dynamically, for T2.
   - **The registered client:** for T1 and T7, a client the stock MCP client registered itself.
 - **The browser.**
   - It is the build host's own pinned headless browser, installed by root.
@@ -168,11 +168,8 @@ HTTP transport and OAuth flow. The spike's host gives it only storage and the us
 - **No token bound to the unregistered resource, or to two resources, was issued.**
 - **Machine tokens reached no node.** Every one carried the issuer-wide audience, and every node refused every one
   with `aud` (§1).
-- **A self-registered client's grant stayed with the node it was consented for.** No attempt to redeem it or refresh
-  it for the other node gave a token, and one client could not use another client's grant.
 - **The other 32 verdicts,** beyond the sibling check: each node accepted only tokens bound to its own resource, with
-  principal = subject, and refused the rest with `aud`. A token bound to a node does not say which node the user
-  signed in for, so §1's rules apply.
+  principal = subject, and refused the rest with `aud`.
 
 ### T3, agent identity
 
@@ -235,8 +232,6 @@ own audience, with principal = subject, and refuses every other with `aud`.
   once the bound plus the 60 s skew is shorter than the time a token has left.
 - **Revocation.** The node cannot learn of a revocation before expiry. It accepted each token revoked in any way tried
   until `exp` plus the skew, then refused it `exp`.
-- **Introspection.** The issuer gives a node no identity of its own, so no node can introspect a token bound to its
-  own resource with credentials of its own (§1).
 
 ### T7, end to end
 
@@ -297,9 +292,9 @@ the per-node client map (rules 1 and 2).
 
 - **The principal carries the client.** `client_id` is required, a string of bounded length, and carried into the
   principal beside the subject, so the map can see which client is calling.
-- **The map names the clients each node admits, by `client_id`.** This is now the load-bearing rule, not a refinement.
-  - At both issuers, any client a user signs in to or consents to is that user at the node. Only `client_id` differs.
-  - A token bound to a node does not say which node the user signed in for (T2, rule 1).
+- **The map names the clients each node admits, by `client_id`.** This is the load-bearing rule.
+  - Any client a user signs in to or consents to is that user at the node. Only `client_id` differs.
+  - Don't assume a token bound to a node says which node the user signed in for (rule 1).
   - So a node that admits a user must also admit the client. It must never admit by a name a client registers, by
     `scope`, or by the subject alone.
 - **Delegation stays refused (C8)** unless `-6001` decides to accept it where the map grants the pair (the user's
@@ -338,8 +333,8 @@ the per-node client map (rules 1 and 2).
   - **One audience per node:** register each node's resource URL with the issuer, and configure the node with exactly
     that URL.
   - **Stock clients register themselves:** dynamic registration on. It is an unauthenticated write.
-  - **Follow the five rules,** and run the self-check against the deployment's own environment.
   - **Revocation:** a short token lifetime is the revocation lever.
+- **For either issuer:** follow the five rules, and run the self-check against the deployment's own provider.
 - **Fit.** Both fit without anyone building or maintaining a provider. The self-hosted issuer is a container and
   settings; the hosted one is an environment, resources and settings. **The issuer a deployment uses stays the gate's
   call at `-3001`.**
@@ -416,7 +411,7 @@ on loopback only, and it reached only the issuer. **No node failed.**
 - Every exchanged token the issuer granted carried a top-level `act`, and C8 refused every one.
 - No machine token reached a node.
 
-I recounted these from its log, which holds no values. What it found about the issuer is folded into §1's rules.
+I recounted these from its log, which holds no values.
 
 ## Reduction pass
 
