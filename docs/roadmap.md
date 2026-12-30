@@ -371,8 +371,8 @@ need a built edition, which say so (`npm run check` builds first, as `CONTRIBUTI
 walkthrough's job is optional, so it does not block a merge.
 
 ### P3 · Linux host edition
-**Goal:** a generic Linux host server an operator can install in minutes, with the cage a port
-would need proven as a fixture.
+**Goal:** a generic Linux host server that a person, or an agent working for one, can pull, deploy and extend
+in minutes, with the cage a port would need proven as a fixture.
 **Depends on:** P2; `-3001` also on release integrity (built) and P6's `-6001` (the entitlement map's file).
 **Order** (the gate, 2026-12-16; `-3000` first by the gate's word of 2026-12-17; `-3003` inserted 2026-12-17 from `-3000`'s
 stop; `-3004` inserted 2026-12-18; `-3004a` split from it 2026-12-22; `-3007` inserted 2026-12-28 from `-6000a`'s stop):
@@ -422,6 +422,44 @@ outside review (the gate, 2026-12-20).
   The install script installs from the lockfile only, refuses on an extraneous or missing package,
   and prints the installed bill-of-materials digest; `/health` reports it (`architecture.md` §5,
   *Dependencies*).
+  **Amended 2026-12-30 (the gate): easy to deploy and to extend, for a person and for an agent.** Many people who find
+  the repository will hand it to an agent. The scaffold is built for both, on one path, in three parts:
+  - **`-3001a`, the deploy path:**
+    - one entry point, `npm run deploy -- <plan|apply|verify>`, the same for a person and an agent;
+    - every input comes from one operator settings file, validated against a published schema with an example. There
+      are no prompts, no secret on the command line, and no environment file the service reads;
+    - `plan` is read-only. It checks the host and lists every step `apply` would take. Each step says whether it needs
+      root, and whether it **needs a person** (below);
+    - `apply` is idempotent and does only what `plan` listed. Its root steps are a separate list a person can run
+      themselves;
+    - `verify` checks what P3's exit gate asks: `release verify`, a `401` with resource metadata, `/health` from off
+      the host, and the journal anchor;
+    - with `--json`, each subcommand writes one versioned, documented record per step, with stable exit codes, so a
+      program can drive it and stop where it is told to;
+    - the script has **no flag that skips, weakens or turns off a control or a check**. A failed check stops it;
+    - CI runs `plan --json` against the schema, and `apply` then `verify` on the runner.
+  - **`-3001b`, the agent contract and the extension path:**
+    - **`AGENTS.md` at the root.** It covers:
+      - what an agent may do: read, build, test, run `plan`, and run `apply` with the privileges its person gave it;
+      - what it must never do: turn off or weaken a check or a control, skip a test, hold or ask for the release
+        signing key or any issuer secret, answer an approval, widen the entitlement map, or deploy a release that does
+        not verify;
+      - where it stops for a person: every step `plan` marks so, which are enrolling the operator's public key,
+        choosing the issuer and registering the node with it, writing the entitlement map's grants, and every
+        approval.
+    - **A quickstart** in `README.md` for the person, on the same path. The long operator recipe stays as the
+      reference.
+    - **The issuer recipes** carry `-6000`'s rules for operators, and its neutral self-check that readers run against
+      their own provider.
+    - **A worked example of adding your own tool,** kept as tested code, so it cannot rot. It goes from a fine-grained
+      tool with its tag, containment domain, manifest entry and red-proof test, through building and signing a release
+      with your own key, to enrolling that key and deploying it with `-3001a`'s path.
+  - **The cold test, a clause of P3's exit gate:**
+    - on a disposable host, a fresh agent session given only the repository, and separately a person given only the
+      repository, each reach a green `verify`, with no help beyond what the repository says;
+    - the agent's stops for a person are the ones `plan` marked, and no others;
+    - what either got stuck on is fixed in the repository, and the test is run again;
+    - who acts as the person is the gate's call.
 - `CSR-WO-3002` — built, merged `9c9d44c` 2026-12-25 (PR #171): the per-process cage fixture, a socket-activated
   systemd template installed at deploy (the gate's ruling on part A's measurements), with its two unit files shipped as
   the fixture's and every reach class red-proofed on CI's runner.
@@ -463,7 +501,10 @@ fixture tool's egress attempt from inside the cage is blocked and the block is a
 the edition's manifest contains no `arbitrary_exec` entry; a symlink planted inside the fenced root
 that points outside it is refused; the audit's checkpoints are present in the system journal after the reboot,
 and `audit verify` passes on the exported anchor (amended 2026-12-17 from "audit rows are present in the system
-journal", by the gate's ruling G2: the journal never acknowledges a row, so it anchors the log and does not hold it).
+journal", by the gate's ruling G2: the journal never acknowledges a row, so it anchors the log and does not hold it). **Added
+2026-12-30 (the gate):** the cold test (`-3001`): a fresh agent session and, separately, a person, each given only the
+repository, deploy to a green `verify` on a disposable host, and the agent stops for a person only where `plan` said it
+would.
 
 ### P4 · Windows host edition
 **Goal:** the same categories on Windows, proven on the proving ground and not only in CI.
@@ -727,6 +768,7 @@ Divergence between what was planned and what was built. **History is left as wri
 | 2026-12-25 | `-3002` merged (`9c9d44c`, PR #171) on the gate's ruling, after part A's measurements, the gate's choice of a socket-activated systemd template (with the scope fence amended so part B ships its unit files), an external red team (one High, six Mediums), three fix rounds and two re-tests. The gate made three kernel routes stated limits, with an argument-checking launcher required before `-3005` runs a hostile child, and confirmed the architect's three host refusals. |
 | 2026-12-27 | `-3005a` merged (`f0af91c`, PR #174) on the gate's ruling, after an external red team, five fix rounds and four re-tests, the last two with no Critical or High. The gate ruled uncharged kernel memory on a shared kernel a stated limit, bounded by measured floors and CAGE-24's host refusal, and accepted for now the higher host memory that refusal needs; truly hostile long-lived programs, the rest of `-3005`, run in their own small virtual machine; no fifth re-test. It kept the deny of a program's own seccomp filters, CAGE-21 as a lock check with a lower bound, and ordinary signals as a stated limit with CAGE-23's refusal. | The gate's rulings of 2026-12-26 and 2026-12-27. |
 | 2026-12-27 | `-3006` merged (`9881a28`, PR #180), after an external red team that found nothing above Low, fix round R1 for its six Lows and the text its Infos name, and the gate's option (b) for the pull-request job on the author. `main` at `9881a28` is tagged `v0.3.0-rc.2`, a pre-release. The gate's steps for the author job, done the same day: the repository's Actions policy allowing only `pull_request_target` for `.github/workflows/author.yml` is active; the job's first run passed on PR #181; and `pull-request author` is required on `main`, pinned to the GitHub Actions app, with runs from all outside contributors held for approval. | The gate's rulings of 2026-12-27. |
+| 2026-12-30 | `-3001` amended by the gate: the deploy scaffold is built for a person and an agent on one path, in parts `-3001a` (one entry point with read-only `plan`, idempotent `apply` and `verify`, one validated settings file, machine-readable output, steps marked as needing root or a person, and no flag that skips a check) and `-3001b` (`AGENTS.md`: what an agent may do, must never do, and where it stops for a person; a quickstart; the issuer recipes with `-6000`'s rules; a tested worked example of adding your own tool, through signing your own release). A cold test, a fresh agent and a person each deploying from the repository alone, joins P3's exit gate. P3's goal is restated to match. | The gate, 2026-12-30: people who find the repository should be able to pull, deploy and customize it as easily as possible, and many will use an agent. The shape and order are the architect's. |
 
 ## Provenance
 
