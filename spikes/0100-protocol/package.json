@@ -9,6 +9,6 @@
     "probe": "node probe.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2"
+    "@modelcontextprotocol/sdk": "1.32.3"
   }
 }
